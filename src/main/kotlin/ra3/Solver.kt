@@ -1,6 +1,6 @@
 // Một lượt tìm kiếm cho một cấu hình, chạy trên thread riêng, theo ba giai đoạn:
 // 1. seed: tính cận theo sức chứa vùng, lấy mốc ban đầu từ kết quả đã lưu, từ bố cục dựng theo vùng amp
-//    (ZonePack.kt) và từ simulated annealing;
+//    (ZonePack.kt) và từ simulated annealing; mỗi bố cục này được dời refiner để bớt center (CenterReduce.kt);
 // 2. bound: tính cận chia kho theo vùng (chỉ khi mọi amp giống nhau), có giới hạn thời gian;
 // 3. search: duyệt theo phương pháp sinh.
 // Dừng sớm và đánh dấu đã chứng minh khi bố cục tốt nhất chạm cận trên.
@@ -65,11 +65,19 @@ fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, post: 
     var upperBound = ceiling
     var upperBoundSource = "ceiling"
 
+    // Bố cục từ bộ duyệt có thể tới dồn dập nên chỉ chọn lại center; bố cục từ các nguồn khác được dời cả
+    // refiner để bớt center (CenterReduce.kt), việc này có thể làm năng lượng tăng thêm.
     fun offerBest(layout: Layout, source: String): Boolean {
         val evaluation = evaluateLayout(layout)
         if (evaluation.inactive > 0 || evaluation.energy <= bestEnergy + EPS) return false
-        bestEnergy = evaluation.energy
-        post(SolverMessage.Best(evaluation.energy, minimizeCenters(layout), source))
+        val reduced = if (source == "search") {
+            minimizeCenters(layout)
+        } else {
+            post(progressJson("reduce") { put("best", num(evaluation.energy)); put("ceiling", num(ceiling)); put("baseEnergy", num(baseEnergy)) })
+            reduceCenters(layout, checkpoint = { control.checkpoint() })
+        }
+        bestEnergy = evaluateLayout(reduced).energy
+        post(SolverMessage.Best(bestEnergy, reduced, source))
         return true
     }
 

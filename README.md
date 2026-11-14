@@ -61,12 +61,22 @@ refiner và amp vào lưới bên trong, chưa bỏ nhánh nào. Mỗi nhánh b�
 nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Bộ duyệt chạy song song trên mọi nhân CPU, nhưng N
 lớn tới mức không bao giờ duyệt hết được.
 
-Trước khi gửi lên trang và lưu ra file, mỗi bố cục tốt nhất mới được giảm số center: giữ nguyên chỗ của
-refiner và amp, chọn lại center sao cho refiner nào cũng vẫn đủ loại center nó cần, với số center ít nhất.
-Năng lượng vì thế không đổi. Bước này chia refiner thành từng cụm không chung ô trống kề nào rồi giải mỗi
+Trước khi gửi lên trang và lưu ra file, mỗi bố cục tốt nhất mới được giảm số center. Bước cơ bản giữ nguyên
+chỗ của refiner và amp, chọn lại center sao cho refiner nào cũng vẫn đủ loại center nó cần, với số center ít
+nhất. Năng lượng vì thế không đổi. Bước này chia refiner thành từng cụm không chung ô trống kề nào rồi giải mỗi
 cụm bằng nhánh cận, có giới hạn số nút; hết giới hạn thì giữ cách tốt nhất đã tìm được, không bao giờ nhiều
-center hơn bố cục gốc. Với các kết quả đã lưu, bước này chạy xong trong vài mili giây và ra đúng số center ít
-nhất. Số đó chỉ ít nhất với chỗ đặt refiner sẵn có; xếp lại refiner thì có thể bớt thêm.
+center hơn bố cục gốc. Số center ra ở đây chỉ ít nhất với chỗ đặt refiner sẵn có.
+
+Bố cục từ kết quả đã lưu, từ bước dựng theo vùng amp và từ simulated annealing còn qua thêm một bước dời
+refiner (`CenterReduce.kt`). Bước này chạy simulated annealing bắt đầu từ chính bố cục đó, dời và đổi chỗ
+refiner, amp, center, rồi bổ sung center cho refiner vừa bị tắt và bỏ center không còn ai cần. Năng lượng
+được phép tụt tạm thời, nhưng chỉ bố cục có năng lượng không thấp hơn bố cục ban đầu mới được nhận làm kết
+quả. Bước này chạy 8 lượt song song, mỗi lượt tối đa 8 giây. Với cấu hình mặc định, nó đưa bố cục dựng theo
+vùng amp từ 63 xuống khoảng 32 center ở cấp 10, từ 52 xuống khoảng 36 ở cấp 8. Bố cục từ bộ duyệt có thể
+tới dồn dập nên chỉ qua bước cơ bản. Kết quả không được chứng minh là ít center nhất.
+
+Server ghi kết quả mới đè lên kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì server giữ bố
+cục nào cần ít center hơn.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở

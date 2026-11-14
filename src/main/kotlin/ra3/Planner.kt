@@ -133,6 +133,10 @@ class Planner(private val resultsDir: File) {
         val previous = readResult(current.key)
         val previousEnergy = previous?.double("energy")
         if (previousEnergy != null && previousEnergy > best.energy + 1e-9) return
+        // Cùng năng lượng mà bố cục đã lưu cần ít center hơn thì giữ bố cục đã lưu, chỉ cập nhật các trường khác.
+        val previousLayout = previous?.get("layout")?.let { runCatching { parseLayout(it) }.getOrNull() }
+        val layout = if (previousEnergy != null && abs(previousEnergy - best.energy) < 1e-9 &&
+            previousLayout != null && previousLayout.centers.size < best.layout.centers.size) previousLayout else best.layout
         val proven = runProven || (previous?.boolean("proven") == true && previousEnergy != null && abs(previousEnergy - best.energy) < 1e-9)
         val provenBy = if (proven) runProvenBy ?: previous?.string("provenBy") else null
         val result = buildJsonObject {
@@ -151,8 +155,8 @@ class Planner(private val resultsDir: File) {
             put("gap", num(round6(upperBound - best.energy)))
             put("proven", proven)
             put("provenBy", provenBy?.let(::JsonPrimitive) ?: JsonNull)
-            put("layout", best.layout.toJson())
-            put("layoutText", JsonArray(layoutToText(best.layout).map(::JsonPrimitive)))
+            put("layout", layout.toJson())
+            put("layoutText", JsonArray(layoutToText(layout).map(::JsonPrimitive)))
             put("search", buildJsonObject {
                 put("nodes", progress?.get("nodes") ?: JsonPrimitive(0))
                 put("doneLog10", progress?.get("doneLog") ?: JsonNull)
