@@ -58,6 +58,13 @@ refiner và amp vào lưới bên trong, chưa bỏ nhánh nào. Mỗi nhánh b�
 nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Bộ duyệt chạy song song trên mọi nhân CPU nhưng cũng
 chỉ được vài chục triệu nút mỗi giây, nên không bao giờ duyệt hết được.
 
+Trước khi gửi lên trang và lưu ra file, mỗi bố cục tốt nhất mới được giảm số center: giữ nguyên chỗ của
+refiner và amp, chọn lại center sao cho refiner nào cũng vẫn đủ loại center nó cần, với số center ít nhất.
+Năng lượng vì thế không đổi. Bước này chia refiner thành từng cụm không chung ô trống kề nào rồi giải mỗi
+cụm bằng nhánh cận, có giới hạn số nút; hết giới hạn thì giữ cách tốt nhất đã tìm được, không bao giờ nhiều
+center hơn bố cục gốc. Với các kết quả đã lưu, bước này chạy xong trong vài mili giây và ra đúng số center ít
+nhất. Số đó chỉ ít nhất với chỗ đặt refiner sẵn có; xếp lại refiner thì có thể bớt thêm.
+
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
 cấp 10; năng lượng chạm cận theo sức chứa vùng, như ở cấp 6 và cấp 8; năng lượng chạm cận chia kho theo
