@@ -33,10 +33,13 @@ thúc ngay, kết quả được đánh dấu là tối ưu.
 
 Bước dựng bố cục xếp vùng của các amp sát nhau mà không chồng lên nhau, quanh mỗi vùng có một vòng ô ngay
 bên ngoài để làm center. Nó chia amp thành từng nhóm cùng hệ số và xếp nhóm hệ số cao trước, để refiner có
-năng lượng gốc cao vào vùng của amp hệ số cao. Trong mỗi nhóm, nó dùng quay lui để xếp refiner vào các vùng,
-vùng nhỏ trước, vì vùng lớn còn nhiều chỗ nên dễ nhận phần còn lại. Refiner không còn chỗ trong vùng nào
-thì được đặt ra ngoài, mỗi cái kèm những center nó cần. Quay lui có giới hạn số nút, nên bước này có thể
-không tìm ra cách xếp chạm cận, dù thật ra có cách xếp như vậy.
+năng lượng gốc cao vào vùng của amp hệ số cao. Trong mỗi nhóm, nó thử lấp đầy các vùng bằng những refiner có
+năng lượng gốc cao nhất còn lại. Trước hết nó chia số refiner đó cho từng vùng, đếm theo loại center mỗi
+refiner cần. Với mỗi vùng, nó thử các cách chọn ô làm center (bỏ qua những cách chỉ khác nhau qua phép xoay
+hay lật), chọn loại cho từng center, rồi mới ghép refiner vào những ô còn lại. Không lấp đầy được thì nó
+quay về quay lui theo từng ô, vùng nhỏ trước, vì vùng lớn còn nhiều chỗ nên dễ nhận phần còn lại. Refiner
+không còn chỗ trong vùng nào thì được đặt ra ngoài, mỗi cái kèm những center nó cần. Cả hai cách đều có giới
+hạn số nút, nên bước này có thể không tìm ra cách xếp chạm cận, dù thật ra có cách xếp như vậy.
 
 Giai đoạn hai tính cận chia kho theo vùng. Giai đoạn này chỉ chạy khi mọi amp cùng loại, cùng cấp, và
 chạy tối đa 2 phút. Cách tính có ở mục "Cận chia kho theo vùng" bên dưới. Nếu mốc chạm cận này thì lượt chạy kết thúc

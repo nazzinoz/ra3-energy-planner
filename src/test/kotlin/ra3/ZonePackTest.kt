@@ -47,6 +47,26 @@ class ZonePackTest {
         }
     }
 
+    // Amp khác hệ số: 3 Energy Amp cấp 2 (1,25) và 2 Efficient Energy Amp cấp 5 (1,5) với refiner tối đa ở
+    // căn cứ cấp 10. Hai vùng Efficient Energy Amp phải nhận đủ 40 refiner giá trị cao nhất thì mới chạm cận
+    // 6510; quay lui theo từng ô không tìm ra, còn xếp theo cách chia kho thì ra.
+    @Test
+    fun packReachesBoundWithMixedAmps() {
+        val refiners = listOf("wood" to 12, "stone" to 12, "iron" to 12, "woodStone" to 8, "stoneIron" to 8, "efficient" to 8)
+            .map { (id, count) -> BuildingInput(id, count, 5) }
+        val pieces = toPieces(Input(10, defaultStage(10), refiners + BuildingInput("amp", 3, 2) + BuildingInput("effAmp", 2, 5)))
+        assertEquals(6510.0, zoneCapacityBound(pieces)!!, 1e-9)
+        val started = System.currentTimeMillis()
+        val layout = assertNotNull(packZones(pieces))
+        val evaluation = evaluateLayout(layout)
+        println("mixed pack ${evaluation.energy} inactive ${evaluation.inactive} ms ${System.currentTimeMillis() - started}")
+        assertEquals(pieces.size, layout.pieces.size)
+        val cells = layout.pieces.map { it.x to it.y } + layout.centers.map { it.x to it.y }
+        assertEquals(cells.size, cells.toSet().size)
+        assertEquals(0, evaluation.inactive)
+        assertEquals(6510.0, evaluation.energy, 1e-9)
+    }
+
     // Cả lượt chạy cấp 8 không có kết quả đã lưu: phải kết thúc ngay ở bước dựng bố cục, chứng minh 4212.
     @Test
     fun level8RunIsProvenByZoneCapacity() {
