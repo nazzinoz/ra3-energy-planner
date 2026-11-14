@@ -7,11 +7,14 @@ thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành fil
 
 ## Chạy
 
-Cần Node 20 trở lên, không phải cài package nào.
+Cần JDK 25. Gradle và các thư viện (Ktor, kotlinx.serialization) được Gradle wrapper tự tải ở lần chạy
+đầu.
 
 ```
-npm start
+.\gradlew.bat run
 ```
+
+Trên macOS hay Linux thì chạy `./gradlew run`. Chạy test bằng `.\gradlew.bat test`.
 
 Rồi mở `http://localhost:4317`. Muốn đổi cổng thì đặt biến môi trường `PORT`.
 
@@ -43,8 +46,8 @@ lưới bên trong. Bộ duyệt bỏ qua bốn loại nhánh:
 
 Trang hiển thị bố cục thứ k trên tổng số N, kèm phần trăm cây đã duyệt xong. N là số cách đặt toàn bộ
 refiner và amp vào lưới bên trong, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k
-nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Ở cấp 6, máy chạy khoảng 1,2 triệu nút mỗi giây,
-nên không bao giờ duyệt hết được.
+nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Máy chỉ chạy được vài triệu nút mỗi giây, nên không
+bao giờ duyệt hết được.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có ba cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
@@ -99,7 +102,8 @@ nhất.
 
 Có hai quy tắc data game không ghi: một center dùng chung cho mọi refiner kề nó, và hệ số amp không cộng
 dồn. Hai quy tắc này lấy theo kinh nghiệm của người chơi. Nếu game chạy khác thì phải sửa `evaluateLayout`
-trong `public/model.js` và các hàm tính hệ số trong `solver/`.
+trong `Model.kt` và các hàm tính hệ số trong `Anneal.kt`, `Search.kt`, `ZoneBound.kt` (thư mục
+`src/main/kotlin/ra3/`).
 
 ## Nguồn số liệu
 
@@ -108,4 +112,4 @@ Số liệu lấy từ data bản CN của Arknights trong repo
 Giá, số lượng tối đa được đặt và điều kiện nâng cấp nằm ở `sandbox_perm_table.json`. Năng lượng và hệ
 số amp nằm ở `skill_table.json`, còn phạm vi nằm ở `range_table.json`. Tên công trình lấy theo bản
 Global trong repo [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata).
-Tất cả nằm trong hằng `BUILDINGS` ở `public/model.js`.
+Tất cả nằm trong hằng `BUILDINGS` ở `src/main/kotlin/ra3/Model.kt`.

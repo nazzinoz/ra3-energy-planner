@@ -91,10 +91,11 @@ pre { font-size: 12px; overflow-x: auto; }
 </main>
 
 <script type="module">
-import {
-  BUILDINGS, BUILDING_BY_ID, CENTER_LABELS, CENTER_NAMES, GRID_WIDTH, GRID_HEIGHT,
-  defaultStage, isUnlocked, deployLimit, maxBuildingLevel, evaluateLayout,
-} from './model.js';
+// Dữ liệu công trình và mọi phép tính của mô hình nằm ở server; trang chỉ hiển thị.
+const model = await (await fetch('/api/model')).json();
+const BUILDINGS = model.buildings;
+const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
+const { centerLabels: CENTER_LABELS, centerNames: CENTER_NAMES, gridWidth: GRID_WIDTH, gridHeight: GRID_HEIGHT } = model;
 
 const $ = id => document.getElementById(id);
 const CENTER_COLORS = ['#b7793f', '#84878d', '#4f7fa8'];
@@ -121,12 +122,16 @@ for (let level = 2; level <= 12; level++) $('baseLevel').add(new Option(level, l
 function statText(b, level) {
   return b.kind === 'amp' ? `x${b.values[level - 1]}, bán kính ${b.radius}` : `${b.values[level - 1]} năng lượng`;
 }
-function renderTable() {
-  const baseLevel = +$('baseLevel').value, stage = +$('stage').value;
+// withStage = false: lấy màn RA bắt buộc của cấp căn cứ đang chọn làm màn đã qua.
+async function renderTable(withStage = true) {
+  const params = new URLSearchParams({ baseLevel: $('baseLevel').value });
+  if (withStage) params.set('stage', $('stage').value);
+  const limits = await (await fetch(`/api/limits?${params}`)).json();
+  $('stage').value = limits.stage;
+  const limitById = Object.fromEntries(limits.buildings.map(l => [l.id, l]));
   $('buildings').innerHTML = '';
   for (const b of BUILDINGS) {
-    const unlocked = isUnlocked(b, baseLevel, stage);
-    const limit = deployLimit(b, baseLevel), level = maxBuildingLevel(b, baseLevel);
+    const { unlocked, limit, maxLevel: level } = limitById[b.id];
     const row = document.createElement('tr');
     row.innerHTML = `
       <td class="${unlocked ? '' : 'locked'}"><span class="swatch" style="background:${b.color}"></span>${b.name}</td>
@@ -138,8 +143,8 @@ function renderTable() {
     $('buildings').append(row);
   }
 }
-$('baseLevel').addEventListener('change', () => { $('stage').value = defaultStage(+$('baseLevel').value); renderTable(); });
-$('stage').addEventListener('change', renderTable);
+$('baseLevel').addEventListener('change', () => renderTable(false));
+$('stage').addEventListener('change', () => renderTable());
 $('buildings').addEventListener('change', event => {
   const id = event.target.dataset.level;
   if (id) $(`buildings`).querySelector(`[data-stat="${id}"]`).textContent = statText(BUILDING_BY_ID[id], +event.target.value);
@@ -155,17 +160,17 @@ function readInput() {
     })),
   };
 }
-$('stage').value = defaultStage(+$('baseLevel').value);
-renderTable();
+await renderTable(false);
 
 // ---------- Bàn cờ ----------
-function renderBoard(layout) {
+// evaluation: cách tính năng lượng từng refiner, server gửi kèm bố cục.
+function renderBoard(layout, evaluation) {
   const board = $('board');
   board.innerHTML = '';
   board.style.gridTemplateColumns = `repeat(${GRID_WIDTH}, 30px)`;
   const at = new Map();
   if (layout) {
-    const details = new Map(evaluateLayout(layout).details.map(d => [`${d.x},${d.y}`, d]));
+    const details = new Map((evaluation?.details || []).map(d => [`${d.x},${d.y}`, d]));
     for (const p of layout.pieces) at.set(`${p.x},${p.y}`, { kind: 'piece', id: p.id, level: p.level, detail: details.get(`${p.x},${p.y}`) });
     for (const c of layout.centers) at.set(`${c.x},${c.y}`, { kind: 'center', centerType: c.type });
   }
@@ -221,7 +226,7 @@ function renderStats() {
   if (viewing) {
     const r = viewing;
     $('boardTitle').innerHTML = `Kết quả đã lưu: cấp ${r.baseLevel} <button id="backToRun">Về lượt đang chạy</button>`;
-    $('backToRun').onclick = () => { viewing = null; renderStats(); renderBoard(best?.layout); };
+    $('backToRun').onclick = () => { viewing = null; renderStats(); renderBoard(best?.layout, best?.evaluation); };
     $('stats').innerHTML = `
       <div><span>Năng lượng</span>${fmt(r.energy)}</div>
       <div><span>Cận trên (${BOUND_SOURCE_TEXT[r.upperBoundSource] || 'mức trần'})</span>${fmt(r.upperBound)} (còn cách ${fmt(r.gap)})</div>
@@ -272,7 +277,7 @@ $('results').addEventListener('click', async event => {
   if (!key) return;
   viewing = await (await fetch(`/api/results/${encodeURIComponent(key)}`)).json();
   renderStats();
-  renderBoard(viewing.layout);
+  renderBoard(viewing.layout, viewing.evaluation);
 });
 
 // ---------- SSE và nút điều khiển ----------
@@ -283,10 +288,10 @@ events.addEventListener('state', e => {
   state = next;
   if (state?.best) best = state.best;
   renderButtons(); renderStats();
-  if (!viewing) renderBoard(best?.layout);
+  if (!viewing) renderBoard(best?.layout, best?.evaluation);
 });
 events.addEventListener('progress', e => { progress = JSON.parse(e.data); renderStats(); });
-events.addEventListener('best', e => { best = JSON.parse(e.data); renderStats(); if (!viewing) renderBoard(best.layout); });
+events.addEventListener('best', e => { best = JSON.parse(e.data); renderStats(); if (!viewing) renderBoard(best.layout, best.evaluation); });
 events.addEventListener('saved', loadResults);
 
 async function post(path, body) {
