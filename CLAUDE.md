@@ -71,6 +71,7 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 - Cấp 10 mặc định: anneal phải chạm mức trần 6690.
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
 - `packZones` phải dựng được bố cục hợp lệ ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
+- Cùng loại mà khác cấp (8 Wood Refiner cấp 2, 6 Wood Refiner cấp 5, 4 Stone Refiner cấp 3, một Energy Amp cấp 1 và một Energy Amp cấp 5): cận `zone-capacity` và `packZones` phải ra 622,8, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. `normalizeInput` phải gộp các dòng cùng loại, cùng cấp và giữ nguyên key của cấu hình mỗi loại một cấp.
 - `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
