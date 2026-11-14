@@ -94,6 +94,32 @@ class ZonePackTest {
         assertEquals(622.8, messages.filterIsInstance<SolverMessage.Best>().last().energy, 1e-9)
     }
 
+    // Hai Energy Amp khác hệ số (cấp 1 và cấp 3) ở căn cứ cấp 6, Wood Refiner trộn cấp 2 và cấp 3. Chỉ xét sức
+    // chứa thì vùng x1,3 nhận 4 Stone-Iron, 4 Wood-Stone và 2 Iron, ra 1610,8. Nhưng vùng bán kính 2 chứa 10
+    // refiner thì 4 ô sát amp mỗi ô kề đúng một center, nên chỉ chứa tối đa 6 refiner cần hai loại center. Cận
+    // tính theo số center kề ra 1608,4 và packZones chạm đúng mức đó.
+    @Test
+    fun boundCountsAdjacentCenters() {
+        val buildings = listOf(
+            BuildingInput("wood", 8, 2), BuildingInput("wood", 4, 3), BuildingInput("stone", 8, 3),
+            BuildingInput("iron", 8, 3), BuildingInput("woodStone", 4, 3), BuildingInput("stoneIron", 4, 3),
+            BuildingInput("amp", 1, 1), BuildingInput("amp", 1, 3),
+        )
+        val input = Input(6, defaultStage(6), buildings)
+        val pieces = toPieces(input)
+        assertEquals(1608.4, zoneCapacityBound(pieces)!!, 1e-9)
+        val layout = assertNotNull(packZones(pieces))
+        val evaluation = evaluateLayout(layout)
+        assertEquals(0, evaluation.inactive)
+        assertEquals(1608.4, evaluation.energy, 1e-9)
+
+        val messages = ArrayList<SolverMessage>()
+        runSolver(input, null, SolverControl()) { messages.add(it) }
+        val done = messages.filterIsInstance<SolverMessage.Done>().single()
+        assertTrue(done.proven)
+        assertEquals("zone-capacity", done.provenBy)
+    }
+
     // Cả lượt chạy cấp 8 không có kết quả đã lưu: phải kết thúc ngay ở bước dựng bố cục, chứng minh 4212.
     @Test
     fun level8RunIsProvenByZoneCapacity() {

@@ -81,21 +81,35 @@ cho amp có hệ số lớn nhất trong các amp phủ nó. Khi đó năng lư�
 cộng thêm phần của từng amp: lấy tổng năng lượng gốc của các refiner gán cho amp đó nhân với (hệ số - 1).
 
 Xét riêng một amp. Các refiner gán cho nó nằm trong vùng hình thoi quanh nó, và refiner nào cũng cần ít
-nhất một center kề. Nếu coi mọi ô khác trong vùng và cả vòng ô sát bên ngoài vùng đều là center, thì điều
-kiện này chỉ có thể dễ thoả hơn thực tế, không thể khó hơn. Ô của amp ở giữa vùng thì không phải center.
-Theo điều kiện dễ hơn đó, số refiner tối đa đặt được trong vùng gọi là sức chứa của vùng. Sức chứa chỉ phụ
+nhất một center kề. Giả sử trong vùng, ô nào không đặt refiner thì đều là center, trừ ô amp ở giữa, và cả
+vòng ô sát bên ngoài vùng cũng là center. Như vậy điều kiện này chỉ có thể dễ thoả hơn thực tế chứ không khó
+hơn được. Với điều kiện dễ hơn đó, vùng đặt được tối đa bao nhiêu refiner thì số đó gọi là sức chứa của
+vùng. Sức chứa chỉ phụ
 thuộc bán kính, và bộ tính cận tìm nó bằng cách duyệt hết mọi cách chọn ô. Vùng bán kính 2 (Energy Amp)
 chứa tối đa 10 refiner, vùng bán kính 3 (Efficient Energy Amp) chứa tối đa 20.
 
-Vậy số refiner gán cho mỗi amp không vượt quá sức chứa vùng của nó. Khi đó, muốn năng lượng lớn nhất thì xếp
-refiner có năng lượng gốc cao nhất vào amp hệ số cao nhất cho tới khi đầy, rồi chuyển sang amp kế tiếp.
-Năng lượng của cách xếp đó là cận trên. Ở cấp 8, ba Energy Amp và một Efficient Energy Amp đều có hệ số 1,4,
-nên trong 54 refiner chỉ phủ được tối đa 3 x 10 + 20 = 50 cái. 4 cái không được phủ ít nhất cũng là 4 cái
-có năng lượng gốc thấp nhất, tức 4 Wood Refiner, mỗi cái 24. Mức trần là 4250,4, nên cận trên là
-4250,4 - 4 x 24 x 0,4 = 4212.
+Vậy số refiner gán cho mỗi amp không vượt quá sức chứa vùng của nó. Ở cấp 8, ba Energy Amp và một Efficient
+Energy Amp đều có hệ số 1,4, nên trong 54 refiner chỉ phủ được tối đa 3 x 10 + 20 = 50 cái. Vậy có ít nhất 4
+refiner không được phủ. Thiệt ít nhất là khi 4 cái đó là 4 cái có năng lượng gốc thấp nhất, tức 4 Wood
+Refiner, mỗi cái 24. Mức trần là 4250,4,
+nên cận trên là 4250,4 - 4 x 24 x 0,4 = 4212.
 
-Cận này áp dụng được với mọi cấu hình có amp, kể cả khi các amp khác loại hay khác cấp. Nó bỏ qua loại
-center mà từng refiner cần, nên có thể cao hơn cận chia kho theo vùng.
+Chỉ đếm số refiner thì cận lỏng khi vùng phải nhận nhiều refiner cần hai hay ba loại center, vì refiner cần
+c loại center thì phải kề ít nhất c center. Lấy vùng bán kính 2 làm ví dụ. Muốn chứa 10 refiner thì trong
+vùng chỉ còn 2 ô làm center, hai ô đó phải nằm chéo đối nhau qua ô amp, và 4 ô sát amp thì mỗi ô kề đúng
+một center. Vì thế khi vùng chứa đủ 10 refiner thì tối đa chỉ có 6 cái trong đó cần hai loại center. Bộ tính
+cận xét thêm điều này. Với mỗi bán kính, nó duyệt mọi cách chọn tập ô center trong vùng (vòng ô sát bên ngoài
+vùng vẫn coi là center hết), rồi đếm số ô còn lại kề ít nhất 1, 2 và 3 center. Từ đó nó biết một vùng nhận
+được những tổ hợp nào, tức là bao nhiêu refiner cần 1 loại center, bao nhiêu cái cần 2 loại, bao nhiêu cái
+cần 3 loại. Một vùng có đặt được các refiner đó hay không chỉ phụ thuộc vào mấy con số này, vì refiner kề
+càng nhiều center thì càng dễ đặt.
+
+Sau đó bộ tính cận chia refiner cho các amp sao cho năng lượng lớn nhất, mỗi vùng nhận một tổ hợp mà nó chứa
+được. Hai refiner cần cùng số loại center thì đổi chỗ cho nhau giữa hai vùng được, đổi xong vùng nào cũng vẫn
+chứa nổi. Vì vậy, trong mỗi nhóm refiner cần cùng số loại center, refiner có năng lượng gốc cao hơn luôn được
+gán cho amp hệ số cao hơn. Bộ tính cận đi qua các amp từ hệ số cao xuống thấp, và dùng quy hoạch động theo số
+refiner mỗi nhóm đã được gán. Năng lượng lớn nhất tìm được là cận trên. Cận này áp dụng được với mọi cấu hình có amp, kể cả khi các amp khác loại hay khác cấp.
+Nó chỉ đếm số center kề chứ không xét loại center, nên vẫn có thể cao hơn cận chia kho theo vùng.
 
 ## Cận chia kho theo vùng
 

@@ -2,11 +2,11 @@
 //
 // Lập luận của cận: mỗi refiner được phủ gán cho amp có hệ số lớn nhất trong các amp phủ nó, nên năng
 // lượng bằng tổng năng lượng gốc cộng tổng (hệ số - 1) x năng lượng gốc của các refiner gán cho từng amp.
-// Refiner gán cho một amp nằm trong vùng hình thoi của amp đó và cần ít nhất một center kề. Coi mọi ô khác
-// trong vùng là center, vành ngoài vùng cũng là center, thì số refiner gán cho amp không vượt quá sức chứa
-// của vùng: số refiner tối đa đặt được trong vùng khi mỗi refiner chỉ cần một center kề. Sức chứa chỉ phụ
-// thuộc bán kính. Vậy năng lượng không vượt quá cách xếp refiner giá trị cao nhất vào amp hệ số cao nhất,
-// mỗi amp nhận tối đa bằng sức chứa vùng của nó.
+// Refiner gán cho một amp nằm trong vùng hình thoi của amp đó, và refiner cần c loại center thì kề ít nhất c
+// center. Gọi C là tập ô center trong vùng; coi vành ngoài vùng toàn center. Mỗi ô không thuộc C có số
+// center kề tính được từ C, và các refiner gán cho amp phải đặt được vào những ô đó, mỗi refiner một ô có đủ
+// số center kề. Duyệt mọi C cho ra những tổ hợp (số refiner cần 1, 2, 3 loại center) mà một vùng có thể
+// nhận; chỉ phụ thuộc bán kính. Cận là tổng lớn nhất khi chia refiner cho các amp theo ràng buộc đó.
 //
 // Bước dựng bố cục đặt các vùng amp cạnh nhau mà không chồng lên nhau, xếp refiner vào từng vùng (trước hết
 // theo cách chia kho cho từng vùng, không được thì quay lui theo từng ô), rồi đặt các refiner còn lại ra
@@ -67,11 +67,95 @@ private fun computeCapacity(radius: Int): Int {
     return best
 }
 
+private val degreeCache = ConcurrentHashMap<Int, Array<IntArray>>()
+
+// most[b2][b3]: số ô refiner tối đa trong vùng bán kính radius (ô không phải center và kề ít nhất một center),
+// xét các cách chọn tập center C có ít nhất b2 ô kề từ 2 center trở lên và ít nhất b3 ô kề từ 3 center trở lên;
+// -1 nếu không có C nào như vậy. Vành ngoài vùng tính là center, ô của amp thì không.
+private fun degreeTable(radius: Int): Array<IntArray> = degreeCache.computeIfAbsent(radius) { computeDegreeTable(it) }
+
+private const val DEGREE_TABLE_MAX_CELLS = 24
+
+private fun computeDegreeTable(radius: Int): Array<IntArray> {
+    val shape = zoneShape(radius)
+    val n = shape.n
+    val nearMask = IntArray(n) { i -> shape.zoneNeighbors[i].fold(0) { m, j -> m or (1 shl j) } }
+    val ringDegree = IntArray(n) { shape.ringNeighbors[it].size }
+    val most = Array(n + 2) { IntArray(n + 2) { -1 } }
+    for (centers in 0 until (1 shl n)) {
+        var a1 = 0
+        var a2 = 0
+        var a3 = 0
+        for (j in 0 until n) {
+            if ((centers shr j) and 1 != 0) continue
+            val d = ringDegree[j] + Integer.bitCount(centers and nearMask[j])
+            if (d >= 1) a1++
+            if (d >= 2) a2++
+            if (d >= 3) a3++
+        }
+        if (a1 > most[a2][a3]) most[a2][a3] = a1
+    }
+    for (b2 in n downTo 0) for (b3 in n downTo 0) {
+        most[b2][b3] = max(most[b2][b3], max(most[b2 + 1][b3], most[b2][b3 + 1]))
+    }
+    return most
+}
+
+private const val BOUND_DP_LIMIT = 200_000_000L
+
 // Cận trên của năng lượng, hoặc null nếu không áp dụng được (không có amp, hay có refiner không cần center).
+// Trong cùng một nhóm số loại center, đổi chỗ hai refiner giữa hai vùng không làm đổi ràng buộc, nên có một
+// cách chia tối ưu mà amp hệ số cao nhận refiner giá trị cao hơn trong mỗi nhóm. Vì vậy duyệt amp theo hệ số
+// giảm dần, mỗi amp lấy tiếp một đoạn đầu của phần còn lại trong mỗi nhóm, và quy hoạch động trên số refiner
+// đã dùng của từng nhóm. Thêm refiner cần một loại center vào vùng không bao giờ làm giảm năng lượng, nên với
+// mỗi (n2, n3) chỉ cần xét n1 lớn nhất.
 fun zoneCapacityBound(pieces: List<Piece>): Double? {
     val amps = pieces.filter { it.kind == Kind.AMP && it.value > 1.0 }.sortedByDescending { it.value }
     val refiners = pieces.filter { it.kind == Kind.REFINER }
     if (amps.isEmpty() || refiners.any { it.needMask == 0 }) return null
+    if (amps.any { zoneShape(it.radius).n > DEGREE_TABLE_MAX_CELLS }) return countOnlyBound(amps, refiners)
+
+    val groups = (1..3).map { c -> refiners.filter { popcount(it.needMask) == c }.map { it.value }.sortedDescending() }
+    val prefix = groups.map { list -> DoubleArray(list.size + 1).also { for (i in list.indices) it[i + 1] = it[i] + list[i] } }
+    val totalCap = amps.sumOf { zoneCapacity(it.radius) }
+    val l1 = min(groups[0].size, totalCap)
+    val l2 = min(groups[1].size, totalCap)
+    val l3 = min(groups[2].size, totalCap)
+    val states = (l1 + 1).toLong() * (l2 + 1) * (l3 + 1)
+    val work = states * amps.sumOf { (zoneCapacity(it.radius) + 1).toLong() * (zoneCapacity(it.radius) + 1) }
+    if (work > BOUND_DP_LIMIT) return countOnlyBound(amps, refiners)
+
+    fun index(u1: Int, u2: Int, u3: Int) = (u1 * (l2 + 1) + u2) * (l3 + 1) + u3
+    var dp = DoubleArray(states.toInt()) { Double.NEGATIVE_INFINITY }
+    dp[0] = 0.0
+    for (amp in amps) {
+        val most = degreeTable(amp.radius)
+        val gain = amp.value - 1
+        val next = DoubleArray(dp.size) { Double.NEGATIVE_INFINITY }
+        for (u1 in 0..l1) for (u2 in 0..l2) for (u3 in 0..l3) {
+            val from = dp[index(u1, u2, u3)]
+            if (from == Double.NEGATIVE_INFINITY) continue
+            for (n3 in 0..l3 - u3) for (n2 in 0..l2 - u2) {
+                if (n2 + n3 >= most.size) break
+                val total = most[n2 + n3][n3]
+                if (total < n2 + n3) break
+                val n1 = min(total - n2 - n3, l1 - u1)
+                val value = from + gain * (
+                    prefix[0][u1 + n1] - prefix[0][u1] + prefix[1][u2 + n2] - prefix[1][u2] + prefix[2][u3 + n3] - prefix[2][u3]
+                    )
+                val to = index(u1 + n1, u2 + n2, u3 + n3)
+                if (value > next[to]) next[to] = value
+            }
+        }
+        dp = next
+    }
+    return refiners.sumOf { it.value } + dp.max()
+}
+
+// Cận chỉ theo sức chứa vùng: refiner giá trị cao nhất vào amp hệ số cao nhất, mỗi amp nhận tối đa bằng sức
+// chứa vùng. Lỏng hơn cận theo số center kề, dùng khi vùng quá lớn để duyệt hết tập center hoặc quy hoạch
+// động quá lớn.
+private fun countOnlyBound(amps: List<Piece>, refiners: List<Piece>): Double {
     val values = refiners.map { it.value }.sortedDescending()
     var bound = values.sum()
     var next = 0

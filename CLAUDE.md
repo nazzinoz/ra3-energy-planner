@@ -25,7 +25,7 @@ Một kết quả chỉ được ghi `proven: true` khi có một cận trên ch
 Hiện có bốn nguồn cận:
 
 - `ceiling`: mức trần, khi mọi refiner nhận hệ số amp lớn nhất.
-- `zone-capacity`: mỗi vùng amp chứa tối đa một số refiner chỉ phụ thuộc bán kính (10 với bán kính 2, 20 với bán kính 3), refiner giá trị cao xếp vào amp hệ số cao trước (lập luận ở `README.md`, code ở `ZonePack.kt`). Dùng được với mọi tổ hợp amp.
+- `zone-capacity`: mỗi vùng amp chứa tối đa một số refiner chỉ phụ thuộc bán kính (10 với bán kính 2, 20 với bán kính 3), và refiner cần c loại center phải nằm ở ô kề ít nhất c center. Duyệt mọi tập ô center trong vùng cho ra những tổ hợp vùng nhận được, rồi quy hoạch động chia refiner cho các amp (lập luận ở `README.md`, code ở `ZonePack.kt`). Dùng được với mọi tổ hợp amp.
 - `zone-split`: cận chia kho refiner cho các vùng amp, mỗi vùng giải riêng (lập luận ở `README.md`). Chỉ dùng được khi mọi amp cùng loại và cùng cấp.
 - `exhaustive`: bộ duyệt theo phương pháp sinh đã chạy hết toàn bộ cây.
 
@@ -40,9 +40,11 @@ Những kết quả đã biết tới giờ với cấu hình mặc định: c�
 cũng ra 1672), cấp 7 tối ưu 2182 và cấp 8 tối ưu 4212 (`zone-capacity`), cấp 10 tối ưu 6690 (`ceiling`).
 
 Cấu hình tự đặt có amp khác hệ số cũng chứng minh được theo cùng cách. Ví dụ: refiner tối đa ở căn cứ cấp
-10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5 tối ưu 6510 (`zone-capacity`). Chỗ còn hở là
-cấu hình mà không cách chia kho nào lấp đầy được các vùng (tới giờ chưa gặp). Khi đó `packZones` quay về
-quay lui theo từng ô, còn cận `zone-capacity` có thể lỏng vì nó coi mỗi refiner chỉ cần một center kề.
+10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5 tối ưu 6510 (`zone-capacity`). Căn cứ cấp 6 với
+Wood Refiner 8 cái cấp 2 và 4 cái cấp 3, hai Energy Amp cấp 1 và cấp 3, tối ưu 1608,4 (`zone-capacity`):
+nếu chỉ đếm số refiner thì cận ra 1610,8, vì nó không biết vùng bán kính 2 chứa 10 refiner thì chỉ chứa
+được tối đa 6 refiner cần hai loại center. Chỗ còn hở là cấu hình mà cận lỏng do nó chỉ đếm số center kề
+chứ không xét loại center, và cấu hình mà `splitPack` không lấp đầy được các vùng (tới giờ chưa gặp cả hai).
 
 Những hướng đã thử mà không giúp chứng minh:
 
@@ -72,6 +74,7 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
 - `packZones` phải dựng được bố cục hợp lệ ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
 - Cùng loại mà khác cấp (8 Wood Refiner cấp 2, 6 Wood Refiner cấp 5, 4 Stone Refiner cấp 3, một Energy Amp cấp 1 và một Energy Amp cấp 5): cận `zone-capacity` và `packZones` phải ra 622,8, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. `normalizeInput` phải gộp các dòng cùng loại, cùng cấp và giữ nguyên key của cấu hình mỗi loại một cấp.
+- Hai amp cùng bán kính khác hệ số (căn cứ cấp 6, Wood Refiner 8 cái cấp 2 và 4 cái cấp 3, Energy Amp cấp 1 và cấp 3, còn lại mặc định): cận `zone-capacity` và `packZones` phải ra 1608,4, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. Cận ra 1610,8 là đã mất phần đếm số center kề.
 - `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
