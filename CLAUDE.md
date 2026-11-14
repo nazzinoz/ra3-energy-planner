@@ -11,8 +11,8 @@ công trình và cách tính năng lượng từng refiner qua API, không tự 
 loại process center nó cần, một center dùng chung cho mọi refiner kề nó, refiner nằm trong vùng của nhiều
 amp thì chỉ lấy hệ số lớn nhất. Hai quy tắc cuối không có trong data game, user đã kiểm tra
 trong game. Nếu game chạy khác thì sửa đồng thời `evaluateLayout` trong `Model.kt`, `isActive` và
-`refinerFactor` trong `Anneal.kt`, `factorAt` và `assignCenters` trong `Search.kt`, `ZoneBound.kt` và
-`ZonePack.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `results/` khi đó không còn đúng.
+`refinerFactor` trong `Anneal.kt`, `factorAt` và `assignCenters` trong `Search.kt`, `ZoneBound.kt`,
+`ZonePack.kt` và `minimizeCenters` trong `Centers.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `results/` khi đó không còn đúng.
 
 Số liệu công trình lấy từ data bản CN (`sandbox_perm_table.json`, `skill_table.json`, `range_table.json`
 của repo Kengxxiao/ArknightsGameData, chủ đề `sandbox_2`), tên lấy theo bản Global. Data bản Global trong
@@ -64,6 +64,7 @@ Chạy `.\gradlew.bat test` (khoảng 40 giây). Test phủ những ca sau, ca n
 - Cấp 10 mặc định: anneal phải chạm mức trần 6690.
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
 - `packZones` phải dựng được bố cục hợp lệ ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
+- `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
 `zone-capacity` và `ceiling`.

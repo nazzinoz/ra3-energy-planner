@@ -69,7 +69,7 @@ fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, post: 
         val evaluation = evaluateLayout(layout)
         if (evaluation.inactive > 0 || evaluation.energy <= bestEnergy + EPS) return false
         bestEnergy = evaluation.energy
-        post(SolverMessage.Best(evaluation.energy, layout, source))
+        post(SolverMessage.Best(evaluation.energy, minimizeCenters(layout), source))
         return true
     }
 
