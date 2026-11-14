@@ -133,7 +133,7 @@ dọc, Efficient Energy Amp là 3 bước. Cả hai loại amp đều nhân năn
 nhất.
 
 Có hai quy tắc data game không ghi: một center dùng chung cho mọi refiner kề nó, và hệ số amp không cộng
-dồn. Hai quy tắc này lấy theo kinh nghiệm của người chơi. Nếu game chạy khác thì phải sửa `evaluateLayout`
+dồn. Cả hai đã được kiểm tra trong game. Nếu game chạy khác thì phải sửa `evaluateLayout`
 trong `Model.kt` và các hàm tính hệ số trong `Anneal.kt`, `Search.kt`, `ZoneBound.kt`, `ZonePack.kt` (thư
 mục `src/main/kotlin/ra3/`).
 
