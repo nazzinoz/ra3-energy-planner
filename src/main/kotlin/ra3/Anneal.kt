@@ -2,6 +2,10 @@
 // cao thì bộ duyệt cắt được càng nhiều nhánh. Kết quả ở đây không được coi là tối ưu.
 package ra3
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -271,8 +275,10 @@ private fun toLayout(problem: AnnealProblem, state: AnnealState): Layout {
     return Layout(pieces, centers)
 }
 
-// Chạy nhiều lượt, trả về bố cục có năng lượng cao nhất. onRun(lượt đã xong, tổng) được gọi sau mỗi lượt;
-// checkpoint được gọi định kỳ trong mỗi lượt để tạm dừng hoặc huỷ.
+// Chạy nhiều lượt song song, trả về bố cục có năng lượng cao nhất; lượt bằng điểm nhau thì lấy lượt có
+// số thứ tự nhỏ hơn, nên kết quả không phụ thuộc lượt nào xong trước. onRun(số lượt đã xong, tổng) được
+// gọi sau mỗi lượt, lần lượt từng lần một; checkpoint được gọi định kỳ trong mỗi lượt để tạm dừng hoặc
+// huỷ, từ nhiều luồng cùng lúc. Lỗi ném ra ở một lượt dừng mọi lượt khác rồi tới được nơi gọi.
 fun annealLayout(
     pieces: List<Piece>,
     restarts: Int = 4,
@@ -282,13 +288,21 @@ fun annealLayout(
 ): Layout {
     if (pieces.isEmpty()) return Layout(emptyList(), emptyList())
     val problem = AnnealProblem(pieces)
+    val states = arrayOfNulls<AnnealState>(restarts)
+    val runLock = Any()
+    var finished = 0
+    runBlocking(Dispatchers.Default) {
+        for (run in 0 until restarts) launch {
+            val context = coroutineContext
+            states[run] = anneal(problem, iterations, Mulberry32(run * 7919 + 17)) { context.ensureActive(); checkpoint() }
+            synchronized(runLock) { onRun(++finished, restarts) }
+        }
+    }
     var best: AnnealState? = null
     var bestEnergy = -1.0
-    for (run in 0 until restarts) {
-        val state = anneal(problem, iterations, Mulberry32(run * 7919 + 17), checkpoint)
-        val energy = energyOf(problem, state) - CENTER_COST * state.centers
+    for (state in states) {
+        val energy = energyOf(problem, state!!) - CENTER_COST * state.centers
         if (energy > bestEnergy) { bestEnergy = energy; best = state }
-        onRun(run + 1, restarts)
     }
     return toLayout(problem, best!!)
 }
