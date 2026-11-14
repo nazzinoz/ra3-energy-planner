@@ -123,10 +123,14 @@ function statText(b, level) {
   return b.kind === 'amp' ? `x${b.values[level - 1]}, bán kính ${b.radius}` : `${b.values[level - 1]} năng lượng`;
 }
 // withStage = false: lấy màn RA bắt buộc của cấp căn cứ đang chọn làm màn đã qua.
+// Response về sau một request mới hơn thì bỏ qua, để bảng luôn khớp lựa chọn cuối cùng.
+let latestTableRequest = 0;
 async function renderTable(withStage = true) {
+  const request = ++latestTableRequest;
   const params = new URLSearchParams({ baseLevel: $('baseLevel').value });
   if (withStage) params.set('stage', $('stage').value);
   const limits = await (await fetch(`/api/limits?${params}`)).json();
+  if (request !== latestTableRequest) return;
   $('stage').value = limits.stage;
   const limitById = Object.fromEntries(limits.buildings.map(l => [l.id, l]));
   $('buildings').innerHTML = '';
