@@ -55,8 +55,8 @@ lưới bên trong. Bộ duyệt bỏ qua bốn loại nhánh:
 
 Trang hiển thị bố cục thứ k trên tổng số N, kèm phần trăm cây đã duyệt xong. N là số cách đặt toàn bộ
 refiner và amp vào lưới bên trong, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k
-nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Máy chỉ chạy được vài triệu nút mỗi giây, nên không
-bao giờ duyệt hết được.
+nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Bộ duyệt chạy song song trên mọi nhân CPU nhưng cũng
+chỉ được vài chục triệu nút mỗi giây, nên không bao giờ duyệt hết được.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở

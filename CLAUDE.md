@@ -45,7 +45,7 @@ Amp cấp 5. Với những cấu hình này, `packZones` không xếp chạm c�
 
 Những hướng đã thử mà không giúp chứng minh:
 
-- Bộ duyệt theo phương pháp sinh trên lưới 31 x 19 có số lá N cỡ 10^80, mỗi giây duyệt được vài triệu nút nên không bao giờ duyệt hết. Chuyển từ Node sang Kotlin chỉ nhanh lên khoảng 1,3 lần ở bước duyệt; đổi sang Rust hay chạy đa luồng thì cũng chỉ nhanh lên theo một hệ số hằng.
+- Bộ duyệt theo phương pháp sinh trên lưới 31 x 19 có số lá N cỡ 10^80, nên không bao giờ duyệt hết. Chuyển từ Node sang Kotlin chỉ nhanh lên khoảng 1,3 lần ở bước duyệt. Chạy song song bằng coroutine (đã làm) nhanh lên khoảng 5 tới 9 lần trên máy 16 luồng, lên khoảng 20 triệu nút mỗi giây; đổi sang Rust thì cũng chỉ nhanh lên theo một hệ số hằng.
 - OR-Tools CP-SAT (Java, 16 luồng) tìm ra 1672 ở cấp 6 sau 26 giây, nhưng chạy 2 phút rồi cận trên vẫn nằm ở mức trần.
 - Giải chính xác một vùng Efficient Energy Amp (24 ô) bằng quay lui thì chạy 3 phút vẫn chưa xong, kể cả khi thêm cận theo số chỗ kề cho center hay kiểm tra CSP ở mỗi nút.
 
@@ -58,7 +58,8 @@ thì quay lui sa vào hoán vị loại refiner trong vùng đó mà không ra.
 
 Chạy `.\gradlew.bat test` (khoảng 40 giây). Test phủ những ca sau, ca nào lệch là có lỗi:
 
-- Ca nhỏ gồm 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1: `Search(...).run()` mà không truyền mốc thì phải duyệt xong, k/N bằng 1 và năng lượng bằng 54.
+- Ca nhỏ gồm 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1: `Search(...).run()` mà không truyền mốc thì phải duyệt xong, k/N bằng 1 và năng lượng bằng 54, cả khi chạy tuần tự lẫn song song. Ca 6 Wood-Stone Refiner cấp 1 và 1 Energy Amp cấp 1 cũng vậy, phải ra 273.6.
+- Lỗi ném ra từ `onTick` khi chạy song song phải dừng mọi nhánh và tới được nơi gọi `run()`; đây là đường đi của `ReachedBound` và của lệnh dừng từ server.
 - Cấp 6 mặc định, không lấy kết quả đã lưu làm mốc: anneal phải ra 1672 và cận chia kho theo vùng cũng phải bằng 1672.
 - Cấp 10 mặc định: anneal phải chạm mức trần 6690.
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
