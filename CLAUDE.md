@@ -39,9 +39,10 @@ lập luận vào `README.md`, và thử với một mốc thấp hơn đáp án
 Những kết quả đã biết tới giờ với cấu hình mặc định: cấp 6 tối ưu 1672 (`zone-capacity`, `zone-split`
 cũng ra 1672), cấp 7 tối ưu 2182 và cấp 8 tối ưu 4212 (`zone-capacity`), cấp 10 tối ưu 6690 (`ceiling`).
 
-Chỗ còn hở là những cấu hình tự đặt có amp khác hệ số. Ví dụ: 3 Energy Amp cấp 2 cùng 2 Efficient Energy
-Amp cấp 5. Với những cấu hình này, `packZones` không xếp chạm cận trong giới hạn số nút, mà cận
-`zone-capacity` thì có thể còn lỏng.
+Cấu hình tự đặt có amp khác hệ số cũng chứng minh được theo cùng cách. Ví dụ: refiner tối đa ở căn cứ cấp
+10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5 tối ưu 6510 (`zone-capacity`). Chỗ còn hở là
+cấu hình mà không cách chia kho nào lấp đầy được các vùng (tới giờ chưa gặp). Khi đó `packZones` quay về
+quay lui theo từng ô, còn cận `zone-capacity` có thể lỏng vì nó coi mỗi refiner chỉ cần một center kề.
 
 Những hướng đã thử mà không giúp chứng minh:
 
@@ -49,7 +50,13 @@ Những hướng đã thử mà không giúp chứng minh:
 - OR-Tools CP-SAT (Java, đa luồng) tìm ra 1672 ở cấp 6, nhưng chạy tiếp tới gần gấp năm thời gian đó mà cận trên vẫn nằm ở mức trần.
 - Giải chính xác một vùng Efficient Energy Amp (24 ô) bằng quay lui thì chạy vài phút vẫn chưa xong, kể cả khi thêm cận theo số chỗ kề cho center hay kiểm tra CSP ở mỗi nút.
 
-Trong `packZones`, quay lui chỉ quyết ô nào là refiner loại gì. Loại của center thì thu hẹp dần theo những
+`packZones` xếp mỗi nhóm amp cùng hệ số theo cách chia kho trước (`splitPack`): chọn trước mỗi vùng nhận
+bao nhiêu refiner của mỗi mask nhu cầu center, rồi với từng vùng duyệt các tập ô center đã gộp theo đối
+xứng, chọn loại center bằng quay lui có cắt nhánh theo điều kiện Hall, cuối cùng mới ghép refiner vào ô.
+Cách này không chọn loại refiner cho từng ô nên không sa vào hoán vị loại refiner. Nó chỉ tìm cách xếp chạm
+cận; không ra trong giới hạn số nút thì quay về `GroupSearch`.
+
+Trong `GroupSearch`, quay lui chỉ quyết ô nào là refiner loại gì. Loại của center thì thu hẹp dần theo những
 gì refiner kề cần, và tới lá mới chọn hẳn. Nếu chọn loại center ngay lúc quay lui, mỗi ô ở vành có 3 nhánh,
 và cấp 8 không xếp chạm cận được trong 2 triệu nút. Các vùng nhỏ cũng phải xếp trước: xếp vùng 24 ô trước
 thì quay lui sa vào hoán vị loại refiner trong vùng đó mà không ra.
@@ -63,11 +70,11 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 - Cấp 6 mặc định, không lấy kết quả đã lưu làm mốc: anneal phải ra 1672 và cận chia kho theo vùng cũng phải bằng 1672.
 - Cấp 10 mặc định: anneal phải chạm mức trần 6690.
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
-- `packZones` phải dựng được bố cục hợp lệ ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
+- `packZones` phải dựng được bố cục hợp lệ ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
 - `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
-`zone-capacity` và `ceiling`.
+`zone-capacity` và `ceiling`. Cấu hình amp khác hệ số ở trên phải ra `zone-capacity` với 6510.
 
 Muốn thử giao diện thì chụp bằng Chrome headless với `--timeout`. Kết nối SSE không bao giờ đóng, nên
 `--virtual-time-budget` làm Chrome treo.

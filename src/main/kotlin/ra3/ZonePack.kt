@@ -8,9 +8,10 @@
 // thuộc bán kính. Vậy năng lượng không vượt quá cách xếp refiner giá trị cao nhất vào amp hệ số cao nhất,
 // mỗi amp nhận tối đa bằng sức chứa vùng của nó.
 //
-// Bước dựng bố cục đặt các vùng amp cạnh nhau mà không chồng lên nhau, xếp refiner vào từng vùng bằng tìm
-// kiếm quay lui, rồi đặt các refiner còn lại ra ngoài, mỗi cái kèm center nó cần. Bố cục dựng được chỉ dùng
-// làm mốc; nếu nó chạm cận sức chứa vùng thì đó là tối ưu.
+// Bước dựng bố cục đặt các vùng amp cạnh nhau mà không chồng lên nhau, xếp refiner vào từng vùng (trước hết
+// theo cách chia kho cho từng vùng, không được thì quay lui theo từng ô), rồi đặt các refiner còn lại ra
+// ngoài, mỗi cái kèm center nó cần. Bố cục dựng được chỉ dùng làm mốc; nếu nó chạm cận sức chứa vùng thì đó
+// là tối ưu.
 package ra3
 
 import java.util.concurrent.ConcurrentHashMap
@@ -304,8 +305,271 @@ private class GroupSearch(
     }
 }
 
+// Hình dạng vùng bán kính radius quanh amp ở (0, 0): các ô trong vùng, các ô vành ngoài, ô kề của từng ô
+// trong vùng, và 8 phép đối xứng của lưới viết thành ánh xạ chỉ số ô.
+private class ZoneShape(radius: Int) {
+    val dx: IntArray
+    val dy: IntArray
+    val ringDx: IntArray
+    val ringDy: IntArray
+    val n: Int
+    val zoneNeighbors: Array<IntArray>
+    val ringNeighbors: Array<IntArray>
+    val symmetries: List<IntArray>
+
+    init {
+        val cells = ArrayList<Pair<Int, Int>>()
+        val ring = ArrayList<Pair<Int, Int>>()
+        for (y in -radius - 1..radius + 1) for (x in -radius - 1..radius + 1) {
+            when (abs(x) + abs(y)) {
+                in 1..radius -> cells.add(x to y)
+                radius + 1 -> ring.add(x to y)
+            }
+        }
+        n = cells.size
+        dx = IntArray(n) { cells[it].first }
+        dy = IntArray(n) { cells[it].second }
+        ringDx = IntArray(ring.size) { ring[it].first }
+        ringDy = IntArray(ring.size) { ring[it].second }
+        val cellIndex = cells.withIndex().associate { it.value to it.index }
+        val ringIndex = ring.withIndex().associate { it.value to it.index }
+        zoneNeighbors = Array(n) { i -> STEPS.mapNotNull { (sx, sy) -> cellIndex[(dx[i] + sx) to (dy[i] + sy)] }.toIntArray() }
+        ringNeighbors = Array(n) { i -> STEPS.mapNotNull { (sx, sy) -> ringIndex[(dx[i] + sx) to (dy[i] + sy)] }.toIntArray() }
+        symmetries = (1 until 8).map { t ->
+            IntArray(n) { i ->
+                var x = if ((t and 1) != 0) -dx[i] else dx[i]
+                var y = if ((t and 2) != 0) -dy[i] else dy[i]
+                if ((t and 4) != 0) { val s = x; x = y; y = s }
+                cellIndex.getValue(x to y)
+            }
+        }
+    }
+
+    val ringSize get() = ringDx.size
+}
+
+private val shapeCache = ConcurrentHashMap<Int, ZoneShape>()
+
+private fun zoneShape(radius: Int): ZoneShape = shapeCache.computeIfAbsent(radius) { ZoneShape(it) }
+
+// Đếm nút cho bước xếp theo cách chia kho; quá giới hạn thì ném PackStop.
+private class NodeBudget(val limit: Long, val checkpoint: () -> Unit) {
+    var nodes = 0L
+    fun tick() {
+        if ((++nodes and 4095L) == 0L) {
+            checkpoint()
+            if (nodes > limit) throw PackStop()
+        }
+    }
+}
+
+// Cách xếp một vùng: mask nhu cầu center của refiner ở từng ô (0 nếu ô đó là center), loại center ở từng ô
+// trong vùng và ở từng ô vành (-1 nếu center đó không kề refiner nào).
+private class ZoneFill(val cellNeed: IntArray, val cellColor: IntArray, val ringColor: IntArray)
+
+// Xếp đúng want[m] refiner có mask nhu cầu m (m từ 1 tới 7) vào một vùng; mọi ô khác trong vùng và mọi ô
+// vành là center. Duyệt các tập ô center đã gộp theo đối xứng; với mỗi tập, chọn loại center bằng quay lui,
+// cắt nhánh theo điều kiện Hall, rồi ghép refiner vào ô. Trả về null nếu không xếp được.
+private fun fillZone(shape: ZoneShape, want: IntArray, budget: NodeBudget): ZoneFill? {
+    val count = want.sum()
+    val k = shape.n - count
+    if (k < 0) return null
+    val masks = (1..7).filter { want[it] > 0 }.toIntArray()
+    val subset = IntArray(k) { it }
+    while (true) {
+        budget.tick()
+        if (isCanonical(shape, subset)) tryCenters(shape, subset, want, masks, budget)?.let { return it }
+        var i = k - 1
+        while (i >= 0 && subset[i] == shape.n - k + i) i--
+        if (i < 0) return null
+        subset[i]++
+        for (j in i + 1 until k) subset[j] = subset[j - 1] + 1
+    }
+}
+
+// Tập ô (đã sắp tăng dần) có nhỏ nhất theo thứ tự từ điển trong các ảnh của nó qua phép đối xứng không.
+private fun isCanonical(shape: ZoneShape, subset: IntArray): Boolean {
+    val image = IntArray(subset.size)
+    for (map in shape.symmetries) {
+        for (j in subset.indices) image[j] = map[subset[j]]
+        image.sort()
+        for (j in subset.indices) {
+            if (image[j] != subset[j]) {
+                if (image[j] < subset[j]) return false
+                break
+            }
+        }
+    }
+    return true
+}
+
+private fun tryCenters(shape: ZoneShape, subset: IntArray, want: IntArray, masks: IntArray, budget: NodeBudget): ZoneFill? {
+    val ringSize = shape.ringSize
+    // Center đánh số: ô vành 0 until ringSize, ô center trong vùng ringSize + vị trí trong subset.
+    val centerOf = IntArray(shape.n) { -1 }
+    subset.forEachIndexed { j, c -> centerOf[c] = ringSize + j }
+    val cells = (0 until shape.n).filter { centerOf[it] < 0 }.toIntArray()
+    val adjacent = Array(cells.size) { i ->
+        val c = cells[i]
+        (shape.ringNeighbors[c].toList() + shape.zoneNeighbors[c].filter { centerOf[it] >= 0 }.map { centerOf[it] }).toIntArray()
+    }
+    if (adjacent.any { it.isEmpty() }) return null
+    val centerCount = ringSize + subset.size
+    val degree = IntArray(centerCount)
+    for (list in adjacent) for (g in list) degree[g]++
+    val order = (0 until centerCount).filter { degree[it] > 0 }.sortedByDescending { degree[it] }.toIntArray()
+    val color = IntArray(centerCount) { -1 }
+    val compatible = IntArray(cells.size)
+
+    // Ô j nhận được mask m khi số loại m còn thiếu không vượt quá số center kề chưa chọn loại. Điều kiện
+    // Hall: với mọi tập mask S, số ô nhận được ít nhất một mask trong S không nhỏ hơn số refiner của S.
+    fun hall(): Boolean {
+        for (j in cells.indices) {
+            var known = 0
+            var free = 0
+            for (g in adjacent[j]) if (color[g] < 0) free++ else known = known or (1 shl color[g])
+            var bits = 0
+            for (p in masks.indices) if (Integer.bitCount(masks[p] and known.inv()) <= free) bits = bits or (1 shl p)
+            compatible[j] = bits
+        }
+        for (s in 1 until (1 shl masks.size)) {
+            var need = 0
+            for (p in masks.indices) if ((s and (1 shl p)) != 0) need += want[masks[p]]
+            var ok = 0
+            for (bits in compatible) if ((bits and s) != 0) ok++
+            if (ok < need) return false
+        }
+        return true
+    }
+
+    fun assign(i: Int): Boolean {
+        budget.tick()
+        if (i == order.size) return true
+        val g = order[i]
+        for (c in 0 until 3) {
+            color[g] = c
+            if (hall() && assign(i + 1)) return true
+        }
+        color[g] = -1
+        return false
+    }
+
+    if (!hall() || !assign(0)) return null
+
+    // Ghép refiner vào ô bằng đường tăng; điều kiện Hall đã thoả nên luôn ghép đủ.
+    val slots = masks.flatMap { m -> List(want[m]) { m } }
+    val slotOfCell = IntArray(cells.size) { -1 }
+    val avail = IntArray(cells.size) { j -> adjacent[j].fold(0) { a, g -> a or (1 shl color[g]) } }
+    fun augment(s: Int, seen: BooleanArray): Boolean {
+        for (j in cells.indices) {
+            if (seen[j] || (slots[s] and avail[j].inv()) != 0) continue
+            seen[j] = true
+            if (slotOfCell[j] < 0 || augment(slotOfCell[j], seen)) { slotOfCell[j] = s; return true }
+        }
+        return false
+    }
+    for (s in slots.indices) check(augment(s, BooleanArray(cells.size))) { "Hall thoả mà không ghép được" }
+
+    val cellNeed = IntArray(shape.n)
+    val cellColor = IntArray(shape.n) { -1 }
+    cells.forEachIndexed { j, c -> if (slotOfCell[j] >= 0) cellNeed[c] = slots[slotOfCell[j]] }
+    subset.forEach { c -> cellColor[c] = color[centerOf[c]] }
+    return ZoneFill(cellNeed, cellColor, IntArray(ringSize) { color[it] })
+}
+
+// Xếp cho một nhóm amp cùng hệ số theo cách chia kho: chọn trước mỗi vùng nhận bao nhiêu refiner của mỗi
+// mask nhu cầu, rồi xếp từng vùng bằng fillZone. Chỉ tìm cách xếp chạm cận, tức là đặt hết số refiner giá trị
+// cao nhất lấp đầy sức chứa các vùng. Trả về danh sách {x, y, k}: k >= 0 là refiner loại types[k], k < 0 là
+// center loại -1 - k; null nếu không tìm ra. Hết giới hạn số nút thì ném PackStop.
+private fun splitPack(
+    zones: List<ZoneBox>,
+    types: List<PackType>,
+    left: IntArray,
+    nodeLimit: Long,
+    checkpoint: () -> Unit,
+): List<IntArray>? {
+    if (types.any { it.need == 0 }) return null
+    val caps = zones.map { zoneCapacity(it.amp.radius) }
+    val capsAfter = IntArray(zones.size) { i -> caps.drop(i + 1).sum() }
+    val take = IntArray(types.size)
+    var slots = min(caps.sum(), left.sum())
+    for (k in types.indices) { take[k] = min(slots, left[k]); slots -= take[k] }
+    val want = IntArray(8)
+    for (k in types.indices) want[types[k].need] += take[k]
+
+    val budget = NodeBudget(nodeLimit, checkpoint)
+    val memo = HashMap<String, ZoneFill?>()
+    val chosen = arrayOfNulls<ZoneFill>(zones.size)
+
+    // Các cách chia s refiner từ kho rem, cách gần với tỷ lệ của kho thử trước.
+    fun splits(rem: IntArray, s: Int): List<IntArray> {
+        val masks = (1..7).filter { rem[it] > 0 }
+        val total = rem.sum().toDouble()
+        val out = ArrayList<IntArray>()
+        val v = IntArray(8)
+        fun build(p: Int, left: Int) {
+            budget.tick()
+            if (p == masks.size) { if (left == 0) out.add(v.copyOf()); return }
+            val m = masks[p]
+            for (c in min(rem[m], left) downTo 0) { v[m] = c; build(p + 1, left - c) }
+            v[m] = 0
+        }
+        build(0, s)
+        return out.sortedBy { u -> (1..7).sumOf { abs(u[it] - rem[it] * s / total) } }
+    }
+
+    fun place(i: Int, rem: IntArray, remTotal: Int, prevCount: Int, prev: IntArray?): Boolean {
+        if (i == zones.size) return remTotal == 0
+        val radius = zones[i].amp.radius
+        val sameAsPrev = i > 0 && zones[i - 1].amp.radius == radius
+        for (s in min(caps[i], remTotal) downTo max(0, remTotal - capsAfter[i])) {
+            // Hai vùng cùng bán kính đổi chỗ cho nhau được, nên chỉ xét (s, v) không lớn hơn của vùng trước.
+            if (sameAsPrev && s > prevCount) continue
+            for (v in splits(rem, s)) {
+                if (sameAsPrev && s == prevCount && compareVectors(v, prev!!) > 0) continue
+                val key = "$radius:${v.joinToString(",")}"
+                val fill = if (key in memo) memo[key] else fillZone(zoneShape(radius), v, budget).also { memo[key] = it }
+                if (fill == null) continue
+                chosen[i] = fill
+                if (place(i + 1, IntArray(8) { rem[it] - v[it] }, remTotal - s, s, v)) return true
+            }
+        }
+        return false
+    }
+
+    if (!place(0, want, want.sum(), 0, null)) return null
+
+    // Gán loại refiner cụ thể cho từng ô theo mask nhu cầu, lấy trong số đã chọn ở take.
+    val out = ArrayList<IntArray>()
+    zones.forEachIndexed { i, box ->
+        val shape = zoneShape(box.amp.radius)
+        val fill = chosen[i]!!
+        for (c in 0 until shape.n) {
+            val x = box.ax + shape.dx[c]
+            val y = box.ay + shape.dy[c]
+            if (fill.cellNeed[c] != 0) {
+                val k = types.indices.first { types[it].need == fill.cellNeed[c] && take[it] > 0 }
+                take[k]--
+                out.add(intArrayOf(x, y, k))
+            } else if (fill.cellColor[c] >= 0) {
+                out.add(intArrayOf(x, y, -1 - fill.cellColor[c]))
+            }
+        }
+        for (g in 0 until shape.ringSize) {
+            if (fill.ringColor[g] >= 0) out.add(intArrayOf(box.ax + shape.ringDx[g], box.ay + shape.ringDy[g], -1 - fill.ringColor[g]))
+        }
+    }
+    return out
+}
+
+private fun compareVectors(a: IntArray, b: IntArray): Int {
+    for (i in a.indices) if (a[i] != b[i]) return a[i].compareTo(b[i])
+    return 0
+}
+
 // Dựng một bố cục: các vùng amp đặt rời nhau, refiner còn lại đặt ra ngoài. Trả về null nếu không xếp vừa
-// lưới. nodeLimit giới hạn số nút quay lui cho mỗi nhóm amp cùng hệ số, ở mỗi lần thử.
+// lưới. Mỗi nhóm amp cùng hệ số thử xếp theo cách chia kho trước; không chạm cận thì quay lui theo từng ô.
+// nodeLimit giới hạn số nút cho mỗi nhóm, ở mỗi cách thử.
 fun packZones(pieces: List<Piece>, nodeLimit: Long = 2_000_000, checkpoint: () -> Unit = {}): Layout? {
     val amps = pieces.filter { it.kind == Kind.AMP }
     if (amps.isEmpty()) return null
@@ -332,6 +596,18 @@ fun packZones(pieces: List<Piece>, nodeLimit: Long = 2_000_000, checkpoint: () -
     val groups = boxes.groupBy { it.amp.value }.toSortedMap(compareByDescending { it }).values
     for (group in groups) {
         if (group.first().amp.value <= 1.0) continue
+        val split = try { splitPack(group.sortedBy { it.amp.radius }, types, left, nodeLimit, checkpoint) } catch (_: PackStop) { null }
+        if (split != null) {
+            for ((x, y, k) in split) {
+                if (k >= 0) {
+                    left[k]--
+                    pieceAt[y * width + x] = PlacedPiece(x, y, types[k].id, types[k].level)
+                } else {
+                    centerAt[y * width + x] = -1 - k
+                }
+            }
+            continue
+        }
         val search = GroupSearch(group.sortedBy { it.amp.radius }, types, left, nodeLimit, checkpoint)
         search.run()
         val (role, color) = search.solution ?: continue
