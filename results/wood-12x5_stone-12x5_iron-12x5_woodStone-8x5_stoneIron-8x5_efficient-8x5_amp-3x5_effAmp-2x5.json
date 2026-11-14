@@ -53,7 +53,9 @@
   "baseLevel": 10,
   "energy": 6690,
   "baseEnergy": 4460,
+  "ceiling": 6690,
   "upperBound": 6690,
+  "upperBoundSource": "ceiling",
   "gap": 0,
   "proven": true,
   "provenBy": "ceiling",
@@ -653,5 +655,5 @@
     "Vùng amp là các ô cách amp không quá bán kính, tính theo số bước đi ngang dọc."
   ],
   "dataSource": "Arknights CN gamedata (Kengxxiao/ArknightsGameData), topic sandbox_2; English names from ArknightsAssets/ArknightsGamedata",
-  "updatedAt": "2026-11-14T06:43:35.475Z"
+  "updatedAt": "2026-11-14T08:33:34.504Z"
 }
