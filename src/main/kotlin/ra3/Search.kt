@@ -16,8 +16,21 @@
 // Hạng k của lá hiện tại và tổng số lá N tính trên không gian sinh chưa cắt: N là số cách đặt các
 // piece vào vùng trong. Nhánh bị cắt hay lá bị bỏ qua đều được cộng vào k, nên k/N là phần cây đã xong.
 // k và N quá lớn nên giữ dưới dạng log10.
+//
+// Chạy song song: mỗi nhánh đang duyệt giữ trạng thái riêng trong một Walker. Khi số nhánh đang chờ
+// hoặc đang chạy ít hơn mức cần để mọi nhân đều bận, một nút chép trạng thái rồi launch nhánh con
+// trong scope gốc thay vì đệ quy tại chỗ. Dispatchers.Default tự chia nhánh cho luồng rảnh. Bố cục
+// tốt nhất dùng chung để nhánh này cắt theo kết quả của nhánh khác; onBest và onTick luôn được gọi
+// tuần tự dưới cùng một khoá.
 package ra3
 
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
@@ -25,6 +38,8 @@ import kotlin.math.min
 import kotlin.math.pow
 
 private const val EPS = 1e-9
+// Chỉ tách nhánh con có từ 10^4 lá trở lên (tính trên không gian chưa cắt).
+private const val SPLIT_MIN_LOG = 4.0
 private const val W = GRID_WIDTH
 private const val H = GRID_HEIGHT
 
@@ -58,6 +73,8 @@ private class PieceType(
 )
 
 // upperBound: cận trên toàn cục đã biết (ví dụ cận chia kho theo vùng); mặc định là mức trần.
+// parallelism: số luồng muốn giữ bận; 1 thì duyệt tuần tự ngay trên luồng gọi run().
+// tickEvery: mỗi nhánh gọi onTick sau mỗi chừng ấy nút nó duyệt.
 class Search(
     pieces: List<Piece>,
     bestEnergy: Double = -1.0,
@@ -65,6 +82,7 @@ class Search(
     private val onBest: (energy: Double, layout: Layout) -> Unit = { _, _ -> },
     private val onTick: (SearchProgress) -> Unit = {},
     private val tickEvery: Int = 4096,
+    private val parallelism: Int = Runtime.getRuntime().availableProcessors(),
 ) {
     // Gom piece giống nhau (cùng công trình, cùng cấp) thành một loại để không sinh hoán vị trùng.
     private val types: List<PieceType> = LinkedHashMap<String, PieceType>().also { map ->
@@ -105,73 +123,46 @@ class Search(
 
     private val logFact = DoubleArray(m + 1).also { for (i in 2..m) it[i] = it[i - 1] + log10(i.toDouble()) }
 
-    private val role = ByteArray(W * H) { -1 }   // -1: không có piece; k >= 0: piece loại k
-    private val counts = IntArray(types.size) { types[it].count }
-    private var remaining = pieces.size
-    private var sumLogFactCounts = counts.sumOf { logFact[it] }
-    val totalLog: Double = if (remaining <= m) subtreeLog(m) else Double.NEGATIVE_INFINITY
+    private val pieceCount = pieces.size
+    private val initialSumLogFactCounts = types.sumOf { logFact[it.count] }
+    val totalLog: Double =
+        if (pieceCount <= m) logFact[m] - initialSumLogFactCounts - logFact[m - pieceCount] else Double.NEGATIVE_INFINITY
 
-    private val amps = IntArray(pieces.size)   // ô của các amp đã đặt
-    private var ampCount = 0
-    private var lossFixed = 0.0
-    private var firstRowPieces = 0
-    private var firstColPieces = 0
+    // Trạng thái dùng chung giữa các nhánh. nodes và doneLog chỉ đọc và ghi khi giữ lock.
+    private val lock = Any()
+    @Volatile private var best = bestEnergy
     private var nodes = 0L
     private var doneLog = Double.NEGATIVE_INFINITY
-    private var best = bestEnergy
+    private val pendingTasks = AtomicInteger(0)   // số nhánh đã launch mà chưa xong
+    private val splitTarget = parallelism * 4
 
-    private fun subtreeLog(slots: Int): Double = logFact[slots] - sumLogFactCounts - logFact[slots - remaining]
+    fun progress(completed: Boolean = false) =
+        synchronized(lock) { SearchProgress(nodes, doneLog, totalLog, best, ceiling, completed) }
 
-    private fun factorAt(cell: Int): Double {
-        val x = cell % W
-        val y = cell / W
-        var factor = 1.0
-        for (i in 0 until ampCount) {
-            val a = amps[i]
-            val k = role[a].toInt()
-            if (typeValue[k] > factor && abs(a % W - x) + abs(a / W - y) <= typeRadius[k]) factor = typeValue[k]
+    fun run(): SearchProgress {
+        if (pieceCount <= m) {
+            if (parallelism <= 1) {
+                val root = rootWalker(null)
+                try { root.search(0) } finally { root.flush() }
+            } else {
+                runBlocking(Dispatchers.Default) { spawn(rootWalker(this), 0) }
+            }
         }
-        return factor
+        return progress(completed = true)
     }
 
-    private fun roomOk(cell: Int): Boolean {
-        val k = role[cell].toInt()
-        if (k < 0 || !isRefiner[k]) return true
-        var room = 0
-        if (role[cell - 1] < 0) room++
-        if (role[cell + 1] < 0) room++
-        if (role[cell - W] < 0) room++
-        if (role[cell + W] < 0) room++
-        return needCount[k] <= room
-    }
+    private fun rootWalker(scope: CoroutineScope?) = Walker(
+        scope, ByteArray(W * H) { -1 }, IntArray(types.size) { types[it].count }, pieceCount, initialSumLogFactCounts,
+        IntArray(pieceCount), 0, 0.0, 0, 0,
+    )
 
-    // Gán loại cho các ô center sao cho mọi refiner đủ loại cần. Trả về map ô -> loại, hoặc null.
-    private fun assignCenters(refinerCells: List<Int>): Map<Int, Int>? {
-        val centerType = LinkedHashMap<Int, Int>()
-        val order = refinerCells.sortedByDescending { needCount[role[it].toInt()] }
-        fun satisfy(i: Int): Boolean {
-            if (i == order.size) return true
-            val c = order[i]
-            val need = types[role[c].toInt()].needMask
-            var have = 0
-            val free = ArrayList<Int>(4)
-            for (nb in intArrayOf(c - 1, c + 1, c - W, c + W)) {
-                if (role[nb] >= 0) continue
-                val type = centerType[nb]
-                if (type != null) have = have or (1 shl type) else free.add(nb)
-            }
-            val missing = need and have.inv()
-            if (missing == 0) return satisfy(i + 1)
-            if (popcount(missing) > free.size) return false
-            val t = (0 until 3).first { (missing and (1 shl it)) != 0 }
-            for (cell in free) {
-                centerType[cell] = t
-                if (satisfy(i)) return true
-                centerType.remove(cell)
-            }
-            return false
+    // Mọi nhánh launch thẳng vào scope gốc: một nhánh ném lỗi là scope gốc bị huỷ, các nhánh khác thấy
+    // ở lần tick kế tiếp, và runBlocking ném lại đúng lỗi đó cho nơi gọi run().
+    private fun spawn(walker: Walker, pos: Int) {
+        pendingTasks.incrementAndGet()
+        walker.scope!!.launch {
+            try { walker.search(pos) } finally { walker.flush(); pendingTasks.decrementAndGet() }
         }
-        return if (satisfy(0)) centerType else null
     }
 
     // Mã của bố cục piece sau phép biến đổi t và dời về (1, 1); null nếu không vừa vùng trong.
@@ -193,97 +184,202 @@ class Search(
         return codes
     }
 
-    private fun isCanonical(placed: List<Int>): Boolean {
-        val xs = IntArray(placed.size) { placed[it] % W }
-        val ys = IntArray(placed.size) { placed[it] / W }
-        val ks = IntArray(placed.size) { role[placed[it]].toInt() }
-        val current = encode(xs, ys, ks, 0)!!
-        for (t in 1 until 8) {
-            val other = encode(xs, ys, ks, t) ?: continue
-            for (i in current.indices) {
-                if (other[i] != current[i]) {
-                    if (other[i] < current[i]) return false
-                    break
+    // Trạng thái của một nhánh đang duyệt.
+    private inner class Walker(
+        val scope: CoroutineScope?,
+        val role: ByteArray,   // -1: không có piece; k >= 0: piece loại k
+        val counts: IntArray,
+        var remaining: Int,
+        var sumLogFactCounts: Double,
+        val amps: IntArray,   // ô của các amp đã đặt
+        var ampCount: Int,
+        var lossFixed: Double,
+        var firstRowPieces: Int,
+        var firstColPieces: Int,
+    ) {
+        // Số nút và phần cây đã xong mà nhánh chưa cộng vào tổng chung.
+        private var pendingNodes = 0L
+        private var pendingDoneLog = Double.NEGATIVE_INFINITY
+
+        fun copy() = Walker(
+            scope, role.copyOf(), counts.copyOf(), remaining, sumLogFactCounts, amps.copyOf(), ampCount, lossFixed,
+            firstRowPieces, firstColPieces,
+        )
+
+        fun flush() = synchronized(lock) {
+            nodes += pendingNodes
+            doneLog = addLog10(doneLog, pendingDoneLog)
+            pendingNodes = 0
+            pendingDoneLog = Double.NEGATIVE_INFINITY
+        }
+
+        private fun addDone(log: Double) { pendingDoneLog = addLog10(pendingDoneLog, log) }
+
+        private fun subtreeLog(slots: Int): Double = logFact[slots] - sumLogFactCounts - logFact[slots - remaining]
+
+        private fun factorAt(cell: Int): Double {
+            val x = cell % W
+            val y = cell / W
+            var factor = 1.0
+            for (i in 0 until ampCount) {
+                val a = amps[i]
+                val k = role[a].toInt()
+                if (typeValue[k] > factor && abs(a % W - x) + abs(a / W - y) <= typeRadius[k]) factor = typeValue[k]
+            }
+            return factor
+        }
+
+        private fun roomOk(cell: Int): Boolean {
+            val k = role[cell].toInt()
+            if (k < 0 || !isRefiner[k]) return true
+            var room = 0
+            if (role[cell - 1] < 0) room++
+            if (role[cell + 1] < 0) room++
+            if (role[cell - W] < 0) room++
+            if (role[cell + W] < 0) room++
+            return needCount[k] <= room
+        }
+
+        // Gán loại cho các ô center sao cho mọi refiner đủ loại cần. Trả về map ô -> loại, hoặc null.
+        private fun assignCenters(refinerCells: List<Int>): Map<Int, Int>? {
+            val centerType = LinkedHashMap<Int, Int>()
+            val order = refinerCells.sortedByDescending { needCount[role[it].toInt()] }
+            fun satisfy(i: Int): Boolean {
+                if (i == order.size) return true
+                val c = order[i]
+                val need = types[role[c].toInt()].needMask
+                var have = 0
+                val free = ArrayList<Int>(4)
+                for (nb in intArrayOf(c - 1, c + 1, c - W, c + W)) {
+                    if (role[nb] >= 0) continue
+                    val type = centerType[nb]
+                    if (type != null) have = have or (1 shl type) else free.add(nb)
+                }
+                val missing = need and have.inv()
+                if (missing == 0) return satisfy(i + 1)
+                if (popcount(missing) > free.size) return false
+                val t = (0 until 3).first { (missing and (1 shl it)) != 0 }
+                for (cell in free) {
+                    centerType[cell] = t
+                    if (satisfy(i)) return true
+                    centerType.remove(cell)
+                }
+                return false
+            }
+            return if (satisfy(0)) centerType else null
+        }
+
+        private fun isCanonical(placed: List<Int>): Boolean {
+            val xs = IntArray(placed.size) { placed[it] % W }
+            val ys = IntArray(placed.size) { placed[it] / W }
+            val ks = IntArray(placed.size) { role[placed[it]].toInt() }
+            val current = encode(xs, ys, ks, 0)!!
+            for (t in 1 until 8) {
+                val other = encode(xs, ys, ks, t) ?: continue
+                for (i in current.indices) {
+                    if (other[i] != current[i]) {
+                        if (other[i] < current[i]) return false
+                        break
+                    }
+                }
+            }
+            return true
+        }
+
+        private fun evaluateLeaf() {
+            if (firstColPieces == 0) return
+            val placed = innerCells.filter { role[it] >= 0 }
+            val refinerCells = placed.filter { isRefiner[role[it].toInt()] }
+            var energy = 0.0
+            for (c in refinerCells) energy += typeValue[role[c].toInt()] * factorAt(c)
+            if (energy <= best + EPS) return
+            val centers = assignCenters(refinerCells) ?: return
+            if (!isCanonical(placed)) return
+            synchronized(lock) {
+                // Nhánh khác có thể vừa tìm được bố cục tốt hơn trong lúc nhánh này giải center.
+                if (energy <= best + EPS) return
+                best = energy
+                onBest(
+                    energy,
+                    Layout(
+                        placed.map { PlacedPiece(it % W, it / W, types[role[it].toInt()].id, types[role[it].toInt()].level) },
+                        centers.map { (c, type) -> PlacedCenter(c % W, c / W, type) },
+                    ),
+                )
+            }
+        }
+
+        private fun tick() {
+            pendingNodes++
+            if (pendingNodes >= tickEvery) {
+                if (scope != null && !scope.isActive) throw CancellationException()
+                synchronized(lock) {
+                    flush()
+                    onTick(progress())
                 }
             }
         }
-        return true
-    }
 
-    private fun evaluateLeaf() {
-        if (firstColPieces == 0) return
-        val placed = innerCells.filter { role[it] >= 0 }
-        val refinerCells = placed.filter { isRefiner[role[it].toInt()] }
-        var energy = 0.0
-        for (c in refinerCells) energy += typeValue[role[c].toInt()] * factorAt(c)
-        if (energy <= best + EPS) return
-        val centers = assignCenters(refinerCells) ?: return
-        if (!isCanonical(placed)) return
-        best = energy
-        onBest(
-            energy,
-            Layout(
-                placed.map { PlacedPiece(it % W, it / W, types[role[it].toInt()].id, types[role[it].toInt()].level) },
-                centers.map { (c, type) -> PlacedCenter(c % W, c / W, type) },
-            ),
-        )
-    }
+        // Đi xuống một nhánh anh em ở ô pos: tách thành nhánh mới nếu còn luồng chưa đủ việc và cây con đủ
+        // lớn, không thì đệ quy tại chỗ.
+        private fun descend(pos: Int) {
+            if (scope != null && pendingTasks.get() < splitTarget && subtreeLog(m - pos) >= SPLIT_MIN_LOG) spawn(copy(), pos)
+            else search(pos)
+        }
 
-    private fun tick() {
-        nodes++
-        if (nodes % tickEvery == 0L) onTick(progress())
-    }
+        fun search(pos: Int) {
+            tick()
+            // Refiner nào có vùng xung quanh đã quyết xong thì chốt hệ số và cộng phần năng lượng mất.
+            val lossBefore = lossFixed
+            if (pos < m) {
+                for (f in fixList[pos]) {
+                    val k = role[f].toInt()
+                    if (k < 0 || !isRefiner[k]) continue
+                    val loss = typeValue[k] * (maxFactor - factorAt(f))
+                    if (loss > 0) lossFixed += loss
+                }
+            }
+            try {
+                val prunedHere = min(ceiling - lossFixed, upperBound) <= best + EPS ||
+                    (pos == innerW && firstRowPieces == 0) ||
+                    (firstColPieces == 0 && pos > (innerH - 1) * innerW)
+                if (prunedHere) { addDone(subtreeLog(m - pos)); return }
+                if (remaining == 0) { evaluateLeaf(); addDone(0.0); return }
 
-    fun progress(completed: Boolean = false) = SearchProgress(nodes, doneLog, totalLog, best, ceiling, completed)
-
-    private fun search(pos: Int) {
-        tick()
-        // Refiner nào có vùng xung quanh đã quyết xong thì chốt hệ số và cộng phần năng lượng mất.
-        val lossBefore = lossFixed
-        if (pos < m) {
-            for (f in fixList[pos]) {
-                val k = role[f].toInt()
-                if (k < 0 || !isRefiner[k]) continue
-                val loss = typeValue[k] * (maxFactor - factorAt(f))
-                if (loss > 0) lossFixed += loss
+                val cell = innerCells[pos]
+                val inFirstRow = pos < innerW
+                val inFirstCol = pos % innerW == 0
+                // Nhánh con đầu tiên luôn duyệt tại chỗ để đường duyệt chính đi đúng thứ tự như khi chạy
+                // tuần tự (thứ tự đó tìm ra bố cục tốt sớm); chỉ các nhánh anh em phía sau mới được tách.
+                var firstChild = true
+                for (k in types.indices) {
+                    if (counts[k] == 0) continue
+                    sumLogFactCounts += logFact[counts[k] - 1] - logFact[counts[k]]
+                    counts[k]--; remaining--
+                    role[cell] = k.toByte()
+                    if (inFirstRow) firstRowPieces++
+                    if (inFirstCol) firstColPieces++
+                    if (isAmp[k]) amps[ampCount++] = cell
+                    if (roomOk(cell) && roomOk(cell - 1) && roomOk(cell - W)) {
+                        if (firstChild) search(pos + 1) else descend(pos + 1)
+                        firstChild = false
+                    } else {
+                        addDone(subtreeLog(m - pos - 1))
+                    }
+                    if (isAmp[k]) ampCount--
+                    if (inFirstRow) firstRowPieces--
+                    if (inFirstCol) firstColPieces--
+                    role[cell] = -1
+                    counts[k]++; remaining++
+                    sumLogFactCounts += logFact[counts[k]] - logFact[counts[k] - 1]
+                }
+                if (m - pos - 1 >= remaining) {
+                    if (firstChild) search(pos + 1) else descend(pos + 1)
+                }
+            } finally {
+                // Phần mất đã chốt ở nút này được trả lại khi rời nút, kể cả khi onBest hay onTick ném lỗi.
+                lossFixed = lossBefore
             }
         }
-        try {
-            val prunedHere = min(ceiling - lossFixed, upperBound) <= best + EPS ||
-                (pos == innerW && firstRowPieces == 0) ||
-                (firstColPieces == 0 && pos > (innerH - 1) * innerW)
-            if (prunedHere) { doneLog = addLog10(doneLog, subtreeLog(m - pos)); return }
-            if (remaining == 0) { evaluateLeaf(); doneLog = addLog10(doneLog, 0.0); return }
-
-            val cell = innerCells[pos]
-            val inFirstRow = pos < innerW
-            val inFirstCol = pos % innerW == 0
-            for (k in types.indices) {
-                if (counts[k] == 0) continue
-                sumLogFactCounts += logFact[counts[k] - 1] - logFact[counts[k]]
-                counts[k]--; remaining--
-                role[cell] = k.toByte()
-                if (inFirstRow) firstRowPieces++
-                if (inFirstCol) firstColPieces++
-                if (isAmp[k]) amps[ampCount++] = cell
-                if (roomOk(cell) && roomOk(cell - 1) && roomOk(cell - W)) search(pos + 1)
-                else doneLog = addLog10(doneLog, subtreeLog(m - pos - 1))
-                if (isAmp[k]) ampCount--
-                if (inFirstRow) firstRowPieces--
-                if (inFirstCol) firstColPieces--
-                role[cell] = -1
-                counts[k]++; remaining++
-                sumLogFactCounts += logFact[counts[k]] - logFact[counts[k] - 1]
-            }
-            if (m - pos - 1 >= remaining) search(pos + 1)
-        } finally {
-            // Phần mất đã chốt ở nút này được trả lại khi rời nút, kể cả khi onBest hay onTick ném lỗi.
-            lossFixed = lossBefore
-        }
-    }
-
-    fun run(): SearchProgress {
-        if (remaining <= m) search(0)
-        return progress(completed = true)
     }
 }
