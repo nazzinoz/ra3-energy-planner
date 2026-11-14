@@ -1,5 +1,6 @@
 // Một lượt tìm kiếm cho một cấu hình, chạy trên thread riêng, theo ba giai đoạn:
-// 1. seed: lấy mốc ban đầu từ kết quả đã lưu và từ simulated annealing;
+// 1. seed: tính cận theo sức chứa vùng, lấy mốc ban đầu từ kết quả đã lưu, từ bố cục dựng theo vùng amp
+//    (ZonePack.kt) và từ simulated annealing;
 // 2. bound: tính cận chia kho theo vùng (chỉ khi mọi amp giống nhau), có giới hạn thời gian;
 // 3. search: duyệt theo phương pháp sinh.
 // Dừng sớm và đánh dấu đã chứng minh khi bố cục tốt nhất chạm cận trên.
@@ -81,6 +82,16 @@ fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, post: 
     try {
         // Giai đoạn 1: mốc ban đầu.
         if (savedLayout != null) offerBest(savedLayout, "saved")
+        val capacityBound = zoneCapacityBound(pieces)
+        if (capacityBound != null && capacityBound < upperBound - EPS) {
+            upperBound = capacityBound
+            upperBoundSource = "zone-capacity"
+            post(SolverMessage.Bound(upperBound, upperBoundSource, timedOut = false))
+        }
+        if (finishIfReached()) return
+        post(progressJson("pack") { put("best", num(bestEnergy)); put("ceiling", num(ceiling)); put("baseEnergy", num(baseEnergy)) })
+        packZones(pieces, checkpoint = { control.checkpoint() })?.let { offerBest(it, "zone-pack") }
+        if (finishIfReached()) return
         fun seedProgress(run: Int, runs: Int) = progressJson("seed") {
             put("run", run); put("runs", runs); put("best", num(bestEnergy)); put("ceiling", num(ceiling)); put("baseEnergy", num(baseEnergy))
         }

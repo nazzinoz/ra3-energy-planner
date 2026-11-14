@@ -218,8 +218,8 @@ $('legend').innerHTML = [
 
 // ---------- Trạng thái lượt chạy ----------
 const STATUS_TEXT = { running: 'Đang chạy', paused: 'Tạm dừng', done: 'Xong', stopped: 'Đã dừng', error: 'Lỗi' };
-const PROVEN_BY_TEXT = { ceiling: 'chạm mức trần', 'zone-split': 'chạm cận chia kho theo vùng', exhaustive: 'duyệt hết' };
-const BOUND_SOURCE_TEXT = { ceiling: 'mức trần', 'zone-split': 'chia kho theo vùng' };
+const PROVEN_BY_TEXT = { ceiling: 'chạm mức trần', 'zone-capacity': 'chạm cận theo sức chứa vùng', 'zone-split': 'chạm cận chia kho theo vùng', exhaustive: 'duyệt hết' };
+const BOUND_SOURCE_TEXT = { ceiling: 'mức trần', 'zone-capacity': 'sức chứa vùng', 'zone-split': 'chia kho theo vùng' };
 let state = null, progress = null, best = null, viewing = null;
 
 function renderStats() {
@@ -237,7 +237,8 @@ function renderStats() {
   $('boardTitle').textContent = 'Lượt đang chạy';
   if (!state) { $('stats').innerHTML = '<div class="muted">Chưa có lượt nào. Chọn cấu hình rồi bấm "Chạy".</div>'; return; }
   const p = progress || {};
-  const phase = p.phase === 'seed' ? `Tìm mốc ban đầu bằng simulated annealing (${p.run || 0}/${p.runs || '?'})`
+  const phase = p.phase === 'pack' ? 'Dựng bố cục theo vùng amp'
+    : p.phase === 'seed' ? `Tìm mốc ban đầu bằng simulated annealing (${p.run || 0}/${p.runs || '?'})`
     : p.phase === 'bound' ? 'Tính cận chia kho theo vùng'
     : 'Duyệt theo phương pháp sinh';
   const bestEnergy = best?.energy ?? (p.best > 0 ? p.best : null);

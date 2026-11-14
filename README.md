@@ -25,9 +25,18 @@ dừng lại, kết quả của nó được lưu trước khi lượt mới b�
 
 ## Cách tìm
 
-Mỗi lượt có ba giai đoạn. Giai đoạn đầu chạy simulated annealing 8 lần để nhanh chóng có một bố cục tốt.
-Bố cục này làm mốc, mốc càng cao thì các giai đoạn sau bỏ được càng nhiều nhánh. Nếu cấu hình đã có kết
-quả lưu từ trước, kết quả đó cũng được dùng làm mốc.
+Mỗi lượt có ba giai đoạn. Giai đoạn đầu tính cận theo sức chứa vùng (xem mục bên dưới), rồi tìm một mốc
+ban đầu, tức là năng lượng của bố cục tốt nhất tìm được tới lúc đó, theo hai cách: dựng bố cục theo vùng
+amp, và chạy simulated annealing 8 lần. Mốc càng cao thì các giai đoạn sau bỏ được càng nhiều nhánh. Nếu
+cấu hình đã có kết quả lưu từ trước, kết quả đó cũng được dùng làm mốc. Mốc nào chạm cận thì lượt chạy kết
+thúc ngay, kết quả được đánh dấu là tối ưu.
+
+Bước dựng bố cục xếp vùng của các amp sát nhau mà không chồng lên nhau, quanh mỗi vùng có một vòng ô ngay
+bên ngoài để làm center. Nó chia amp thành từng nhóm cùng hệ số và xếp nhóm hệ số cao trước, để refiner có
+năng lượng gốc cao vào vùng của amp hệ số cao. Trong mỗi nhóm, nó dùng quay lui để xếp refiner vào các vùng,
+vùng nhỏ trước, vì vùng lớn còn nhiều chỗ nên dễ nhận phần còn lại. Refiner không còn chỗ trong vùng nào
+thì được đặt ra ngoài, mỗi cái kèm những center nó cần. Quay lui có giới hạn số nút, nên bước này có thể
+không tìm ra cách xếp chạm cận, dù thật ra có cách xếp như vậy.
 
 Giai đoạn hai tính cận chia kho theo vùng. Giai đoạn này chỉ chạy khi mọi amp cùng loại, cùng cấp, và
 chạy tối đa 2 phút. Cách tính có ở mục "Cận chia kho theo vùng" bên dưới. Nếu mốc chạm cận này thì lượt chạy kết thúc
@@ -50,10 +59,33 @@ nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Máy ch�
 bao giờ duyệt hết được.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
-vượt được mức này. Có ba cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
-cấp 10; năng lượng chạm cận chia kho theo vùng, như ở cấp 6; hoặc bộ duyệt duyệt hết cây. Những cấu hình
-có nhiều loại amp, như cấp 8, thì hiện chưa chứng minh được là tối ưu; trang ghi rõ năng lượng hiện tại
+vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
+cấp 10; năng lượng chạm cận theo sức chứa vùng, như ở cấp 6 và cấp 8; năng lượng chạm cận chia kho theo
+vùng; hoặc bộ duyệt duyệt hết cây. Cấu hình nào chưa chứng minh được thì trang ghi rõ năng lượng hiện tại
 còn cách cận trên bao nhiêu.
+
+## Cận theo sức chứa vùng
+
+Trong mục này, "năng lượng gốc" của refiner là năng lượng khi chưa nhân hệ số amp. Gán mỗi refiner được phủ
+cho amp có hệ số lớn nhất trong các amp phủ nó. Khi đó năng lượng của bố cục bằng tổng năng lượng gốc,
+cộng thêm phần của từng amp: lấy tổng năng lượng gốc của các refiner gán cho amp đó nhân với (hệ số - 1).
+
+Xét riêng một amp. Các refiner gán cho nó nằm trong vùng hình thoi quanh nó, và refiner nào cũng cần ít
+nhất một center kề. Nếu coi mọi ô khác trong vùng và cả vòng ô sát bên ngoài vùng đều là center, thì điều
+kiện này chỉ có thể dễ thoả hơn thực tế, không thể khó hơn. Ô của amp ở giữa vùng thì không phải center.
+Theo điều kiện dễ hơn đó, số refiner tối đa đặt được trong vùng gọi là sức chứa của vùng. Sức chứa chỉ phụ
+thuộc bán kính, và bộ tính cận tìm nó bằng cách duyệt hết mọi cách chọn ô. Vùng bán kính 2 (Energy Amp)
+chứa tối đa 10 refiner, vùng bán kính 3 (Efficient Energy Amp) chứa tối đa 20.
+
+Vậy số refiner gán cho mỗi amp không vượt quá sức chứa vùng của nó. Khi đó, muốn năng lượng lớn nhất thì xếp
+refiner có năng lượng gốc cao nhất vào amp hệ số cao nhất cho tới khi đầy, rồi chuyển sang amp kế tiếp.
+Năng lượng của cách xếp đó là cận trên. Ở cấp 8, ba Energy Amp và một Efficient Energy Amp đều có hệ số 1,4,
+nên trong 54 refiner chỉ phủ được tối đa 3 x 10 + 20 = 50 cái. 4 cái không được phủ ít nhất cũng là 4 cái
+có năng lượng gốc thấp nhất, tức 4 Wood Refiner, mỗi cái 24. Mức trần là 4250,4, nên cận trên là
+4250,4 - 4 x 24 x 0,4 = 4212.
+
+Cận này áp dụng được với mọi cấu hình có amp, kể cả khi các amp khác loại hay khác cấp. Nó bỏ qua loại
+center mà từng refiner cần, nên có thể cao hơn cận chia kho theo vùng.
 
 ## Cận chia kho theo vùng
 
@@ -88,8 +120,8 @@ và k/N trong file là của lượt gần nhất.
 
 Mỗi file chứa bố cục (`layout`), bản vẽ bằng chữ để dán vào tin nhắn (`layoutText`), năng lượng, mức
 trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của nó (`upperBoundSource`), `proven` và
-`provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-split` nếu
-chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Khi chia sẻ thì lọc lấy những file có
+`provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-capacity` nếu
+chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Khi chia sẻ thì lọc lấy những file có
 `proven: true`.
 
 ## Mô hình
@@ -102,8 +134,8 @@ nhất.
 
 Có hai quy tắc data game không ghi: một center dùng chung cho mọi refiner kề nó, và hệ số amp không cộng
 dồn. Hai quy tắc này lấy theo kinh nghiệm của người chơi. Nếu game chạy khác thì phải sửa `evaluateLayout`
-trong `Model.kt` và các hàm tính hệ số trong `Anneal.kt`, `Search.kt`, `ZoneBound.kt` (thư mục
-`src/main/kotlin/ra3/`).
+trong `Model.kt` và các hàm tính hệ số trong `Anneal.kt`, `Search.kt`, `ZoneBound.kt`, `ZonePack.kt` (thư
+mục `src/main/kotlin/ra3/`).
 
 ## Nguồn số liệu
 
