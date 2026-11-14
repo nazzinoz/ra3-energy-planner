@@ -7,8 +7,8 @@ thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành fil
 
 ## Chạy
 
-Cần JDK 25. Gradle và các thư viện (Ktor, kotlinx.serialization) được Gradle wrapper tự tải ở lần chạy
-đầu.
+Cần JDK 17 trở lên, vì Gradle 9 cần tối thiểu JDK 17; hạ version Gradle thì JDK thấp hơn cũng chạy được.
+Gradle và các thư viện (Ktor, kotlinx.serialization) được Gradle wrapper tự tải ở lần chạy đầu.
 
 ```
 .\gradlew.bat run
