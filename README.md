@@ -55,8 +55,8 @@ lưới bên trong. Bộ duyệt bỏ qua bốn loại nhánh:
 
 Trang hiển thị bố cục thứ k trên tổng số N, kèm phần trăm cây đã duyệt xong. N là số cách đặt toàn bộ
 refiner và amp vào lưới bên trong, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k
-nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Bộ duyệt chạy song song trên mọi nhân CPU nhưng cũng
-chỉ được vài chục triệu nút mỗi giây, nên không bao giờ duyệt hết được.
+nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Bộ duyệt chạy song song trên mọi nhân CPU, nhưng N
+lớn tới mức không bao giờ duyệt hết được.
 
 Trước khi gửi lên trang và lưu ra file, mỗi bố cục tốt nhất mới được giảm số center: giữ nguyên chỗ của
 refiner và amp, chọn lại center sao cho refiner nào cũng vẫn đủ loại center nó cần, với số center ít nhất.

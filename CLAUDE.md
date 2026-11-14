@@ -45,9 +45,9 @@ Amp cấp 5. Với những cấu hình này, `packZones` không xếp chạm c�
 
 Những hướng đã thử mà không giúp chứng minh:
 
-- Bộ duyệt theo phương pháp sinh trên lưới 31 x 19 có số lá N cỡ 10^80, nên không bao giờ duyệt hết. Chuyển từ Node sang Kotlin chỉ nhanh lên khoảng 1,3 lần ở bước duyệt. Chạy song song bằng coroutine (đã làm) nhanh lên khoảng 5 tới 9 lần trên máy 16 luồng, lên khoảng 20 triệu nút mỗi giây; đổi sang Rust thì cũng chỉ nhanh lên theo một hệ số hằng.
-- OR-Tools CP-SAT (Java, 16 luồng) tìm ra 1672 ở cấp 6 sau 26 giây, nhưng chạy 2 phút rồi cận trên vẫn nằm ở mức trần.
-- Giải chính xác một vùng Efficient Energy Amp (24 ô) bằng quay lui thì chạy 3 phút vẫn chưa xong, kể cả khi thêm cận theo số chỗ kề cho center hay kiểm tra CSP ở mỗi nút.
+- Bộ duyệt theo phương pháp sinh trên lưới 31 x 19 có số lá N cỡ 10^80, nên không bao giờ duyệt hết. Chuyển từ Node sang Kotlin rồi chạy song song bằng coroutine (đã làm) chỉ nhanh lên theo một hệ số hằng; đổi sang Rust cũng vậy.
+- OR-Tools CP-SAT (Java, đa luồng) tìm ra 1672 ở cấp 6, nhưng chạy tiếp tới gần gấp năm thời gian đó mà cận trên vẫn nằm ở mức trần.
+- Giải chính xác một vùng Efficient Energy Amp (24 ô) bằng quay lui thì chạy vài phút vẫn chưa xong, kể cả khi thêm cận theo số chỗ kề cho center hay kiểm tra CSP ở mỗi nút.
 
 Trong `packZones`, quay lui chỉ quyết ô nào là refiner loại gì. Loại của center thì thu hẹp dần theo những
 gì refiner kề cần, và tới lá mới chọn hẳn. Nếu chọn loại center ngay lúc quay lui, mỗi ô ở vành có 3 nhánh,
@@ -56,7 +56,7 @@ thì quay lui sa vào hoán vị loại refiner trong vùng đó mà không ra.
 
 ## Kiểm tra sau khi sửa solver
 
-Chạy `.\gradlew.bat test` (khoảng 40 giây). Test phủ những ca sau, ca nào lệch là có lỗi:
+Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có lỗi:
 
 - Ca nhỏ gồm 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1: `Search(...).run()` mà không truyền mốc thì phải duyệt xong, k/N bằng 1 và năng lượng bằng 54, cả khi chạy tuần tự lẫn song song. Ca 6 Wood-Stone Refiner cấp 1 và 1 Energy Amp cấp 1 cũng vậy, phải ra 273.6.
 - Lỗi ném ra từ `onTick` khi chạy song song phải dừng mọi nhánh và tới được nơi gọi `run()`; đây là đường đi của `ReachedBound` và của lệnh dừng từ server.
@@ -85,3 +85,6 @@ chép `public/` sang một thư mục nháp, `.\gradlew.bat installDist`, rồi 
 `java -cp build\install\ra3-energy-planner\lib\* ra3.ServerKt` với thư mục làm việc là thư mục nháp và
 `PORT` khác 4317. `java` trong PATH có thể là launcher bật một process java con, nên tắt server thử theo
 process đang giữ cổng (`Get-NetTCPConnection -LocalPort <cổng>`), không theo PID của `Start-Process`.
+
+Thời gian chạy và tốc độ đo được tuỳ vào máy, nên ghi ở `.local/measurements.md` của máy đó (kèm máy, ngày
+đo, commit), không ghi vào tài liệu có track trong git.
