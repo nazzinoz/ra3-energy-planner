@@ -43,4 +43,25 @@ class CentersTest {
             assertEquals(cells.size, cells.toSet().size)
         }
     }
+
+    // Dời refiner để dùng chung center: bố cục dựng theo vùng amp ở cấp 6, 8, 10 giữ nguyên năng lượng, mọi
+    // refiner vẫn hoạt động, và cấp 10 cần không quá 34 center như kết quả đã lưu.
+    @Test
+    fun reduceCentersMovesRefiners() {
+        for (level in listOf(6, 8, 10)) {
+            val layout = assertNotNull(packZones(defaultPieces(level)), "cấp $level")
+            val started = System.currentTimeMillis()
+            val minimized = minimizeCenters(layout)
+            val reduced = reduceCenters(layout)
+            val evaluation = evaluateLayout(reduced)
+            println("L$level centers ${minimized.centers.size} -> ${reduced.centers.size} ms ${System.currentTimeMillis() - started}")
+            assertEquals(0, evaluation.inactive)
+            assertTrue(evaluation.energy >= evaluateLayout(layout).energy - 1e-9)
+            assertTrue(reduced.centers.size <= minimized.centers.size)
+            assertEquals(layout.pieces.size, reduced.pieces.size)
+            val cells = reduced.pieces.map { it.x to it.y } + reduced.centers.map { it.x to it.y }
+            assertEquals(cells.size, cells.toSet().size)
+            if (level == 10) assertTrue(reduced.centers.size <= 34, "cấp 10 còn ${reduced.centers.size} center")
+        }
+    }
 }

@@ -247,6 +247,7 @@ function renderStats() {
   const phase = p.phase === 'pack' ? 'Dựng bố cục theo vùng amp'
     : p.phase === 'seed' ? `Tìm mốc ban đầu bằng simulated annealing (${p.run || 0}/${p.runs || '?'})`
     : p.phase === 'bound' ? 'Tính cận chia kho theo vùng'
+    : p.phase === 'reduce' ? 'Dời refiner để bớt process center'
     : 'Duyệt theo phương pháp sinh';
   const bestEnergy = best?.energy ?? (p.best > 0 ? p.best : null);
   const upperBound = state.upperBound ?? state.ceiling;
