@@ -98,19 +98,27 @@ fun maxBuildingLevel(building: Building, baseLevel: Int): Int = 1 + building.upg
 class BuildingInput(val id: String, val count: Int, val level: Int)
 class Input(val baseLevel: Int, val stage: Int, val buildings: List<BuildingInput>)
 
-// Chuẩn hoá đầu vào từ client: bỏ công trình số lượng 0, giới hạn cấp 1..5 và số lượng 0..99. Giá trị
-// thiếu hoặc không phải số thì lấy mặc định.
+// Chuẩn hoá đầu vào từ client: một loại công trình có thể có nhiều dòng, mỗi dòng một cấp. Các dòng cùng
+// loại và cùng cấp được cộng lại; giới hạn cấp 1..5 và số lượng 0..99 cho mỗi cặp loại, cấp; bỏ cặp số
+// lượng 0. Kết quả sắp theo thứ tự BUILDINGS rồi tới cấp tăng dần. Giá trị thiếu hoặc không phải số thì
+// lấy mặc định.
 class RawBuilding(val id: String?, val count: Double?, val level: Double?)
 
 fun normalizeInput(baseLevel: Double?, stage: Double?, raw: List<RawBuilding>): Input {
     fun truncOr(x: Double?, fallback: Int): Int =
         if (x == null || x.isNaN() || x.toInt() == 0) fallback else x.toInt()
-    val byId = raw.filter { it.id != null }.associateBy { it.id }
-    val buildings = BUILDINGS.mapNotNull { b ->
-        val entry = byId[b.id]
-        val count = min(99, max(0, truncOr(entry?.count, 0)))
-        val level = min(5, max(1, truncOr(entry?.level, 1)))
-        if (count > 0) BuildingInput(b.id, count, level) else null
+    val countByIdLevel = HashMap<Pair<String, Int>, Int>()
+    for (entry in raw) {
+        val id = entry.id ?: continue
+        val count = min(99, max(0, truncOr(entry.count, 0)))
+        val level = min(5, max(1, truncOr(entry.level, 1)))
+        countByIdLevel.merge(id to level, count, Int::plus)
+    }
+    val buildings = BUILDINGS.flatMap { b ->
+        (1..5).mapNotNull { level ->
+            val count = min(99, countByIdLevel[b.id to level] ?: 0)
+            if (count > 0) BuildingInput(b.id, count, level) else null
+        }
     }
     return Input(
         baseLevel = min(12, max(1, truncOr(baseLevel, 1))),

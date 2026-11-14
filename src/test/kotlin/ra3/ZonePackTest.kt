@@ -67,6 +67,33 @@ class ZonePackTest {
         assertEquals(6510.0, evaluation.energy, 1e-9)
     }
 
+    // Cùng loại mà khác cấp: 6 Wood Refiner cấp 5 (30), 8 Wood Refiner cấp 2 (18), 4 Stone Refiner cấp 3 (30),
+    // một Energy Amp cấp 5 (1,5) và một Energy Amp cấp 1 (1,2). Vùng amp cấp 5 nhận 10 refiner giá trị 30, vùng
+    // amp cấp 1 nhận 8 refiner giá trị 18: 300 x 1,5 + 144 x 1,2 = 622,8. Hai amp khác cấp nên lượt chạy bỏ cận
+    // chia kho theo vùng và chứng minh bằng cận theo sức chứa vùng.
+    @Test
+    fun mixedLevelsReachBound() {
+        val buildings = listOf(
+            BuildingInput("wood", 8, 2), BuildingInput("wood", 6, 5), BuildingInput("stone", 4, 3),
+            BuildingInput("amp", 1, 1), BuildingInput("amp", 1, 5),
+        )
+        val input = Input(10, defaultStage(10), buildings)
+        val pieces = toPieces(input)
+        assertEquals(622.8, zoneCapacityBound(pieces)!!, 1e-9)
+        val layout = assertNotNull(packZones(pieces))
+        val evaluation = evaluateLayout(layout)
+        assertEquals(pieces.size, layout.pieces.size)
+        assertEquals(0, evaluation.inactive)
+        assertEquals(622.8, evaluation.energy, 1e-9)
+
+        val messages = ArrayList<SolverMessage>()
+        runSolver(input, null, SolverControl()) { messages.add(it) }
+        val done = messages.filterIsInstance<SolverMessage.Done>().single()
+        assertTrue(done.proven)
+        assertEquals("zone-capacity", done.provenBy)
+        assertEquals(622.8, messages.filterIsInstance<SolverMessage.Best>().last().energy, 1e-9)
+    }
+
     // Cả lượt chạy cấp 8 không có kết quả đã lưu: phải kết thúc ngay ở bước dựng bố cục, chứng minh 4212.
     @Test
     fun level8RunIsProvenByZoneCapacity() {
