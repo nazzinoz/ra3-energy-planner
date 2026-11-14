@@ -1,0 +1,66 @@
+package ra3
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class ZonePackTest {
+    private fun defaultPieces(baseLevel: Int): List<Piece> {
+        val stage = defaultStage(baseLevel)
+        val buildings = BUILDINGS.filter { isUnlocked(it, baseLevel, stage) }
+            .map { BuildingInput(it.id, deployLimit(it, baseLevel), maxBuildingLevel(it, baseLevel)) }
+        return toPieces(Input(baseLevel, stage, buildings))
+    }
+
+    @Test
+    fun zoneCapacities() {
+        assertEquals(10, zoneCapacity(2))
+        assertEquals(20, zoneCapacity(3))
+    }
+
+    // Cận không được thấp hơn đáp án đã biết: 54 ở ca nhỏ (đã duyệt hết), 1672 ở cấp 6 (cận chia kho theo
+    // vùng), 6690 ở cấp 10 (mức trần).
+    @Test
+    fun boundsOfKnownCases() {
+        val small = toPieces(Input(6, defaultStage(6), listOf(BuildingInput("wood", 3, 1), BuildingInput("amp", 1, 1))))
+        assertEquals(54.0, zoneCapacityBound(small)!!, 1e-9)
+        assertEquals(1672.0, zoneCapacityBound(defaultPieces(6))!!, 1e-9)
+        assertEquals(4212.0, zoneCapacityBound(defaultPieces(8))!!, 1e-9)
+        assertEquals(6690.0, zoneCapacityBound(defaultPieces(10))!!, 1e-9)
+    }
+
+    @Test
+    fun packReachesBound() {
+        for ((level, expected) in listOf(6 to 1672.0, 8 to 4212.0, 10 to 6690.0)) {
+            val pieces = defaultPieces(level)
+            val started = System.currentTimeMillis()
+            val layout = assertNotNull(packZones(pieces), "cấp $level")
+            val evaluation = evaluateLayout(layout)
+            println("L$level pack ${evaluation.energy} inactive ${evaluation.inactive} ms ${System.currentTimeMillis() - started}")
+            assertEquals(pieces.size, layout.pieces.size)
+            val cells = layout.pieces.map { it.x to it.y } + layout.centers.map { it.x to it.y }
+            assertEquals(cells.size, cells.toSet().size)
+            assertTrue(layout.pieces.all { it.x in 1..GRID_WIDTH - 2 && it.y in 1..GRID_HEIGHT - 2 })
+            assertEquals(0, evaluation.inactive)
+            assertEquals(expected, evaluation.energy, 1e-9)
+        }
+    }
+
+    // Cả lượt chạy cấp 8 không có kết quả đã lưu: phải kết thúc ngay ở bước dựng bố cục, chứng minh 4212.
+    @Test
+    fun level8RunIsProvenByZoneCapacity() {
+        val stage = defaultStage(8)
+        val buildings = BUILDINGS.filter { isUnlocked(it, 8, stage) }
+            .map { BuildingInput(it.id, deployLimit(it, 8), maxBuildingLevel(it, 8)) }
+        val messages = ArrayList<SolverMessage>()
+        runSolver(Input(8, stage, buildings), null, SolverControl()) { messages.add(it) }
+        val done = messages.filterIsInstance<SolverMessage.Done>().single()
+        val best = messages.filterIsInstance<SolverMessage.Best>().last()
+        assertTrue(done.proven)
+        assertEquals("zone-capacity", done.provenBy)
+        assertEquals(4212.0, done.upperBound, 1e-9)
+        assertEquals(4212.0, best.energy, 1e-9)
+        assertEquals("zone-pack", best.source)
+    }
+}
