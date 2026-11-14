@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RA3 Energy Planner</title>
+<style>
+:root {
+  --bg: #f6f6f3; --fg: #1d1d1f; --muted: #6b6b70; --line: #d6d6db; --panel: #ffffff;
+  --cover: rgba(138, 92, 199, .14); --hl: rgba(194, 65, 12, .3); --ok: #15803d; --warn: #c2410c;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #16161a; --fg: #ececf1; --muted: #9a9aa3; --line: #34343c; --panel: #1f1f25;
+    --cover: rgba(167, 125, 230, .22); --hl: rgba(234, 108, 52, .4); --ok: #4ade80; --warn: #fb923c; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, sans-serif; }
+main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+.sub { color: var(--muted); margin: 0 0 16px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+label { display: inline-flex; gap: 6px; align-items: center; }
+input[type=number] { width: 60px; }
+select, input, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+button { cursor: pointer; padding: 5px 12px; }
+button:disabled { opacity: .45; cursor: default; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; }
+td.locked { color: var(--muted); }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; margin-bottom: 12px; }
+.stats > div > span:first-child { color: var(--muted); display: block; font-size: 12px; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; border: 1px solid currentColor; }
+.badge.ok { color: var(--ok); }
+.badge.warn { color: var(--warn); }
+.board-wrap { overflow-x: auto; }
+.board { display: grid; gap: 1px; width: max-content; }
+.cell { width: 30px; height: 30px; border-radius: 3px; border: 1px solid var(--line); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; font-size: 9px; line-height: 1.1; text-align: center; }
+.cell.covered { background: var(--cover); }
+.cell.hl { box-shadow: inset 0 0 0 2px var(--warn); background: var(--hl); }
+.cell.piece, .cell.center { color: #fff; border: none; font-weight: 600; }
+.cell.center { border-radius: 50%; width: 22px; height: 22px; margin: 4px; opacity: .85; font-size: 10px; }
+.cell.amp { cursor: help; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--muted); font-size: 12px; }
+#results tr { cursor: pointer; }
+#results tr:hover td { background: var(--cover); }
+.muted { color: var(--muted); }
+pre { font-size: 12px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+<h1>RA3 Energy Planner</h1>
+<p class="sub">Tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong New R.I, trên lưới 31 x 19. Server chạy liên tục; trang này cập nhật theo thời gian thực.</p>
+
+<section class="panel">
+  <h2>Cấu hình</h2>
+  <div class="row">
+    <label>Cấp New R.I <select id="baseLevel"></select></label>
+    <label>Màn RA cao nhất đã qua <input id="stage" type="number" min="0" max="19"></label>
+    <button id="start">Chạy</button>
+    <button id="pause" disabled>Tạm dừng</button>
+    <button id="resume" disabled>Tiếp tục</button>
+    <button id="stop" disabled>Dừng</button>
+  </div>
+  <table style="margin-top:10px">
+    <thead><tr><th>Công trình</th><th>Mở bán</th><th>Giới hạn</th><th>Số lượng</th><th>Cấp</th><th>Chỉ số</th></tr></thead>
+    <tbody id="buildings"></tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <h2 id="boardTitle">Lượt đang chạy</h2>
+  <div class="stats" id="stats"></div>
+  <div class="board-wrap"><div class="board" id="board"></div></div>
+  <div class="legend" id="legend"></div>
+</section>
+
+<section class="panel">
+  <h2>Kết quả đã lưu</h2>
+  <p class="muted">Mỗi cấu hình (số lượng và cấp của từng công trình) có một file trong thư mục <code>results/</code>. Bấm một dòng để xem bố cục.</p>
+  <table>
+    <thead><tr><th>Cấp</th><th>Năng lượng</th><th>Cận trên</th><th>Trạng thái</th><th>Cập nhật</th><th>Khoá</th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+</section>
+</main>
+
+<script type="module">
+import {
+  BUILDINGS, BUILDING_BY_ID, CENTER_LABELS, CENTER_NAMES, GRID_WIDTH, GRID_HEIGHT,
+  defaultStage, isUnlocked, deployLimit, maxBuildingLevel, evaluateLayout,
+} from './model.js';
+
+const $ = id => document.getElementById(id);
+const CENTER_COLORS = ['#b7793f', '#84878d', '#4f7fa8'];
+const fmt = n => (Math.round(n * 10) / 10).toLocaleString('vi-VN');
+
+// Số dạng log10 -> chuỗi; số lớn hiện dạng a,bc x 10^n.
+function fmtLog(log) {
+  if (log === null || log === undefined || log === -Infinity) return '0';
+  if (log < 6) return Math.round(Math.pow(10, log)).toLocaleString('vi-VN');
+  const exp = Math.floor(log), mantissa = Math.pow(10, log - exp);
+  return `${mantissa.toFixed(2).replace('.', ',')} x 10<sup>${exp}</sup>`;
+}
+function fmtPercent(doneLog, totalLog) {
+  if (doneLog === null || doneLog === undefined || doneLog === -Infinity) return '0%';
+  const log = doneLog - totalLog + 2;
+  if (log >= -3) return `${Math.min(100, Math.pow(10, log)).toLocaleString('vi-VN', { maximumFractionDigits: 4 })}%`;
+  const exp = Math.floor(log), mantissa = Math.pow(10, log - exp);
+  return `${mantissa.toFixed(2).replace('.', ',')} x 10<sup>${exp}</sup> %`;
+}
+
+// ---------- Bảng cấu hình ----------
+for (let level = 2; level <= 12; level++) $('baseLevel').add(new Option(level, level, level === 10, level === 10));
+
+function statText(b, level) {
+  return b.kind === 'amp' ? `x${b.values[level - 1]}, bán kính ${b.radius}` : `${b.values[level - 1]} năng lượng`;
+}
+function renderTable() {
+  const baseLevel = +$('baseLevel').value, stage = +$('stage').value;
+  $('buildings').innerHTML = '';
+  for (const b of BUILDINGS) {
+    const unlocked = isUnlocked(b, baseLevel, stage);
+    const limit = deployLimit(b, baseLevel), level = maxBuildingLevel(b, baseLevel);
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td class="${unlocked ? '' : 'locked'}"><span class="swatch" style="background:${b.color}"></span>${b.name}</td>
+      <td class="${unlocked ? '' : 'locked'}">${b.buy.level ? `Căn cứ cấp ${b.buy.level}` : `Qua RA-${b.buy.stage}`}</td>
+      <td>${limit}</td>
+      <td><input type="number" min="0" max="99" value="${unlocked ? limit : 0}" data-count="${b.id}"></td>
+      <td><select data-level="${b.id}">${[1, 2, 3, 4, 5].map(l => `<option ${l === level ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td data-stat="${b.id}">${statText(b, level)}</td>`;
+    $('buildings').append(row);
+  }
+}
+$('baseLevel').addEventListener('change', () => { $('stage').value = defaultStage(+$('baseLevel').value); renderTable(); });
+$('stage').addEventListener('change', renderTable);
+$('buildings').addEventListener('change', event => {
+  const id = event.target.dataset.level;
+  if (id) $(`buildings`).querySelector(`[data-stat="${id}"]`).textContent = statText(BUILDING_BY_ID[id], +event.target.value);
+});
+function readInput() {
+  return {
+    baseLevel: +$('baseLevel').value,
+    stage: +$('stage').value,
+    buildings: BUILDINGS.map(b => ({
+      id: b.id,
+      count: +document.querySelector(`[data-count="${b.id}"]`).value || 0,
+      level: +document.querySelector(`[data-level="${b.id}"]`).value,
+    })),
+  };
+}
+$('stage').value = defaultStage(+$('baseLevel').value);
+renderTable();
+
+// ---------- Bàn cờ ----------
+function renderBoard(layout) {
+  const board = $('board');
+  board.innerHTML = '';
+  board.style.gridTemplateColumns = `repeat(${GRID_WIDTH}, 30px)`;
+  const at = new Map();
+  if (layout) {
+    const details = new Map(evaluateLayout(layout).details.map(d => [`${d.x},${d.y}`, d]));
+    for (const p of layout.pieces) at.set(`${p.x},${p.y}`, { kind: 'piece', id: p.id, level: p.level, detail: details.get(`${p.x},${p.y}`) });
+    for (const c of layout.centers) at.set(`${c.x},${c.y}`, { kind: 'center', centerType: c.type });
+  }
+  const amps = layout ? layout.pieces.filter(p => BUILDING_BY_ID[p.id].kind === 'amp') : [];
+  const cells = [];
+  for (let y = 0; y < GRID_HEIGHT; y++) for (let x = 0; x < GRID_WIDTH; x++) {
+    const item = at.get(`${x},${y}`);
+    const div = document.createElement('div');
+    div.className = 'cell';
+    div.dataset.x = x; div.dataset.y = y;
+    if (amps.some(a => Math.abs(a.x - x) + Math.abs(a.y - y) <= BUILDING_BY_ID[a.id].radius)) div.classList.add('covered');
+    if (item?.kind === 'center') {
+      div.classList.add('center');
+      div.style.background = CENTER_COLORS[item.centerType];
+      div.textContent = CENTER_LABELS[item.centerType];
+      div.title = CENTER_NAMES[item.centerType];
+    } else if (item?.kind === 'piece') {
+      const b = BUILDING_BY_ID[item.id];
+      div.classList.add('piece');
+      div.style.background = b.color;
+      if (b.kind === 'amp') {
+        const factor = b.values[item.level - 1];
+        div.classList.add('amp');
+        div.innerHTML = `${b.label}<span>x${factor}</span>`;
+        div.title = `${b.name} cấp ${item.level}: x${factor}, bán kính ${b.radius}`;
+        div.addEventListener('mouseenter', () => cells.forEach(c => {
+          if (Math.abs(+c.dataset.x - x) + Math.abs(+c.dataset.y - y) <= b.radius) c.classList.add('hl');
+        }));
+        div.addEventListener('mouseleave', () => cells.forEach(c => c.classList.remove('hl')));
+      } else {
+        const d = item.detail;
+        div.innerHTML = `${b.label}<span>${fmt(d.energy)}</span>`;
+        div.title = `${b.name} cấp ${item.level}: ${b.values[item.level - 1]} x ${d.factor} = ${fmt(d.energy)}${d.active ? '' : ' (chưa hoạt động)'}`;
+      }
+    }
+    cells.push(div);
+    board.append(div);
+  }
+}
+$('legend').innerHTML = [
+  ...CENTER_NAMES.map((name, t) => `<span><span class="swatch" style="background:${CENTER_COLORS[t]};border-radius:50%"></span>${CENTER_LABELS[t]}: ${name}</span>`),
+  ...BUILDINGS.map(b => `<span><span class="swatch" style="background:${b.color}"></span>${b.label}: ${b.name}</span>`),
+  '<span>Ô tô nhạt: nằm trong vùng amp. Rê chuột vào amp để xem vùng của nó.</span>',
+].join('');
+
+// ---------- Trạng thái lượt chạy ----------
+const STATUS_TEXT = { running: 'Đang chạy', paused: 'Tạm dừng', done: 'Xong', stopped: 'Đã dừng', error: 'Lỗi' };
+const PROVEN_BY_TEXT = { ceiling: 'chạm mức trần', 'zone-split': 'chạm cận chia kho theo vùng', exhaustive: 'duyệt hết' };
+const BOUND_SOURCE_TEXT = { ceiling: 'mức trần', 'zone-split': 'chia kho theo vùng' };
+let state = null, progress = null, best = null, viewing = null;
+
+function renderStats() {
+  if (viewing) {
+    const r = viewing;
+    $('boardTitle').innerHTML = `Kết quả đã lưu: cấp ${r.baseLevel} <button id="backToRun">Về lượt đang chạy</button>`;
+    $('backToRun').onclick = () => { viewing = null; renderStats(); renderBoard(best?.layout); };
+    $('stats').innerHTML = `
+      <div><span>Năng lượng</span>${fmt(r.energy)}</div>
+      <div><span>Cận trên (${BOUND_SOURCE_TEXT[r.upperBoundSource] || 'mức trần'})</span>${fmt(r.upperBound)} (còn cách ${fmt(r.gap)})</div>
+      <div><span>Trạng thái</span>${r.proven ? `<span class="badge ok">Đã chứng minh tối ưu (${PROVEN_BY_TEXT[r.provenBy] || r.provenBy})</span>` : '<span class="badge warn">Chưa chứng minh</span>'}</div>
+      <div><span>Khoá</span><code>${r.key}</code></div>`;
+    return;
+  }
+  $('boardTitle').textContent = 'Lượt đang chạy';
+  if (!state) { $('stats').innerHTML = '<div class="muted">Chưa có lượt nào. Chọn cấu hình rồi bấm "Chạy".</div>'; return; }
+  const p = progress || {};
+  const phase = p.phase === 'seed' ? `Tìm mốc ban đầu bằng simulated annealing (${p.run || 0}/${p.runs || '?'})`
+    : p.phase === 'bound' ? 'Tính cận chia kho theo vùng'
+    : 'Duyệt theo phương pháp sinh';
+  const bestEnergy = best?.energy ?? (p.best > 0 ? p.best : null);
+  const upperBound = state.upperBound ?? state.ceiling;
+  const boundSource = BOUND_SOURCE_TEXT[state.upperBoundSource] || 'mức trần';
+  const proven = state.proven && state.status === 'done';
+  $('stats').innerHTML = `
+    <div><span>Trạng thái</span>${STATUS_TEXT[state.status] || state.status}${state.error ? `: <pre>${state.error}</pre>` : ''}</div>
+    <div><span>Giai đoạn</span>${phase}</div>
+    <div><span>Năng lượng tốt nhất</span>${bestEnergy !== null ? fmt(bestEnergy) : '-'} <span class="muted">(chưa tính amp: ${fmt(state.baseEnergy)})</span></div>
+    <div><span>Cận trên (${boundSource})</span>${fmt(upperBound)}${bestEnergy !== null ? ` <span class="muted">còn cách ${fmt(upperBound - bestEnergy)}</span>` : ''}${state.boundTimedOut ? ' <span class="muted">(tính cận chia kho bị hết giờ)</span>' : ''}</div>
+    <div><span>Mức trần</span>${fmt(state.ceiling)}</div>
+    <div><span>Đã chứng minh tối ưu</span>${proven ? `<span class="badge ok">Có (${PROVEN_BY_TEXT[state.provenBy] || state.provenBy})</span>` : '<span class="badge warn">Chưa</span>'}</div>
+    <div><span>Số nút đã duyệt</span>${p.nodes !== undefined ? p.nodes.toLocaleString('vi-VN') : '-'}${p.rate ? ` <span class="muted">(${Math.round(p.rate).toLocaleString('vi-VN')}/giây)</span>` : ''}</div>
+    <div><span>Bố cục thứ k / N</span>${p.totalLog !== undefined ? `${fmtLog(p.doneLog)} / ${fmtLog(p.totalLog)}` : '-'}</div>
+    <div><span>Phần cây đã xong</span>${p.totalLog !== undefined ? fmtPercent(p.doneLog, p.totalLog) : '-'}</div>`;
+}
+function renderButtons() {
+  const status = state?.status;
+  $('pause').disabled = status !== 'running';
+  $('resume').disabled = status !== 'paused';
+  $('stop').disabled = !(status === 'running' || status === 'paused');
+}
+
+// ---------- Kết quả đã lưu ----------
+async function loadResults() {
+  const results = await (await fetch('/api/results')).json();
+  $('results').innerHTML = results.map(r => `
+    <tr data-key="${r.key}">
+      <td>${r.baseLevel}</td><td>${fmt(r.energy)}</td><td>${fmt(r.upperBound)}</td>
+      <td>${r.proven ? '<span class="badge ok">Tối ưu</span>' : '<span class="badge warn">Chưa chứng minh</span>'}</td>
+      <td>${new Date(r.updatedAt).toLocaleString('vi-VN')}</td><td><code>${r.key}</code></td>
+    </tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có kết quả nào.</td></tr>';
+}
+$('results').addEventListener('click', async event => {
+  const key = event.target.closest('tr')?.dataset.key;
+  if (!key) return;
+  viewing = await (await fetch(`/api/results/${encodeURIComponent(key)}`)).json();
+  renderStats();
+  renderBoard(viewing.layout);
+});
+
+// ---------- SSE và nút điều khiển ----------
+const events = new EventSource('/events');
+events.addEventListener('state', e => {
+  const next = JSON.parse(e.data);
+  if (next && state && next.startedAt !== state.startedAt) { progress = null; best = null; }
+  state = next;
+  if (state?.best) best = state.best;
+  renderButtons(); renderStats();
+  if (!viewing) renderBoard(best?.layout);
+});
+events.addEventListener('progress', e => { progress = JSON.parse(e.data); renderStats(); });
+events.addEventListener('best', e => { best = JSON.parse(e.data); renderStats(); if (!viewing) renderBoard(best.layout); });
+events.addEventListener('saved', loadResults);
+
+async function post(path, body) {
+  await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+}
+$('start').addEventListener('click', () => { viewing = null; best = null; progress = null; post('/api/start', readInput()); });
+$('pause').addEventListener('click', () => post('/api/pause'));
+$('resume').addEventListener('click', () => post('/api/resume'));
+$('stop').addEventListener('click', () => post('/api/stop'));
+
+renderStats(); renderBoard(null); loadResults();
+</script>
+</body>
+</html>

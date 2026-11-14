@@ -1,0 +1,111 @@
+# RA3 Energy Planner
+
+Server tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I của
+Reclamation Algorithm 3 (Relaunch Anchor, Arknights). Bố cục nằm trên lưới 31 x 19, đúng kích thước đo
+trong game, mỗi công trình chiếm 1 ô. Server chạy liên tục và đẩy tiến độ lên trang web theo thời gian
+thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành file JSON để chia sẻ.
+
+## Chạy
+
+Cần Node 20 trở lên, không phải cài package nào.
+
+```
+npm start
+```
+
+Rồi mở `http://localhost:4317`. Muốn đổi cổng thì đặt biến môi trường `PORT`.
+
+Trên trang, chọn cấp New R.I và màn RA cao nhất đã qua; bảng công trình tự điền số lượng tối đa và cấp
+cao nhất mà căn cứ cho phép. Sửa lại cho khớp với căn cứ của bạn rồi bấm "Chạy". Bấm "Tạm dừng" rồi
+"Tiếp tục" thì server chạy tiếp đúng chỗ đang duyệt. Bấm "Chạy" lần nữa với cấu hình khác thì lượt cũ
+dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
+
+## Cách tìm
+
+Mỗi lượt có ba giai đoạn. Giai đoạn đầu chạy simulated annealing 8 lần để nhanh chóng có một bố cục tốt.
+Bố cục này làm mốc, mốc càng cao thì các giai đoạn sau bỏ được càng nhiều nhánh. Nếu cấu hình đã có kết
+quả lưu từ trước, kết quả đó cũng được dùng làm mốc.
+
+Giai đoạn hai tính cận chia kho theo vùng. Giai đoạn này chỉ chạy khi mọi amp cùng loại, cùng cấp, và
+chạy tối đa 2 phút. Cách tính có ở mục "Cận chia kho theo vùng" bên dưới. Nếu mốc chạm cận này thì lượt chạy kết thúc
+luôn, kết quả được đánh dấu là tối ưu.
+
+Giai đoạn cuối duyệt theo phương pháp sinh, tức là sinh lần lượt từng bố cục. Bộ duyệt đi qua từng
+ô, hết hàng này sang hàng kia, trong mỗi hàng thì đi từ cột đầu tới cột cuối. Ở mỗi ô, nó thử đặt từng loại
+refiner hay amp còn lại, hoặc để ô đó trống; ô trống là chỗ đặt được process center. Tới cuối mỗi nhánh
+mới chọn loại cho từng center. Hàng và cột ngoài cùng của lưới chỉ dành cho center, phần còn lại gọi là
+lưới bên trong. Bộ duyệt bỏ qua bốn loại nhánh:
+
+- Những bố cục chỉ là bản dời đi của nhau: chỉ giữ bố cục có công trình ở hàng đầu và có công trình ở cột đầu của lưới bên trong.
+- Những bố cục mà xoay hoặc lật cái này thì ra cái kia (có 8 cách xoay, lật): mỗi nhóm như vậy chỉ đánh giá một bố cục.
+- Nhánh chắc chắn không vượt được mốc: lấy mức trần (xem định nghĩa ở dưới) trừ đi phần năng lượng chắc chắn đã mất mà vẫn không cao hơn mốc. Phần chắc chắn mất là phần của những refiner mà bộ duyệt đã chốt hết các ô xung quanh, nhưng không có amp mạnh nhất nào phủ tới.
+- Nhánh có refiner không còn đủ ô kề trống cho các loại center nó cần.
+
+Trang hiển thị bố cục thứ k trên tổng số N, kèm phần trăm cây đã duyệt xong. N là số cách đặt toàn bộ
+refiner và amp vào lưới bên trong, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k
+nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Ở cấp 6, máy chạy khoảng 1,2 triệu nút mỗi giây,
+nên không bao giờ duyệt hết được.
+
+Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
+vượt được mức này. Có ba cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
+cấp 10; năng lượng chạm cận chia kho theo vùng, như ở cấp 6; hoặc bộ duyệt duyệt hết cây. Những cấu hình
+có nhiều loại amp, như cấp 8, thì hiện chưa chứng minh được là tối ưu; trang ghi rõ năng lượng hiện tại
+còn cách cận trên bao nhiêu.
+
+## Cận chia kho theo vùng
+
+Mục này nói "năng lượng gốc" của refiner là năng lượng khi chưa nhân hệ số amp. Khi mọi amp giống nhau,
+phần năng lượng amp cộng thêm tỉ lệ với tổng năng lượng gốc của các refiner được phủ, nên chỉ cần chặn
+tổng đó.
+
+Mỗi refiner được amp phủ thì gán cho một amp phủ nó. Xét riêng một amp: tổng năng lượng gốc của các
+refiner gán cho nó không thể cao hơn đáp án tối ưu của bài toán "một vùng amp riêng lẻ". Trong bài đó,
+vùng hình thoi quanh amp chỉ chứa refiner hoặc center, còn vòng ô sát bên ngoài hình thoi thì toàn là
+center. Bài này dễ hơn thực tế, vì ô nào trong thực tế là refiner của amp khác hay là một amp khác thì ở
+đây được coi là center. Các amp lại dùng chung một kho refiner. Vậy tổng năng lượng gốc của các refiner
+được phủ không vượt quá đáp án tối ưu của bài toán chia kho refiner cho các vùng, trong đó mỗi vùng được
+giải riêng.
+
+Để kiểm tra xem có cách chia nào cho tổng năng lượng gốc vượt ngưỡng T không: nếu có m vùng và tổng vượt
+T thì phải có một vùng vượt T/m. Bộ tính cận liệt kê mọi tập refiner mà một vùng chứa được và có tổng năng
+lượng gốc trên T/m. Với mỗi tập đó, nó kiểm tra tiếp m - 1 vùng còn lại với phần kho còn lại. Ngưỡng đầu
+tiên lấy từ bố cục tốt nhất hiện có. Tìm được cách chia vượt ngưỡng thì nâng ngưỡng lên rồi kiểm tra lại;
+không còn cách chia nào vượt thì ngưỡng đó cho ra cận trên. Cách
+này cần mọi vùng giống hệt nhau, nên chỉ áp dụng khi mọi amp cùng loại và cùng cấp. Vùng của Efficient
+Energy Amp (24 ô) lớn hơn nhiều so với vùng Energy Amp (12 ô), nên có thể hết 2 phút mà chưa xong.
+
+## Kết quả lưu ra file
+
+Mỗi cấu hình có một file `results/<khoá>.json`. Khoá ghép từ số lượng và cấp của từng công trình, ví dụ
+`wood-12x5_stone-12x5_..._effAmp-2x5`. Cấp căn cứ không thuộc khoá, vì nó không làm bài toán khác đi.
+
+File được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Kết quả có
+năng lượng thấp hơn không bao giờ ghi đè lên kết quả đã lưu. Mỗi lượt chạy duyệt lại từ đầu, nên số nút
+và k/N trong file là của lượt gần nhất.
+
+Mỗi file chứa bố cục (`layout`), bản vẽ bằng chữ để dán vào tin nhắn (`layoutText`), năng lượng, mức
+trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của nó (`upperBoundSource`), `proven` và
+`provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-split` nếu
+chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Khi chia sẻ thì lọc lấy những file có
+`proven: true`.
+
+## Mô hình
+
+Một refiner chỉ hoạt động khi 4 ô kề cạnh nó có đủ các loại process center mà nó cần. Mỗi process center
+kích hoạt được tất cả refiner nằm kề nó. Energy Amp tác dụng lên các ô cách nó không quá 2 bước đi ngang
+dọc, Efficient Energy Amp là 3 bước. Cả hai loại amp đều nhân năng lượng của refiner trong vùng lên 1,2;
+1,25; 1,3; 1,4 hoặc 1,5 lần, ứng với cấp 1 tới 5. Refiner nằm trong vùng của nhiều amp chỉ lấy hệ số lớn
+nhất.
+
+Có hai quy tắc data game không ghi: một center dùng chung cho mọi refiner kề nó, và hệ số amp không cộng
+dồn. Hai quy tắc này lấy theo kinh nghiệm của người chơi. Nếu game chạy khác thì phải sửa `evaluateLayout`
+trong `public/model.js` và các hàm tính hệ số trong `solver/`.
+
+## Nguồn số liệu
+
+Số liệu lấy từ data bản CN của Arknights trong repo
+[Kengxxiao/ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData), phần `sandbox_2`.
+Giá, số lượng tối đa được đặt và điều kiện nâng cấp nằm ở `sandbox_perm_table.json`. Năng lượng và hệ
+số amp nằm ở `skill_table.json`, còn phạm vi nằm ở `range_table.json`. Tên công trình lấy theo bản
+Global trong repo [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata).
+Tất cả nằm trong hằng `BUILDINGS` ở `public/model.js`.
