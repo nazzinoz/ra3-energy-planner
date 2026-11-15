@@ -13,6 +13,16 @@ class CentersTest {
         return toPieces(Input(baseLevel, stage, buildings))
     }
 
+    // Cận dưới cho số center tính riêng từng loại: 5 Wood Refiner cần 2 center gỗ, một Efficient Refiner cần
+    // 3 center. Cấu hình mặc định cấp 6, 8, 10 ra 11, 20, 23.
+    @Test
+    fun centerLowerBoundPerType() {
+        fun pieces(vararg buildings: Pair<String, Int>) = toPieces(Input(10, 19, buildings.map { BuildingInput(it.first, it.second, 1) }))
+        assertEquals(2, centerLowerBound(pieces("wood" to 5, "amp" to 1)))
+        assertEquals(3, centerLowerBound(pieces("efficient" to 1)))
+        assertEquals(listOf(11, 20, 23), listOf(6, 8, 10).map { centerLowerBound(defaultPieces(it)) })
+    }
+
     // Hai Wood Refiner cách nhau một ô, mỗi cái có center riêng: một center ở giữa là đủ.
     @Test
     fun sharedCenterReplacesTwo() {
