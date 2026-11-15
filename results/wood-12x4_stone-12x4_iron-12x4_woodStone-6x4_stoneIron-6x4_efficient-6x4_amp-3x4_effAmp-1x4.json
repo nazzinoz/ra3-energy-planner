@@ -60,7 +60,7 @@
   "proven": true,
   "provenBy": "zone-capacity",
   "centers": 28,
-  "centersLowerBound": 20,
+  "centersLowerBound": 27,
   "centersProven": false,
   "layout": {
     "pieces": [
@@ -582,5 +582,5 @@
     "Vùng amp là các ô cách amp không quá bán kính, tính theo số bước đi ngang dọc."
   ],
   "dataSource": "Arknights CN gamedata (Kengxxiao/ArknightsGameData), topic sandbox_2; English names from ArknightsAssets/ArknightsGamedata",
-  "updatedAt": "2026-11-15T03:21:18.199Z"
+  "updatedAt": "2026-11-15T08:01:19.417Z"
 }
