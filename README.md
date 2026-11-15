@@ -22,7 +22,7 @@ Trên trang, chọn cấp New R.I và màn RA cao nhất đã qua; bảng công 
 cao nhất mà căn cứ cho phép. Sửa lại cho khớp với căn cứ của bạn rồi bấm "Chạy". Cấu hình không đặt được
 trong game thì trang báo lỗi ngay khi nhập và khoá nút "Chạy": màn RA thấp hơn màn bắt buộc của cấp căn cứ,
 công trình chưa mở bán, tổng số lượng một loại (tính chung mọi cấp) vượt giới hạn, hoặc cấp vượt cấp tối đa
-của căn cứ. Trang tự kiểm tra theo giới hạn lấy từ `/api/limits`, và server kiểm tra lại khi nhận lệnh chạy; bị từ chối thì
+của căn cứ. Trang tự kiểm tra theo bảng giới hạn server gửi kèm `/api/model`, và server kiểm tra lại khi nhận lệnh chạy; bị từ chối thì
 lượt đang chạy vẫn chạy tiếp. Bấm "Tạm dừng" rồi
 "Tiếp tục" thì server chạy tiếp đúng chỗ đang duyệt. Bấm "Chạy" lần nữa với cấu hình khác thì lượt cũ
 dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.

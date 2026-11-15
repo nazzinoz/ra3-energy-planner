@@ -84,6 +84,7 @@ fun defaultStage(baseLevel: Int): Int {
     return stage
 }
 
+// Trang có bản chép bằng JS (public/index.html).
 fun isUnlocked(building: Building, baseLevel: Int, stage: Int): Boolean =
     building.buy.level?.let { baseLevel >= it } ?: (stage >= building.buy.stage!!)
 
