@@ -77,12 +77,6 @@ fun Application.plannerModule(planner: Planner, publicDir: File, port: Int) {
                 planner.snapshot()
             }
         }
-        post("/api/validate") {
-            val text = call.receiveText()
-            call.handleJson {
-                validationJson(if (text.isBlank()) JsonObject(emptyMap()) else compactJson.parseToJsonElement(text).jsonObject)
-            }
-        }
         post("/api/pause") { call.handleJson { planner.pause(); planner.snapshot() } }
         post("/api/resume") { call.handleJson { planner.resume(); planner.snapshot() } }
         post("/api/stop") { call.handleJson { planner.stopRun("stopped"); planner.snapshot() } }

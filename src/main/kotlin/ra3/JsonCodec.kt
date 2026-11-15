@@ -50,11 +50,6 @@ fun parseInput(raw: JsonObject): Input {
     return normalizeInput(raw.double("baseLevel"), raw.double("stage"), buildings)
 }
 
-// Lỗi của cấu hình theo validateInput, để trang báo ngay khi người dùng nhập.
-fun validationJson(raw: JsonObject): JsonObject = buildJsonObject {
-    put("errors", JsonArray(validateInput(parseInput(raw)).map(::JsonPrimitive)))
-}
-
 fun Layout.toJson(): JsonObject = buildJsonObject {
     put("pieces", buildJsonArray {
         for (p in pieces) add(buildJsonObject { put("x", p.x); put("y", p.y); put("id", p.id); put("level", p.level) })
@@ -112,12 +107,15 @@ fun modelJson(): JsonObject = buildJsonObject {
     })
 }
 
-// Giới hạn của từng công trình theo cấp căn cứ và màn RA; stage null thì lấy màn bắt buộc của cấp đó.
+// Giới hạn của từng công trình theo cấp căn cứ và màn RA; stage null thì lấy màn bắt buộc của cấp đó. Trang
+// dùng các giới hạn này để tự kiểm tra cấu hình như validateInput.
 fun limitsJson(baseLevel: Int, stage: Int?): JsonObject {
-    val effectiveStage = stage ?: defaultStage(baseLevel)
+    val requiredStage = defaultStage(baseLevel)
+    val effectiveStage = stage ?: requiredStage
     return buildJsonObject {
         put("baseLevel", baseLevel)
         put("stage", effectiveStage)
+        put("requiredStage", requiredStage)
         put("buildings", buildJsonArray {
             for (b in BUILDINGS) add(buildJsonObject {
                 put("id", b.id)
