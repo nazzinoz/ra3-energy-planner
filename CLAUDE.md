@@ -85,7 +85,8 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
 `zone-capacity` và `ceiling`. Cấu hình amp khác hệ số ở trên phải ra `zone-capacity` với 6510. Cấp 6 và cấp 7
-phải ra `centersProven: true` với 14 và 20 center.
+phải ra `centersProven: true` với 14 và 20 center; cấp 8 và cấp 10 cũng vậy với 27 và 24 center (kết quả đã lưu
+có sẵn bố cục đó, server chỉ giữ lại).
 
 Muốn thử giao diện thì chụp bằng Chrome headless với `--timeout`. Kết nối SSE không bao giờ đóng, nên
 `--virtual-time-budget` làm Chrome treo.
@@ -93,7 +94,8 @@ Muốn thử giao diện thì chụp bằng Chrome headless với `--timeout`. K
 ## Vận hành
 
 `results/` là dữ liệu user để chia sẻ: không xoá hay sửa tay file trong đó. Server ghi file theo kiểu
-nguyên tử (atomic) và không bao giờ ghi đè kết quả có năng lượng cao hơn. Server mà user còn dùng thì mở
+nguyên tử (atomic) và không bao giờ ghi đè kết quả có năng lượng cao hơn. Bố cục tốt hơn tìm được ngoài server
+(ví dụ bằng `src/experiments`) thì đưa vào qua `.local/seeds/<khoá>.json` rồi chạy cấu hình đó, để server tự ghi. Server mà user còn dùng thì mở
 trong một cửa sổ riêng bằng
 `Start-Process pwsh -UseNewEnvironment -WorkingDirectory <project> -ArgumentList '-NoExit','-Command','.\gradlew.bat run'`;
 server chỉ để thử thì chạy nền rồi tắt ngay khi thử xong.

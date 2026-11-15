@@ -56,7 +56,9 @@ private class ReachedBound : RuntimeException(null, null, false, false)
 private fun progressJson(phase: String, build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) =
     SolverMessage.Progress(phase, buildJsonObject { put("type", "progress"); put("phase", phase); build() })
 
-fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, post: (SolverMessage) -> Unit) {
+// seedLayout: bố cục mồi đọc từ ngoài (Planner), được đưa vào trước kết quả đã lưu. Nhờ vậy khi hai bố cục cùng
+// năng lượng, bố cục mồi được nhận, và Planner giữ bố cục nào cần ít center hơn khi ghi file.
+fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, seedLayout: Layout? = null, post: (SolverMessage) -> Unit) {
     val pieces = toPieces(input)
     val ceiling = ceilingOf(pieces)
     val baseEnergy = baseEnergyOf(pieces)
@@ -89,6 +91,7 @@ fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, post: 
 
     try {
         // Giai đoạn 1: mốc ban đầu.
+        if (seedLayout != null) offerBest(seedLayout, "seed")
         if (savedLayout != null) offerBest(savedLayout, "saved")
         val capacityBound = zoneCapacityBound(pieces)
         if (capacityBound != null && capacityBound < upperBound - EPS) {

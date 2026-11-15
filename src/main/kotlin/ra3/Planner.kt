@@ -75,7 +75,8 @@ class Run(
     }
 }
 
-class Planner(private val resultsDir: File) {
+// seedsDir: thư mục chứa bố cục mồi <khoá>.json (dạng {"layout": ...}), ví dụ bố cục do src/experiments tìm ra.
+class Planner(private val resultsDir: File, private val seedsDir: File? = null) {
     private val lock = Any()          // giữ trạng thái run và danh sách client
     private val controlLock = Any()   // xếp hàng các lệnh chạy, tạm dừng, tiếp tục, dừng
     private val saveLock = Any()      // xếp hàng các lần ghi file
@@ -249,6 +250,9 @@ class Planner(private val resultsDir: File) {
         val saved = readResult(key)
         val savedLayout = saved?.get("layout")?.let { runCatching { parseLayout(it) }.getOrNull() }
         val savedProven = saved?.boolean("proven") == true
+        val seedLayout = seedsDir?.let { File(it, "$key.json") }?.takeIf { it.isFile }?.let { file ->
+            runCatching { compactJson.parseToJsonElement(file.readText()).jsonObject["layout"]?.let(::parseLayout) }.getOrNull()
+        }
         val ceiling = ceilingOf(pieces)
         val control = SolverControl()
         val current = Run(
@@ -260,7 +264,7 @@ class Planner(private val resultsDir: File) {
         )
         val thread = Thread(null, {
             try {
-                runSolver(input, savedLayout, control) { onMessage(current, it) }
+                runSolver(input, savedLayout, control, seedLayout) { onMessage(current, it) }
             } catch (_: SolverControl.Cancelled) {
                 // Lượt bị dừng từ server.
             }
