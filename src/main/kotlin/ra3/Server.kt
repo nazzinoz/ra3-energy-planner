@@ -92,7 +92,6 @@ fun Application.plannerModule(planner: Planner, publicDir: File, port: Int) {
                 }
             }
         }
-        get("/api/model") { call.handleJson { modelJson() } }
         staticFiles("/", publicDir)
     }
 }

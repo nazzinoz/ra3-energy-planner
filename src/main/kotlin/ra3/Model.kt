@@ -1,9 +1,12 @@
-// Mô hình dùng chung cho server, solver và trang web (qua API): dữ liệu công trình năng lượng của New R.I
-// (RA3), giá trị mặc định theo cấp căn cứ và cách tính năng lượng của một bố cục.
+// Mô hình dùng chung cho server và solver: dữ liệu công trình năng lượng của New R.I (RA3), giá trị mặc định
+// theo cấp căn cứ và cách tính năng lượng của một bố cục.
 //
 // Số liệu lấy từ data bản CN của Arknights, chủ đề sandbox_2 (Relaunch Anchor): sandbox_perm_table.json
 // (giá, giới hạn đặt, điều kiện nâng cấp), skill_table.json (năng lượng, hệ số amp), range_table.json
 // (phạm vi). Tên công trình theo bản Global.
+//
+// Trang web (public/index.html) có bản chép của BUILDINGS, STAGE_REQUIRED_FOR_LEVEL, kích thước lưới, các hàm
+// defaultStage, deployLimit, maxBuildingLevel, isUnlocked và validateInput: sửa bên nào thì sửa cả bên kia.
 package ra3
 
 import kotlin.math.abs
@@ -14,10 +17,9 @@ const val GRID_WIDTH = 31
 const val GRID_HEIGHT = 19
 
 val CENTER_LABELS = listOf("W", "S", "I")
-val CENTER_NAMES = listOf("Wood Process Center", "Stone Process Center", "Iron Ore Process Center")
 val CENTER_TOKENS = listOf("w ", "s ", "i ")
 
-enum class Kind(val json: String) { REFINER("refiner"), AMP("amp") }
+enum class Kind { REFINER, AMP }
 
 // Điều kiện mở bán: theo cấp căn cứ (level) hoặc màn RA đã qua (stage), chỉ một trong hai.
 class Unlock(val level: Int? = null, val stage: Int? = null)
@@ -31,9 +33,7 @@ class Building(
     val id: String,
     val kind: Kind,
     val name: String,
-    val label: String,
     val token: String,
-    val color: String,
     val needs: List<Int>,
     val values: List<Double>,
     val buy: Unlock,
@@ -47,21 +47,21 @@ class Building(
 private fun values(vararg v: Number) = v.map { it.toDouble() }
 
 val BUILDINGS = listOf(
-    Building("wood", Kind.REFINER, "Wood Refiner", "R-W", "W ", "#b7793f", listOf(0),
+    Building("wood", Kind.REFINER, "Wood Refiner", "W ", listOf(0),
         values(15, 18, 21, 24, 30), Unlock(stage = 3), listOf(4, 6, 8, 10), listOf(2 to 4, 4 to 8, 6 to 12)),
-    Building("stone", Kind.REFINER, "Stone Refiner", "R-S", "S ", "#84878d", listOf(1),
+    Building("stone", Kind.REFINER, "Stone Refiner", "S ", listOf(1),
         values(22, 27, 30, 38, 45), Unlock(level = 4), listOf(4, 6, 8, 10), listOf(4 to 4, 6 to 8, 8 to 12)),
-    Building("iron", Kind.REFINER, "Iron Ore Refiner", "R-I", "I ", "#4f7fa8", listOf(2),
+    Building("iron", Kind.REFINER, "Iron Ore Refiner", "I ", listOf(2),
         values(30, 36, 42, 48, 60), Unlock(level = 5), listOf(5, 6, 8, 10), listOf(5 to 4, 6 to 8, 8 to 12)),
-    Building("woodStone", Kind.REFINER, "Wood-Stone Refiner", "R-WS", "WS", "#9a7f45", listOf(0, 1),
+    Building("woodStone", Kind.REFINER, "Wood-Stone Refiner", "WS", listOf(0, 1),
         values(38, 45, 54, 68, 85), Unlock(level = 6), listOf(6, 6, 8, 10), listOf(6 to 4, 8 to 6, 10 to 8)),
-    Building("stoneIron", Kind.REFINER, "Stone-Iron Refiner", "R-SI", "SI", "#4f8a83", listOf(1, 2),
+    Building("stoneIron", Kind.REFINER, "Stone-Iron Refiner", "SI", listOf(1, 2),
         values(60, 68, 82, 98, 120), Unlock(level = 6), listOf(6, 6, 8, 10), listOf(6 to 4, 8 to 6, 10 to 8)),
-    Building("efficient", Kind.REFINER, "Efficient Refiner", "R-E", "E ", "#c9950c", listOf(0, 1, 2),
+    Building("efficient", Kind.REFINER, "Efficient Refiner", "E ", listOf(0, 1, 2),
         values(75, 90, 105, 120, 150), Unlock(level = 7), listOf(7, 7, 8, 10), listOf(7 to 4, 8 to 6, 10 to 8)),
-    Building("amp", Kind.AMP, "Energy Amp", "Amp", "A ", "#8a5cc7", emptyList(),
+    Building("amp", Kind.AMP, "Energy Amp", "A ", emptyList(),
         values(1.2, 1.25, 1.3, 1.4, 1.5), Unlock(stage = 8), listOf(5, 6, 8, 10), listOf(2 to 1, 6 to 2, 8 to 3), radius = 2),
-    Building("effAmp", Kind.AMP, "Efficient Energy Amp", "Amp+", "A+", "#c2410c", emptyList(),
+    Building("effAmp", Kind.AMP, "Efficient Energy Amp", "A+", emptyList(),
         values(1.2, 1.25, 1.3, 1.4, 1.5), Unlock(stage = 15), listOf(8, 8, 8, 10), listOf(2 to 1, 10 to 2), radius = 3),
 )
 val BUILDING_BY_ID: Map<String, Building> = BUILDINGS.associateBy { it.id }
@@ -84,7 +84,6 @@ fun defaultStage(baseLevel: Int): Int {
     return stage
 }
 
-// Trang có bản chép bằng JS (public/index.html).
 fun isUnlocked(building: Building, baseLevel: Int, stage: Int): Boolean =
     building.buy.level?.let { baseLevel >= it } ?: (stage >= building.buy.stage!!)
 

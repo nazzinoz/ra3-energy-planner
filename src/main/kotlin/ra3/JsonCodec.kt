@@ -82,34 +82,3 @@ fun Evaluation.toJson(): JsonObject = buildJsonObject {
         })
     })
 }
-
-// Cấp căn cứ 1 tới 12, như normalizeInput.
-private val BASE_LEVELS = 1..12
-
-// Dữ liệu công trình cho trang web. Màn RA bắt buộc, giới hạn số lượng và cấp tối đa được tính sẵn cho từng cấp
-// căn cứ, phần tử đầu ứng với căn cứ cấp 1, để trang tra bảng thay vì chép các hàm tính.
-fun modelJson(): JsonObject = buildJsonObject {
-    put("gridWidth", GRID_WIDTH)
-    put("gridHeight", GRID_HEIGHT)
-    put("centerLabels", JsonArray(CENTER_LABELS.map(::JsonPrimitive)))
-    put("centerNames", JsonArray(CENTER_NAMES.map(::JsonPrimitive)))
-    put("requiredStageByBaseLevel", JsonArray(BASE_LEVELS.map { JsonPrimitive(defaultStage(it)) }))
-    put("buildings", buildJsonArray {
-        for (b in BUILDINGS) add(buildJsonObject {
-            put("id", b.id)
-            put("kind", b.kind.json)
-            put("name", b.name)
-            put("label", b.label)
-            put("color", b.color)
-            put("needs", JsonArray(b.needs.map(::JsonPrimitive)))
-            put("values", JsonArray(b.values.map(::num)))
-            put("radius", b.radius)
-            put("buy", buildJsonObject {
-                b.buy.level?.let { put("level", it) }
-                b.buy.stage?.let { put("stage", it) }
-            })
-            put("limitByBaseLevel", JsonArray(BASE_LEVELS.map { JsonPrimitive(deployLimit(b, it)) }))
-            put("maxLevelByBaseLevel", JsonArray(BASE_LEVELS.map { JsonPrimitive(maxBuildingLevel(b, it)) }))
-        })
-    })
-}
