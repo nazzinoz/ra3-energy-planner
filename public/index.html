@@ -96,8 +96,8 @@ pre { font-size: 12px; overflow-x: auto; }
 </main>
 
 <script type="module">
-// Dữ liệu công trình và mọi phép tính của mô hình nằm ở server; trang chỉ hiển thị. Riêng việc kiểm tra cấu hình
-// thì trang tự làm (validate bên dưới) để khỏi gọi server mỗi lần gõ phím.
+// Dữ liệu công trình và mọi phép tính của mô hình nằm ở server; trang chỉ hiển thị. Riêng giới hạn của căn cứ
+// và việc kiểm tra cấu hình thì trang tự làm, tra bảng server gửi kèm model, để khỏi gọi server mỗi lần nhập.
 const model = await (await fetch('/api/model')).json();
 const BUILDINGS = model.buildings;
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
@@ -128,23 +128,23 @@ for (let level = 2; level <= 12; level++) $('baseLevel').add(new Option(level, l
 function statText(b, level) {
   return b.kind === 'amp' ? `x${b.values[level - 1]}, bán kính ${b.radius}` : `${b.values[level - 1]} năng lượng`;
 }
-// withStage = false: lấy màn RA bắt buộc của cấp căn cứ đang chọn làm màn đã qua.
-// Response về sau một request mới hơn thì bỏ qua, để bảng luôn khớp lựa chọn cuối cùng.
-let latestTableRequest = 0;
-// Giới hạn của căn cứ ứng với bảng đang hiện, lấy từ /api/limits.
-let limits = null, limitById = {};
-async function renderTable(withStage = true) {
-  const request = ++latestTableRequest;
-  const params = new URLSearchParams({ baseLevel: $('baseLevel').value });
-  if (withStage) params.set('stage', $('stage').value);
-  const response = await (await fetch(`/api/limits?${params}`)).json();
-  if (request !== latestTableRequest) return;
-  limits = response;
-  $('stage').value = limits.stage;
-  limitById = Object.fromEntries(limits.buildings.map(l => [l.id, l]));
+const clampTrunc = (x, min, max) => Math.min(max, Math.max(min, Math.trunc(x) || 0));
+// Giới hạn theo cấp căn cứ, tra bảng trong model (phần tử đầu ứng với căn cứ cấp 1). isUnlocked là bản chép của
+// hàm cùng tên trong Model.kt.
+const requiredStage = base => model.requiredStageByBaseLevel[base - 1];
+const deployLimit = (b, base) => b.limitByBaseLevel[base - 1];
+const maxBuildingLevel = (b, base) => b.maxLevelByBaseLevel[base - 1];
+const isUnlocked = (b, base, stage) => b.buy.level ? base >= b.buy.level : stage >= b.buy.stage;
+
+// withStage = false hoặc ô màn RA trống: lấy màn RA bắt buộc của cấp căn cứ đang chọn làm màn đã qua.
+function renderTable(withStage = true) {
+  const base = +$('baseLevel').value;
+  const stageText = $('stage').value;
+  const stage = withStage && stageText !== '' ? clampTrunc(+stageText, 0, 19) : requiredStage(base);
+  $('stage').value = stage;
   $('buildings').innerHTML = '';
   for (const b of BUILDINGS) {
-    const { unlocked, limit, maxLevel } = limitById[b.id];
+    const unlocked = isUnlocked(b, base, stage), limit = deployLimit(b, base), maxLevel = maxBuildingLevel(b, base);
     const row = document.createElement('tr');
     // Mỗi cấp một ô số lượng; công trình chưa mở bán hoặc cấp vượt cấp tối đa của căn cứ thì khoá. Mặc định
     // dồn hết vào cấp tối đa.
@@ -181,11 +181,10 @@ function showInputError(text) {
 }
 // Bản chép của validateInput (Model.kt), kể cả câu báo lỗi: sửa quy tắc ở bên nào thì sửa cả bên kia. Số được
 // chuẩn hoá như normalizeInput, vì server nhận đúng input này khi bấm "Chạy".
-const clampTrunc = (x, min, max) => Math.min(max, Math.max(min, Math.trunc(x) || 0));
 function validate(input) {
-  const { baseLevel, requiredStage } = limits;
-  const stage = Number.isNaN(input.stage) ? requiredStage : clampTrunc(input.stage, 0, 19);
-  if (stage < requiredStage) return [`Căn cứ cấp ${baseLevel} cần đã qua RA-${requiredStage}`];
+  const baseLevel = clampTrunc(input.baseLevel, 1, 12), required = requiredStage(baseLevel);
+  const stage = Number.isNaN(input.stage) ? required : clampTrunc(input.stage, 0, 19);
+  if (stage < required) return [`Căn cứ cấp ${baseLevel} cần đã qua RA-${required}`];
   const errors = [];
   for (const b of BUILDINGS) {
     const entries = input.buildings
@@ -194,9 +193,8 @@ function validate(input) {
       .filter(e => e.count > 0);
     if (entries.length === 0) continue;
     const total = entries.reduce((sum, e) => sum + e.count, 0);
-    const { limit, maxLevel } = limitById[b.id];
-    const unlocked = b.buy.level ? baseLevel >= b.buy.level : stage >= b.buy.stage;
-    if (!unlocked) errors.push(`${b.name} chưa mở bán (cần ${b.buy.level ? `căn cứ cấp ${b.buy.level}` : `qua RA-${b.buy.stage}`})`);
+    const limit = deployLimit(b, baseLevel), maxLevel = maxBuildingLevel(b, baseLevel);
+    if (!isUnlocked(b, baseLevel, stage)) errors.push(`${b.name} chưa mở bán (cần ${b.buy.level ? `căn cứ cấp ${b.buy.level}` : `qua RA-${b.buy.stage}`})`);
     else if (total > limit) errors.push(`${b.name}: ${total} cái, vượt giới hạn ${limit} của căn cứ cấp ${baseLevel}`);
     else if (entries.some(e => e.level > maxLevel)) errors.push(`${b.name}: căn cứ cấp ${baseLevel} chỉ nâng được tới cấp ${maxLevel}`);
   }
@@ -209,7 +207,7 @@ function checkInput() {
   $('start').disabled = errors.length > 0;
 }
 $('buildings').addEventListener('input', checkInput);
-await renderTable(false);
+renderTable(false);
 
 // ---------- Bàn cờ ----------
 // evaluation: cách tính năng lượng từng refiner, server gửi kèm bố cục.

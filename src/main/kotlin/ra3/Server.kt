@@ -93,11 +93,6 @@ fun Application.plannerModule(planner: Planner, publicDir: File, port: Int) {
             }
         }
         get("/api/model") { call.handleJson { modelJson() } }
-        get("/api/limits") {
-            val baseLevel = call.request.queryParameters["baseLevel"]?.toIntOrNull()?.coerceIn(1, 12) ?: 1
-            val stage = call.request.queryParameters["stage"]?.toIntOrNull()?.coerceIn(0, 19)
-            call.handleJson { limitsJson(baseLevel, stage) }
-        }
         staticFiles("/", publicDir)
     }
 }

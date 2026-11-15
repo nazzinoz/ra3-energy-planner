@@ -83,12 +83,17 @@ fun Evaluation.toJson(): JsonObject = buildJsonObject {
     })
 }
 
-// Dữ liệu công trình cho trang web.
+// Cấp căn cứ 1 tới 12, như normalizeInput.
+private val BASE_LEVELS = 1..12
+
+// Dữ liệu công trình cho trang web. Màn RA bắt buộc, giới hạn số lượng và cấp tối đa được tính sẵn cho từng cấp
+// căn cứ, phần tử đầu ứng với căn cứ cấp 1, để trang tra bảng thay vì chép các hàm tính.
 fun modelJson(): JsonObject = buildJsonObject {
     put("gridWidth", GRID_WIDTH)
     put("gridHeight", GRID_HEIGHT)
     put("centerLabels", JsonArray(CENTER_LABELS.map(::JsonPrimitive)))
     put("centerNames", JsonArray(CENTER_NAMES.map(::JsonPrimitive)))
+    put("requiredStageByBaseLevel", JsonArray(BASE_LEVELS.map { JsonPrimitive(defaultStage(it)) }))
     put("buildings", buildJsonArray {
         for (b in BUILDINGS) add(buildJsonObject {
             put("id", b.id)
@@ -103,26 +108,8 @@ fun modelJson(): JsonObject = buildJsonObject {
                 b.buy.level?.let { put("level", it) }
                 b.buy.stage?.let { put("stage", it) }
             })
+            put("limitByBaseLevel", JsonArray(BASE_LEVELS.map { JsonPrimitive(deployLimit(b, it)) }))
+            put("maxLevelByBaseLevel", JsonArray(BASE_LEVELS.map { JsonPrimitive(maxBuildingLevel(b, it)) }))
         })
     })
-}
-
-// Giới hạn của từng công trình theo cấp căn cứ và màn RA; stage null thì lấy màn bắt buộc của cấp đó. Trang
-// dùng các giới hạn này để tự kiểm tra cấu hình như validateInput.
-fun limitsJson(baseLevel: Int, stage: Int?): JsonObject {
-    val requiredStage = defaultStage(baseLevel)
-    val effectiveStage = stage ?: requiredStage
-    return buildJsonObject {
-        put("baseLevel", baseLevel)
-        put("stage", effectiveStage)
-        put("requiredStage", requiredStage)
-        put("buildings", buildJsonArray {
-            for (b in BUILDINGS) add(buildJsonObject {
-                put("id", b.id)
-                put("unlocked", isUnlocked(b, baseLevel, effectiveStage))
-                put("limit", deployLimit(b, baseLevel))
-                put("maxLevel", maxBuildingLevel(b, baseLevel))
-            })
-        })
-    }
 }
