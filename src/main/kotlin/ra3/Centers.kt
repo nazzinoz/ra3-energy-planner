@@ -20,13 +20,16 @@ fun centerLowerBound(pieces: List<Piece>): Int = CENTER_LABELS.indices.sumOf { t
     (needing + 3) / 4
 }
 
-// Cận dưới số center đã chứng minh riêng cho một cấu hình bằng mô hình theo độ lệch hai amp (src/experiments,
-// README mục Số center ít nhất). Cận chỉ đúng với bố cục có năng lượng không thấp hơn energy.
+// Cận dưới số center đã chứng minh riêng cho một cấu hình bằng máy (src/experiments, README mục Số center ít nhất):
+// cấp 6 và cấp 7 bằng mô hình theo độ lệch hai amp, cấp 8 và cấp 10 bằng cách duyệt mọi cách đặt amp. Cận chỉ đúng
+// với bố cục có năng lượng không thấp hơn energy.
 private class ProvenCenterBound(val energy: Double, val centers: Int)
 
 private val PROVEN_CENTER_BOUNDS = mapOf(
     "wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_amp-2x3" to ProvenCenterBound(1672.0, 14),
     "wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_efficient-4x3_amp-2x3" to ProvenCenterBound(2182.0, 20),
+    "wood-12x4_stone-12x4_iron-12x4_woodStone-6x4_stoneIron-6x4_efficient-6x4_amp-3x4_effAmp-1x4" to ProvenCenterBound(4212.0, 27),
+    "wood-12x5_stone-12x5_iron-12x5_woodStone-8x5_stoneIron-8x5_efficient-8x5_amp-3x5_effAmp-2x5" to ProvenCenterBound(6690.0, 24),
 )
 
 // Cận dưới cho số center của mọi bố cục có tất cả refiner hoạt động và năng lượng không thấp hơn energy: cận

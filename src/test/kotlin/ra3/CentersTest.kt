@@ -54,7 +54,7 @@ class CentersTest {
         }
     }
 
-    // Cận đã chứng minh riêng cho cấp 6 và cấp 7 mặc định chỉ áp dụng khi năng lượng đạt mốc tối ưu; dưới mốc đó
+    // Cận đã chứng minh riêng cho cấp 6, 7, 8, 10 mặc định chỉ áp dụng khi năng lượng đạt mốc tối ưu; dưới mốc đó
     // là cận đơn giản.
     @Test
     fun provenCenterBounds() {
@@ -67,6 +67,9 @@ class CentersTest {
         assertEquals(11, centerLowerBound(input(6), 1600.0))
         assertEquals(20, centerLowerBound(input(7), 2182.0))
         assertEquals(centerLowerBound(toPieces(input(7))), centerLowerBound(input(7), 2100.0))
+        assertEquals(27, centerLowerBound(input(8), 4212.0))
+        assertEquals(20, centerLowerBound(input(8), 4200.0))
+        assertEquals(24, centerLowerBound(input(10), 6690.0))
     }
 
     // Dời refiner, amp và center để dùng chung center: bố cục dựng theo vùng amp ở cấp 6, 7, 8, 10 giữ nguyên năng

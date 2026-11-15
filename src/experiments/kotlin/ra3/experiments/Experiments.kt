@@ -2,6 +2,11 @@
 //
 //   .\gradlew.bat experiment --args="free <cấp> <mốc> <rộng> <cao> <giây>"
 //   .\gradlew.bat experiment --args="offsets <cấp> <mốc> <depth> <giây mỗi trường hợp> [dx dy]"
+//   .\gradlew.bat experiment --args="fixed <cấp> <giây> [max=<số center>] [out=<file>] <id:x:y>... [id@x0:y0:x1:y1]..."
+//   .\gradlew.bat experiment --args="sweep <cấp> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]"
+//
+// fixed: số center ít nhất ở năng lượng tối ưu của cấp 8 hoặc 10 với amp đặt cố định (FixedAmps.kt), in bố cục
+// tìm được và ghi ra file nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), README mục Số center ít nhất.
 //
 // free: tìm bố cục ít center nhất của cấu hình mặc định một cấp, năng lượng không thấp hơn mốc, trên cửa sổ
 // rộng x cao với amp đặt tự do. Kết quả là một bố cục có thật (kiểm tra lại bằng evaluateLayout), nhưng cận
@@ -48,8 +53,124 @@ fun main(args: Array<String>) {
     when (args.firstOrNull()) {
         "free" -> freeMain(args.drop(1))
         "offsets" -> offsetsMain(args.drop(1))
+        "fixed" -> fixedMain(args.drop(1))
+        "sweep" -> sweepMain(args.drop(1))
         else -> println("cần lệnh free hoặc offsets, xem đầu file Experiments.kt")
     }
+}
+
+// Các refiner phải nằm trong vùng amp khi năng lượng đạt mức tối ưu đã chứng minh của cấu hình mặc định. Cấp 10
+// tối ưu bằng mức trần nên là mọi refiner. Cấp 8 tối ưu 4212 theo cận zone-capacity: các vùng nhận đúng 50 refiner,
+// và 4 refiner ngoài vùng phải là 4 refiner năng lượng gốc thấp nhất, tức 4 Wood Refiner. Bỏ 4 cái đó ra khỏi bài
+// toán thì số center chỉ có thể giảm, nên cận dưới tính trên phần còn lại vẫn đúng.
+fun coveredPieces(baseLevel: Int): List<Piece> {
+    val pieces = defaultPieces(baseLevel)
+    return when (baseLevel) {
+        10 -> pieces
+        8 -> {
+            var dropped = 0
+            pieces.filter { !(it.id == "wood" && dropped < 4).also { drop -> if (drop) dropped++ } }
+        }
+        else -> error("chỉ viết cho cấp 8 và cấp 10")
+    }
+}
+
+// Cấp 8 ở 4212: các vùng nhận đúng 50 refiner bằng tổng sức chứa, nên vùng nào cũng chứa đúng sức chứa (10 với bán
+// kính 2, 20 với bán kính 3); refiner nằm trong hai vùng sẽ làm một vùng vượt sức chứa.
+fun zoneCapacityFor(baseLevel: Int): Map<Int, Int>? = if (baseLevel == 8) mapOf(2 to 10, 3 to 20) else null
+
+fun fullZoneFactory(baseLevel: Int, pieces: List<Piece>, radii: IntArray, maxCenters: Int, demand: Int): (() -> (Array<AmpSpot>) -> Boolean)? {
+    val capacity = zoneCapacityFor(baseLevel) ?: return null
+    val two = pieces.count { it.kind == Kind.REFINER && Integer.bitCount(it.needMask) >= 2 }
+    val three = pieces.count { it.kind == Kind.REFINER && Integer.bitCount(it.needMask) == 3 }
+    return {
+        val filter = FullZoneFilter(radii, capacity, two, three, 4 * maxCenters - demand)
+        val check: (Array<AmpSpot>) -> Boolean = { filter.passes(it) }
+        check
+    }
+}
+
+// sweep <cấp> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]: kiểm tra mọi cách đặt amp
+// (AmpSweep.kt) xem có bố cục nào đạt năng lượng tối ưu với không quá <số center> center. count thì chỉ đếm số cách
+// qua bộ lọc.
+private fun sweepMain(args: List<String>) {
+    val baseLevel = args[0].toInt()
+    val maxCenters = args[1].toInt()
+    val pieces = coveredPieces(baseLevel)
+    val refiners = pieces.count { it.kind == Kind.REFINER }
+    val demand = pieces.filter { it.kind == Kind.REFINER }.sumOf { Integer.bitCount(it.needMask) }
+    val radii = intArrayOf(3, 2)
+    val counts = intArrayOf(pieces.count { it.kind == Kind.AMP && it.radius == 3 }, pieces.count { it.kind == Kind.AMP && it.radius == 2 })
+    val log: (String) -> Unit = { synchronized(System.out) { println(it) } }
+    log("cấp $baseLevel, ${refiners} refiner trong vùng, nhu cầu $demand, tối đa $maxCenters center")
+    if (baseLevel == 10) {
+        // Kiểm tra bộ lọc với cách đặt amp của bố cục 25 center đã biết: phải qua ở 25 và bị loại ở 24.
+        val known = arrayOf(AmpSpot(0, 4, 6), AmpSpot(0, 8, 10), AmpSpot(1, 12, 13), AmpSpot(1, 5, 14), AmpSpot(1, 9, 16))
+        log("bố cục 25 center đã biết: qua bộ lọc 25 = ${AmpFilter(radii, refiners, 25, demand).passes(known)}, " +
+            "qua bộ lọc 24 = ${AmpFilter(radii, refiners, 24, demand).passes(known)}")
+    }
+    if (baseLevel == 8) {
+        // Cách đặt amp của bố cục 27 center đã biết phải qua bộ lọc ở 27.
+        val known = arrayOf(AmpSpot(0, 7, 7), AmpSpot(1, 11, 4), AmpSpot(1, 11, 10), AmpSpot(1, 14, 13))
+        val full = FullZoneFilter(radii, zoneCapacityFor(8)!!, pieces.count { Integer.bitCount(it.needMask) >= 2 },
+            pieces.count { Integer.bitCount(it.needMask) == 3 }, 4 * 27 - demand)
+        log("mẫu vùng đầy: bán kính 2 có ${full.patternCount(2)}, bán kính 3 có ${full.patternCount(3)}")
+        log("bố cục 27 center đã biết: qua bộ lọc 27 = ${AmpFilter(radii, refiners, 27, demand).passes(known) && full.passes(known)}, " +
+            "cận lãng phí ${full.bestBound / 6.0} (lãng phí thật ${4 * 27 - demand})")
+    }
+    // Danh sách cách đặt qua bộ lọc ghi ra .local để lần sau khỏi liệt kê lại; kết quả từng cách ghi vào file riêng.
+    val configFile = java.io.File(".local/sweep-$baseLevel-$maxCenters-configs.txt")
+    val configs = if (configFile.exists()) configFile.readLines().filter { it.isNotBlank() }.map(::parseConfigSpec)
+    else sweepCandidates(radii, counts, refiners, maxCenters, demand, log, fullZoneFactory(baseLevel, pieces, radii, maxCenters, demand)).also { list ->
+        configFile.writeText(list.joinToString("\n", postfix = "\n") { configSpec(it) })
+    }
+    log("${configs.size} cách đặt amp cần giải (${configFile.path})")
+    if (args.getOrNull(5) == "count") return
+    val resultFile = java.io.File(".local/sweep-$baseLevel-$maxCenters-results.txt")
+    val (feasible, unknown) = sweepSolve(pieces, configs, maxCenters, args[2].toDouble(), args[3].toInt(), args[4].toInt(), resultFile,
+        zoneCapacityFor(baseLevel), log)
+    log("khả thi $feasible, chưa giải xong $unknown")
+    if (feasible == 0 && unknown == 0) log("mọi bố cục đạt năng lượng tối ưu cần hơn $maxCenters center")
+}
+
+// fixed <cấp> <giây> <id:x:y>...: số center ít nhất ở năng lượng tối ưu (coveredPieces) với amp đặt cố định.
+private fun fixedMain(args: List<String>) {
+    val pieces = coveredPieces(args[0].toInt())
+    val seconds = args[1].toDouble()
+    val ampPieces = pieces.filter { it.kind == Kind.AMP }
+    val maxCenters = args.firstOrNull { it.startsWith("max=") }?.substringAfter("=")?.toInt()
+    val amps = args.drop(2).filter { ":" in it && "@" !in it }.map { spec ->
+        val (id, x, y) = spec.split(":")
+        PlacedAmp(x.toInt(), y.toInt(), ampPieces.first { it.id == id })
+    }
+    // id@x0:y0:x1:y1 là amp tự do trong khung.
+    val freeAmps = args.drop(2).filter { "@" in it }.map { spec ->
+        val (id, box) = spec.split("@")
+        val (x0, y0, x1, y1) = box.split(":").map { it.toInt() }
+        FreeAmp(ampPieces.first { it.id == id }, x0, y0, x1, y1)
+    }
+    val result = fixedAmpsBound(pieces, amps, seconds, workers = 16, maxCenters = maxCenters, freeAmps = freeAmps,
+        zoneCapacity = zoneCapacityFor(args[0].toInt()))
+    println("${result.status}, tốt nhất ${result.objective}, cận dưới ${result.bound}, ${"%.1f".format(result.seconds)}s")
+    val layout = result.layout ?: return
+    // Dời bố cục vào lưới thật (cách mép 1 ô) nếu vừa, rồi kiểm tra lại bằng evaluateLayout.
+    val minX = (layout.pieces.map { it.x } + layout.centers.map { it.x }).min()
+    val minY = (layout.pieces.map { it.y } + layout.centers.map { it.y }).min()
+    val moved = Layout(
+        layout.pieces.map { PlacedPiece(it.x - minX, it.y - minY, it.id, it.level) },
+        layout.centers.map { PlacedCenter(it.x - minX, it.y - minY, it.type) },
+    )
+    val evaluation = evaluateLayout(moved)
+    println("kiểm tra lại: năng lượng ${evaluation.energy}, refiner tắt ${evaluation.inactive}, ${moved.centers.size} center")
+    layoutToText(moved).forEach(::println)
+    val json = buildString {
+        append("{\"layout\":{\"pieces\":[")
+        append(moved.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" })
+        append("],\"centers\":[")
+        append(moved.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" })
+        append("]}}")
+    }
+    args.firstOrNull { it.startsWith("out=") }?.let { java.io.File(it.substringAfter("=")).writeText(json) }
 }
 
 private fun offsetsMain(args: List<String>) {
