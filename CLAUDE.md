@@ -1,7 +1,7 @@
 # RA3 Energy Planner
 
 Server Kotlin (Ktor) tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I
-(Reclamation Algorithm 3, Arknights), rồi lưu bố cục tốt nhất của mỗi cấu hình ra `results/` để chia sẻ.
+(Reclamation Algorithm 3, Arknights), rồi lưu bố cục tốt nhất của mỗi cấu hình ra `.local/results/`.
 Cách chạy, cấu trúc và lập luận chi tiết nằm ở `README.md`; file này ghi những gì đọc code không thấy ngay.
 
 ## Mô hình
@@ -12,7 +12,7 @@ loại process center nó cần, một center dùng chung cho mọi refiner kề
 amp thì chỉ lấy hệ số lớn nhất. Hai quy tắc cuối không có trong data game, user đã kiểm tra
 trong game. Nếu game chạy khác thì sửa đồng thời `evaluateLayout` trong `Model.kt`, `isActive` và
 `refinerFactor` trong `Anneal.kt`, `factorAt` và `assignCenters` trong `Search.kt`, `ZoneBound.kt`,
-`ZonePack.kt`, `minimizeCenters` trong `Centers.kt`, `recomputeFactors`, `refresh` và `evaluate` trong `CenterReduce.kt`, `AmpFilter.kt`, `FullZoneFilter.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `results/` khi đó không còn đúng.
+`ZonePack.kt`, `minimizeCenters` trong `Centers.kt`, `recomputeFactors`, `refresh` và `evaluate` trong `CenterReduce.kt`, `AmpFilter.kt`, `FullZoneFilter.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `.local/results/` khi đó không còn đúng.
 
 Số liệu công trình lấy từ data bản CN (`sandbox_perm_table.json`, `skill_table.json`, `range_table.json`
 của repo Kengxxiao/ArknightsGameData, chủ đề `sandbox_2`), tên lấy theo bản Global. Data bản Global trong
@@ -98,14 +98,14 @@ Muốn thử giao diện thì chụp bằng Chrome headless với `--timeout`. K
 
 ## Vận hành
 
-`results/` là dữ liệu user để chia sẻ: không xoá hay sửa tay file trong đó. Server ghi file theo kiểu
+`.local/results/` là kết quả user đã chạy trên máy này, không track trong git: không xoá hay sửa tay file trong đó. Server ghi file theo kiểu
 nguyên tử (atomic) và không bao giờ ghi đè kết quả có năng lượng cao hơn. Bố cục tốt hơn tìm được ngoài server
 (ví dụ bằng `src/experiments`) thì đưa vào qua `.local/seeds/<khoá>.json` rồi chạy cấu hình đó, để server tự ghi. Server mà user còn dùng thì mở
 trong một cửa sổ riêng bằng
 `Start-Process pwsh -UseNewEnvironment -WorkingDirectory <project> -ArgumentList '-NoExit','-Command','.\gradlew.bat run'`;
 server chỉ để thử thì chạy nền rồi tắt ngay khi thử xong.
 
-Server đọc `public/` và ghi `results/` theo thư mục làm việc. Muốn thử những cấu hình không cần lưu thì
+Server đọc `public/` và ghi `.local/results/` theo thư mục làm việc. Muốn thử những cấu hình không cần lưu thì
 chép `public/` sang một thư mục nháp, `.\gradlew.bat installDist`, rồi chạy
 `java -cp build\install\ra3-energy-planner\lib\* ra3.ServerKt` với thư mục làm việc là thư mục nháp và
 `PORT` khác 4317. `java` trong PATH có thể là launcher bật một process java con, nên tắt server thử theo

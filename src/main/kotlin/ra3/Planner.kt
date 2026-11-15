@@ -1,5 +1,5 @@
 // Quản lý lượt chạy: nhận lệnh chạy, tạm dừng, tiếp tục, dừng; đẩy tiến độ cho các client SSE; lưu bố
-// cục tốt nhất của mỗi cấu hình vào results/<khoá>.json.
+// cục tốt nhất của mỗi cấu hình vào .local/results/<khoá>.json.
 package ra3
 
 import kotlinx.coroutines.channels.Channel

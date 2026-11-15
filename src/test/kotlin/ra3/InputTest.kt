@@ -20,7 +20,7 @@ class InputTest {
         assertEquals("wood-8x2_wood-6x5_stone-4x3_amp-1x1_amp-1x5", inputKey(input))
     }
 
-    // Cấu hình mỗi loại một cấp giữ nguyên khoá như trước, nên file cũ trong results/ vẫn khớp.
+    // Cấu hình mỗi loại một cấp giữ nguyên khoá như trước, nên file cũ trong .local/results/ vẫn khớp.
     @Test
     fun singleLevelKeyIsUnchanged() {
         val input = normalizeInput(6.0, 10.0, listOf(raw("amp", 1.0, 1.0), raw("wood", 3.0, 1.0)))

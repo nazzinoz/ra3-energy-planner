@@ -35,7 +35,7 @@ application {
     mainClass = "ra3.ServerKt"
 }
 
-// Server đọc public/ và ghi results/ theo đường dẫn tương đối với thư mục project.
+// Server đọc public/ và ghi .local/results/ theo đường dẫn tương đối với thư mục project.
 tasks.named<JavaExec>("run") {
     workingDir = projectDir
 }
