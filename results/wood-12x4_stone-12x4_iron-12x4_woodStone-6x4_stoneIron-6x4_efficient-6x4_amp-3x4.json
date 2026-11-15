@@ -53,234 +53,57 @@
   "gap": 0,
   "proven": true,
   "provenBy": "zone-capacity",
+  "centers": 28,
+  "centersLowerBound": 20,
+  "centersProven": false,
   "layout": {
     "pieces": [
       {
         "x": 4,
-        "y": 4,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 4,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 11,
-        "y": 4,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 17,
-        "y": 4,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 18,
-        "y": 4,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 21,
-        "y": 4,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 23,
-        "y": 4,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 24,
-        "y": 4,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 26,
-        "y": 4,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 27,
-        "y": 4,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 29,
-        "y": 4,
+        "y": 0,
         "id": "wood",
         "level": 4
       },
       {
         "x": 3,
-        "y": 5,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 3,
-        "y": 1,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 5,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 1,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 17,
-        "y": 5,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 17,
-        "y": 1,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 21,
         "y": 1,
         "id": "stone",
         "level": 4
       },
       {
-        "x": 23,
+        "x": 5,
         "y": 1,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 24,
-        "y": 1,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 26,
-        "y": 1,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 27,
-        "y": 1,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 29,
-        "y": 1,
-        "id": "stone",
+        "id": "wood",
         "level": 4
       },
       {
         "x": 2,
         "y": 2,
-        "id": "stoneIron",
+        "id": "stone",
         "level": 4
       },
       {
-        "x": 3,
-        "y": 2,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 2,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 2,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 16,
+        "x": 4,
         "y": 2,
         "id": "woodStone",
         "level": 4
       },
       {
-        "x": 17,
+        "x": 6,
         "y": 2,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 21,
-        "y": 2,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 23,
-        "y": 2,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 24,
-        "y": 2,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 26,
-        "y": 2,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 27,
-        "y": 2,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 29,
-        "y": 2,
-        "id": "stone",
+        "id": "wood",
         "level": 4
       },
       {
         "x": 1,
         "y": 3,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 2,
-        "y": 3,
-        "id": "iron",
+        "id": "wood",
         "level": 4
       },
       {
         "x": 3,
         "y": 3,
-        "id": "amp",
+        "id": "stoneIron",
         "level": 4
       },
       {
@@ -290,395 +113,453 @@
         "level": 4
       },
       {
-        "x": 5,
+        "x": 7,
         "y": 3,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 2,
+        "y": 4,
         "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 3,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 3,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 3,
-        "id": "amp",
-        "level": 4
-      },
-      {
-        "x": 11,
-        "y": 3,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 12,
-        "y": 3,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 15,
-        "y": 3,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 16,
-        "y": 3,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 17,
-        "y": 3,
-        "id": "amp",
-        "level": 4
-      },
-      {
-        "x": 18,
-        "y": 3,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 19,
-        "y": 3,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 21,
-        "y": 3,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 22,
-        "y": 3,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 24,
-        "y": 3,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 25,
-        "y": 3,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 27,
-        "y": 3,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 28,
-        "y": 3,
-        "id": "wood",
         "level": 4
       },
       {
         "x": 3,
         "y": 4,
         "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 5,
+        "y": 4,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 6,
+        "y": 4,
+        "id": "efficient",
+        "level": 4
+      },
+      {
+        "x": 8,
+        "y": 4,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 1,
+        "y": 5,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 4,
+        "y": 5,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 5,
+        "y": 5,
+        "id": "stoneIron",
+        "level": 4
+      },
+      {
+        "x": 7,
+        "y": 5,
+        "id": "efficient",
+        "level": 4
+      },
+      {
+        "x": 9,
+        "y": 5,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 2,
+        "y": 6,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 4,
+        "y": 6,
+        "id": "stoneIron",
+        "level": 4
+      },
+      {
+        "x": 6,
+        "y": 6,
+        "id": "stoneIron",
+        "level": 4
+      },
+      {
+        "x": 7,
+        "y": 6,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 10,
+        "y": 6,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 3,
+        "y": 7,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 5,
+        "y": 7,
+        "id": "stoneIron",
+        "level": 4
+      },
+      {
+        "x": 6,
+        "y": 7,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 8,
+        "y": 7,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 9,
+        "y": 7,
+        "id": "efficient",
+        "level": 4
+      },
+      {
+        "x": 4,
+        "y": 8,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 7,
+        "y": 8,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 8,
+        "y": 8,
+        "id": "woodStone",
+        "level": 4
+      },
+      {
+        "x": 10,
+        "y": 8,
+        "id": "stoneIron",
+        "level": 4
+      },
+      {
+        "x": 12,
+        "y": 8,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 7,
+        "y": 9,
+        "id": "efficient",
+        "level": 4
+      },
+      {
+        "x": 9,
+        "y": 9,
+        "id": "woodStone",
+        "level": 4
+      },
+      {
+        "x": 10,
+        "y": 9,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 13,
+        "y": 9,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 6,
+        "y": 10,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 8,
+        "y": 10,
+        "id": "woodStone",
+        "level": 4
+      },
+      {
+        "x": 9,
+        "y": 10,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 11,
+        "y": 10,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 12,
+        "y": 10,
+        "id": "efficient",
+        "level": 4
+      },
+      {
+        "x": 7,
+        "y": 11,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 10,
+        "y": 11,
+        "id": "iron",
+        "level": 4
+      },
+      {
+        "x": 11,
+        "y": 11,
+        "id": "woodStone",
+        "level": 4
+      },
+      {
+        "x": 13,
+        "y": 11,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 10,
+        "y": 12,
+        "id": "woodStone",
+        "level": 4
+      },
+      {
+        "x": 12,
+        "y": 12,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 9,
+        "y": 13,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 11,
+        "y": 13,
+        "id": "wood",
+        "level": 4
+      },
+      {
+        "x": 10,
+        "y": 14,
+        "id": "stone",
+        "level": 4
+      },
+      {
+        "x": 4,
+        "y": 4,
+        "id": "amp",
+        "level": 4
+      },
+      {
+        "x": 7,
+        "y": 7,
+        "id": "amp",
+        "level": 4
+      },
+      {
+        "x": 10,
+        "y": 10,
+        "id": "amp",
         "level": 4
       }
     ],
     "centers": [
       {
-        "x": 5,
-        "y": 4,
-        "type": 2
+        "x": 4,
+        "y": 1,
+        "type": 0
       },
       {
         "x": 3,
-        "y": 0,
-        "type": 0
-      },
-      {
-        "x": 8,
-        "y": 4,
-        "type": 1
-      },
-      {
-        "x": 9,
-        "y": 4,
-        "type": 2
-      },
-      {
-        "x": 12,
-        "y": 4,
-        "type": 2
-      },
-      {
-        "x": 10,
-        "y": 0,
-        "type": 0
-      },
-      {
-        "x": 15,
-        "y": 4,
-        "type": 0
-      },
-      {
-        "x": 16,
-        "y": 4,
-        "type": 2
-      },
-      {
-        "x": 19,
-        "y": 4,
-        "type": 1
-      },
-      {
-        "x": 17,
-        "y": 0,
-        "type": 0
-      },
-      {
-        "x": 22,
-        "y": 4,
-        "type": 0
-      },
-      {
-        "x": 25,
-        "y": 4,
-        "type": 0
-      },
-      {
-        "x": 28,
-        "y": 4,
-        "type": 0
-      },
-      {
-        "x": 2,
-        "y": 5,
-        "type": 0
-      },
-      {
-        "x": 4,
-        "y": 5,
+        "y": 2,
         "type": 1
       },
       {
         "x": 2,
-        "y": 1,
-        "type": 1
-      },
-      {
-        "x": 4,
-        "y": 1,
-        "type": 2
-      },
-      {
-        "x": 9,
-        "y": 5,
-        "type": 0
-      },
-      {
-        "x": 11,
-        "y": 5,
-        "type": 1
-      },
-      {
-        "x": 9,
-        "y": 1,
-        "type": 1
-      },
-      {
-        "x": 11,
-        "y": 1,
-        "type": 2
-      },
-      {
-        "x": 16,
-        "y": 5,
-        "type": 0
-      },
-      {
-        "x": 18,
-        "y": 5,
-        "type": 0
-      },
-      {
-        "x": 16,
-        "y": 1,
-        "type": 0
-      },
-      {
-        "x": 18,
-        "y": 1,
-        "type": 1
-      },
-      {
-        "x": 22,
-        "y": 1,
-        "type": 1
-      },
-      {
-        "x": 25,
-        "y": 1,
-        "type": 1
-      },
-      {
-        "x": 28,
-        "y": 1,
-        "type": 1
-      },
-      {
-        "x": 3,
-        "y": 6,
-        "type": 2
-      },
-      {
-        "x": 1,
-        "y": 2,
-        "type": 2
-      },
-      {
-        "x": 4,
-        "y": 2,
-        "type": 2
-      },
-      {
-        "x": 5,
-        "y": 2,
-        "type": 0
-      },
-      {
-        "x": 10,
-        "y": 6,
-        "type": 2
-      },
-      {
-        "x": 8,
-        "y": 2,
-        "type": 2
-      },
-      {
-        "x": 11,
-        "y": 2,
-        "type": 2
-      },
-      {
-        "x": 12,
-        "y": 2,
-        "type": 0
-      },
-      {
-        "x": 17,
-        "y": 6,
-        "type": 1
-      },
-      {
-        "x": 15,
-        "y": 2,
-        "type": 1
-      },
-      {
-        "x": 18,
-        "y": 2,
-        "type": 2
-      },
-      {
-        "x": 19,
-        "y": 2,
-        "type": 0
-      },
-      {
-        "x": 22,
-        "y": 2,
-        "type": 1
-      },
-      {
-        "x": 25,
-        "y": 2,
-        "type": 1
-      },
-      {
-        "x": 28,
-        "y": 2,
-        "type": 1
-      },
-      {
-        "x": 0,
         "y": 3,
-        "type": 0
+        "type": 2
+      },
+      {
+        "x": 5,
+        "y": 3,
+        "type": 2
       },
       {
         "x": 6,
         "y": 3,
-        "type": 1
-      },
-      {
-        "x": 7,
-        "y": 3,
-        "type": 0
-      },
-      {
-        "x": 13,
-        "y": 3,
-        "type": 1
-      },
-      {
-        "x": 14,
-        "y": 3,
-        "type": 0
-      },
-      {
-        "x": 20,
-        "y": 3,
-        "type": 0
-      },
-      {
-        "x": 23,
-        "y": 3,
-        "type": 0
-      },
-      {
-        "x": 26,
-        "y": 3,
-        "type": 0
-      },
-      {
-        "x": 29,
-        "y": 3,
         "type": 0
       },
       {
         "x": 1,
         "y": 4,
-        "type": 1
+        "type": 0
+      },
+      {
+        "x": 7,
+        "y": 4,
+        "type": 2
       },
       {
         "x": 2,
-        "y": 4,
+        "y": 5,
+        "type": 1
+      },
+      {
+        "x": 3,
+        "y": 5,
         "type": 2
+      },
+      {
+        "x": 6,
+        "y": 5,
+        "type": 1
+      },
+      {
+        "x": 8,
+        "y": 5,
+        "type": 0
+      },
+      {
+        "x": 5,
+        "y": 6,
+        "type": 2
+      },
+      {
+        "x": 8,
+        "y": 6,
+        "type": 2
+      },
+      {
+        "x": 9,
+        "y": 6,
+        "type": 0
+      },
+      {
+        "x": 4,
+        "y": 7,
+        "type": 1
+      },
+      {
+        "x": 10,
+        "y": 7,
+        "type": 2
+      },
+      {
+        "x": 6,
+        "y": 8,
+        "type": 2
+      },
+      {
+        "x": 9,
+        "y": 8,
+        "type": 1
+      },
+      {
+        "x": 6,
+        "y": 9,
+        "type": 2
+      },
+      {
+        "x": 8,
+        "y": 9,
+        "type": 0
+      },
+      {
+        "x": 11,
+        "y": 9,
+        "type": 2
+      },
+      {
+        "x": 12,
+        "y": 9,
+        "type": 0
+      },
+      {
+        "x": 7,
+        "y": 10,
+        "type": 1
+      },
+      {
+        "x": 13,
+        "y": 10,
+        "type": 2
+      },
+      {
+        "x": 9,
+        "y": 11,
+        "type": 2
+      },
+      {
+        "x": 12,
+        "y": 11,
+        "type": 1
+      },
+      {
+        "x": 11,
+        "y": 12,
+        "type": 0
+      },
+      {
+        "x": 10,
+        "y": 13,
+        "type": 1
       }
     ]
   },
   "layoutText": [
-    ".  .  .  w  .  .  .  .  .  .  w  .  .  .  .  .  .  w  .  .  .  .  .  .  .  .  .  .  .  .",
-    ".  .  s  E  i  .  .  .  .  s  E  i  .  .  .  .  w  WS s  .  .  S  s  S  S  s  S  S  s  S",
-    ".  i  SI I  i  w  .  .  i  SI I  i  w  .  .  s  WS I  i  w  .  S  s  S  S  s  S  S  s  S",
-    "w  E  I  A  I  E  s  w  E  I  A  I  SI s  w  WS I  A  I  WS w  W  W  w  W  W  w  W  W  w",
-    ".  s  i  I  SI i  .  .  s  i  I  SI i  .  .  w  i  I  WS s  .  W  w  W  W  w  W  W  w  W",
-    ".  .  w  E  s  .  .  .  .  w  SI s  .  .  .  .  w  WS w  .  .  .  .  .  .  .  .  .  .  .",
-    ".  .  .  i  .  .  .  .  .  .  i  .  .  .  .  .  .  s  .  .  .  .  .  .  .  .  .  .  .  ."
+    ".  .  .  .  W  .  .  .  .  .  .  .  .  .",
+    ".  .  .  S  w  W  .  .  .  .  .  .  .  .",
+    ".  .  S  s  WS .  W  .  .  .  .  .  .  .",
+    ".  W  i  SI I  i  w  W  .  .  .  .  .  .",
+    "W  w  E  I  A  I  E  i  W  .  .  .  .  .",
+    ".  S  s  i  I  SI s  E  w  W  .  .  .  .",
+    ".  .  S  .  SI i  SI I  i  w  W  .  .  .",
+    ".  .  .  S  s  SI I  A  I  E  i  .  .  .",
+    ".  .  .  .  S  .  i  I  WS s  SI .  W  .",
+    ".  .  .  .  .  .  i  E  w  WS I  i  w  W",
+    ".  .  .  .  .  .  S  s  WS I  A  I  E  i",
+    ".  .  .  .  .  .  .  S  .  i  I  WS s  S",
+    ".  .  .  .  .  .  .  .  .  .  WS w  S  .",
+    ".  .  .  .  .  .  .  .  .  S  s  W  .  .",
+    ".  .  .  .  .  .  .  .  .  .  S  .  .  ."
   ],
   "search": {
     "nodes": 0,
@@ -693,5 +574,5 @@
     "Vùng amp là các ô cách amp không quá bán kính, tính theo số bước đi ngang dọc."
   ],
   "dataSource": "Arknights CN gamedata (Kengxxiao/ArknightsGameData), topic sandbox_2; English names from ArknightsAssets/ArknightsGamedata",
-  "updatedAt": "2026-11-14T10:29:22.438Z"
+  "updatedAt": "2026-11-15T03:22:00.847Z"
 }
