@@ -57,8 +57,10 @@ private class ReachedBound : RuntimeException(null, null, false, false)
 private fun progressJson(phase: String, build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) =
     SolverMessage.Progress(phase, buildJsonObject { put("type", "progress"); put("phase", phase); build() })
 
-// seedLayout: bố cục mồi đọc từ ngoài (Planner), được đưa vào trước kết quả đã lưu. Nhờ vậy khi hai bố cục cùng
-// năng lượng, bố cục mồi được nhận, và Planner giữ bố cục nào cần ít center hơn khi ghi file.
+// Mọi bố cục nằm trên bản đồ của cấp căn cứ (boardFor). seedLayout: bố cục mồi đọc từ ngoài (Planner), ở toạ độ bất
+// kỳ, được đặt lên bản đồ bằng fitToBoard rồi đưa vào trước kết quả đã lưu. Nhờ vậy khi hai bố cục cùng năng lượng,
+// bố cục mồi được nhận, và Planner giữ bố cục nào cần ít center hơn khi ghi file. Bố cục không nằm gọn trên bản đồ
+// thì bị bỏ.
 // centerSweep: khi năng lượng đã chứng minh tối ưu mà số center còn trên cận dưới, chạy thêm sweepCenters
 // (CenterSweep.kt) trước khi kết thúc; mỗi bố cục ít center hơn được gửi bằng Best cùng năng lượng.
 fun runSolver(
@@ -70,6 +72,7 @@ fun runSolver(
     post: (SolverMessage) -> Unit,
 ) {
     val pieces = toPieces(input)
+    val board = boardFor(input.baseLevel)
     val ceiling = ceilingOf(pieces)
     val baseEnergy = baseEnergyOf(pieces)
     val amps = pieces.filter { it.kind == Kind.AMP }
@@ -81,13 +84,14 @@ fun runSolver(
     // Bố cục từ bộ duyệt có thể tới dồn dập nên chỉ chọn lại center; bố cục từ các nguồn khác được dời cả
     // refiner để bớt center (CenterReduce.kt), việc này có thể làm năng lượng tăng thêm.
     fun offerBest(layout: Layout, source: String): Boolean {
+        if (!layout.fits(board)) return false
         val evaluation = evaluateLayout(layout)
         if (evaluation.inactive > 0 || evaluation.energy <= bestEnergy + EPS) return false
         val reduced = if (source == "search") {
-            minimizeCenters(layout)
+            minimizeCenters(layout, board)
         } else {
             post(progressJson("reduce") { put("best", num(evaluation.energy)); put("ceiling", num(ceiling)); put("baseEnergy", num(baseEnergy)) })
-            reduceCenters(layout, checkpoint = { control.checkpoint() })
+            reduceCenters(layout, board, checkpoint = { control.checkpoint() })
         }
         bestEnergy = evaluateLayout(reduced).energy
         bestLayout = reduced
@@ -100,7 +104,7 @@ fun runSolver(
         val lowerBound = centerLowerBound(input, bestEnergy)
         if (layout.centers.size <= lowerBound) return
         sweepCenters(
-            pieces, layout, lowerBound, CENTER_SWEEP_TIME_LIMIT_MS,
+            pieces, board, layout, lowerBound, CENTER_SWEEP_TIME_LIMIT_MS,
             checkpoint = { control.checkpoint() },
             onProgress = { p ->
                 post(progressJson("centers") {
@@ -125,7 +129,7 @@ fun runSolver(
 
     try {
         // Giai đoạn 1: mốc ban đầu.
-        if (seedLayout != null) offerBest(seedLayout, "seed")
+        seedLayout?.let { fitToBoard(it, board) }?.let { offerBest(it, "seed") }
         if (savedLayout != null) offerBest(savedLayout, "saved")
         val capacityBound = zoneCapacityBound(pieces)
         if (capacityBound != null && capacityBound < upperBound - EPS) {
@@ -135,7 +139,7 @@ fun runSolver(
         }
         if (finishIfReached()) return
         post(progressJson("pack") { put("best", num(bestEnergy)); put("ceiling", num(ceiling)); put("baseEnergy", num(baseEnergy)) })
-        packZones(pieces, checkpoint = { control.checkpoint() })?.let { offerBest(it, "zone-pack") }
+        packZones(pieces, board, checkpoint = { control.checkpoint() })?.let { offerBest(it, "zone-pack") }
         if (finishIfReached()) return
         fun seedProgress(run: Int, runs: Int) = progressJson("seed") {
             put("run", run); put("runs", runs); put("best", num(bestEnergy)); put("ceiling", num(ceiling)); put("baseEnergy", num(baseEnergy))
@@ -143,6 +147,7 @@ fun runSolver(
         post(seedProgress(0, 8))
         val seeded = annealLayout(
             pieces,
+            board,
             restarts = 8,
             iterations = 1_000_000,
             onRun = { run, runs -> post(seedProgress(run, runs)); control.checkpoint() },
@@ -184,6 +189,7 @@ fun runSolver(
         }
         val search = Search(
             pieces,
+            board,
             bestEnergy = bestEnergy,
             upperBound = upperBound,
             onBest = { _, layout ->

@@ -171,21 +171,32 @@ private class PackType(val id: String, val level: Int, val value: Double, val ne
     val needCount = popcount(need)
 }
 
-// Hộp vuông cạnh 2 x radius + 3 chứa vùng của một amp cùng vành ngoài; amp nằm ở giữa hộp.
-private class ZoneBox(val amp: Piece, val ax: Int, val ay: Int, val x0: Int, val y0: Int, val size: Int)
+// Vùng của một amp đặt ở (ax, ay) cùng vành ngoài: hình thoi bán kính radius + 1.
+private class ZoneBox(val amp: Piece, val ax: Int, val ay: Int)
 
-private fun placeBoxes(amps: List<Piece>): List<ZoneBox>? {
+// Đặt hình thoi vùng cùng vành ngoài của từng amp (bán kính lớn trước) vào chỗ đầu tiên theo thứ tự hàng rồi cột mà
+// mọi ô của hình thoi đều đặt được và chưa thuộc hình thoi nào khác. Mọi ô kề một ô trong vùng đều thuộc hình thoi,
+// nên các vùng xếp riêng được. Đánh dấu các ô đã dùng vào taken; trả về null nếu không đặt đủ.
+private fun placeBoxes(amps: List<Piece>, board: Board, taken: BooleanArray): List<ZoneBox>? {
     val boxes = ArrayList<ZoneBox>()
-    var x = 0
-    var y = 0
-    var shelf = 0
     for (amp in amps.sortedByDescending { it.radius }) {
-        val size = 2 * amp.radius + 3
-        if (x + size > GRID_WIDTH) { x = 0; y += shelf; shelf = 0 }
-        if (x + size > GRID_WIDTH || y + size > GRID_HEIGHT) return null
-        boxes.add(ZoneBox(amp, x + amp.radius + 1, y + amp.radius + 1, x, y, size))
-        x += size
-        shelf = max(shelf, size)
+        val reach = amp.radius + 1
+        var placed: ZoneBox? = null
+        search@ for (ay in 0 until GRID_HEIGHT) for (ax in 0 until GRID_WIDTH) {
+            var ok = true
+            check@ for (dy in -reach..reach) for (dx in -reach..reach) {
+                if (abs(dx) + abs(dy) > reach) continue
+                val x = ax + dx
+                val y = ay + dy
+                if (!board.isOpen(x, y) || taken[y * GRID_WIDTH + x]) { ok = false; break@check }
+            }
+            if (ok) { placed = ZoneBox(amp, ax, ay); break@search }
+        }
+        val box = placed ?: return null
+        for (dy in -reach..reach) for (dx in -reach..reach) {
+            if (abs(dx) + abs(dy) <= reach) taken[(box.ay + dy) * GRID_WIDTH + box.ax + dx] = true
+        }
+        boxes.add(box)
     }
     return boxes
 }
@@ -652,9 +663,9 @@ private fun compareVectors(a: IntArray, b: IntArray): Int {
 }
 
 // Dựng một bố cục: các vùng amp đặt rời nhau, refiner còn lại đặt ra ngoài. Trả về null nếu không xếp vừa
-// lưới. Mỗi nhóm amp cùng hệ số thử xếp theo cách chia kho trước; không chạm cận thì quay lui theo từng ô.
+// bản đồ. Mỗi nhóm amp cùng hệ số thử xếp theo cách chia kho trước; không chạm cận thì quay lui theo từng ô.
 // nodeLimit giới hạn số nút cho mỗi nhóm, ở mỗi cách thử.
-fun packZones(pieces: List<Piece>, nodeLimit: Long = 2_000_000, checkpoint: () -> Unit = {}): Layout? {
+fun packZones(pieces: List<Piece>, board: Board, nodeLimit: Long = 2_000_000, checkpoint: () -> Unit = {}): Layout? {
     val amps = pieces.filter { it.kind == Kind.AMP }
     if (amps.isEmpty()) return null
     val grouped = LinkedHashMap<String, Pair<PackType, Int>>()
@@ -666,16 +677,13 @@ fun packZones(pieces: List<Piece>, nodeLimit: Long = 2_000_000, checkpoint: () -
     val sorted = grouped.values.sortedByDescending { it.first.value }
     val types = sorted.map { it.first }
     val left = sorted.map { it.second }.toIntArray()
-    val boxes = placeBoxes(amps) ?: return null
+    val inBox = BooleanArray(GRID_WIDTH * GRID_HEIGHT)
+    val boxes = placeBoxes(amps, board, inBox) ?: return null
 
     val width = GRID_WIDTH
     val pieceAt = HashMap<Int, PlacedPiece>()
     val centerAt = HashMap<Int, Int>()
-    val inBox = BooleanArray(GRID_WIDTH * GRID_HEIGHT)
-    for (box in boxes) {
-        for (y in box.y0 until box.y0 + box.size) for (x in box.x0 until box.x0 + box.size) inBox[y * width + x] = true
-        pieceAt[box.ay * width + box.ax] = PlacedPiece(box.ax, box.ay, box.amp.id, box.amp.level)
-    }
+    for (box in boxes) pieceAt[box.ay * width + box.ax] = PlacedPiece(box.ax, box.ay, box.amp.id, box.amp.level)
 
     val groups = boxes.groupBy { it.amp.value }.toSortedMap(compareByDescending { it }).values
     for (group in groups) {
@@ -707,16 +715,16 @@ fun packZones(pieces: List<Piece>, nodeLimit: Long = 2_000_000, checkpoint: () -
         }
     }
 
-    // Refiner còn lại: đặt ngoài các hộp, ô đầu tiên theo thứ tự hàng rồi cột còn đủ chỗ cho center nó thiếu.
+    // Refiner còn lại: đặt ngoài các vùng, ô đầu tiên theo thứ tự hàng rồi cột còn đủ chỗ cho center nó thiếu.
     fun free(x: Int, y: Int): Boolean {
-        if (x < 0 || y < 0 || x >= GRID_WIDTH || y >= GRID_HEIGHT) return false
+        if (!board.isOpen(x, y)) return false
         val cell = y * width + x
         return !inBox[cell] && cell !in pieceAt && cell !in centerAt
     }
     val rest = types.indices.flatMap { k -> List(left[k]) { types[k] } }.sortedByDescending { it.needCount }
     for (type in rest) {
         var done = false
-        search@ for (y in 1 until GRID_HEIGHT - 1) for (x in 1 until GRID_WIDTH - 1) {
+        search@ for (y in 0 until GRID_HEIGHT) for (x in 0 until GRID_WIDTH) {
             if (!free(x, y)) continue
             var have = 0
             val open = ArrayList<Int>(4)

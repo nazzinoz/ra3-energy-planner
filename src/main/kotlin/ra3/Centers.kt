@@ -40,8 +40,8 @@ fun centerLowerBound(input: Input, energy: Double): Int {
     return max(simple, proven.centers)
 }
 
-// Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục.
-fun minimizeCenters(layout: Layout, nodeLimit: Long = NODE_LIMIT_PER_CLUSTER): Layout {
+// Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục. Center chỉ đặt trên ô đặt được của board.
+fun minimizeCenters(layout: Layout, board: Board, nodeLimit: Long = NODE_LIMIT_PER_CLUSTER): Layout {
     if (evaluateLayout(layout).inactive > 0) return layout
     val types = CENTER_LABELS.size
     fun cellOf(x: Int, y: Int) = y * GRID_WIDTH + x
@@ -61,7 +61,7 @@ fun minimizeCenters(layout: Layout, nodeLimit: Long = NODE_LIMIT_PER_CLUSTER): L
             for ((dx, dy) in NEIGHBORS) {
                 val x = p.x + dx
                 val y = p.y + dy
-                if (x !in 0 until GRID_WIDTH || y !in 0 until GRID_HEIGHT) continue
+                if (!board.isOpen(x, y)) continue
                 val cell = cellOf(x, y)
                 if (cell in occupied) continue
                 val candidate = candidateOf.getOrPut(cell * types + type) {

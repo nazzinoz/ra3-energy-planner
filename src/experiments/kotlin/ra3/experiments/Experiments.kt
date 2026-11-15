@@ -39,6 +39,8 @@ import ra3.Layout
 import ra3.Piece
 import ra3.PlacedCenter
 import ra3.PlacedPiece
+import ra3.RECTANGLE
+import ra3.boardFor
 import ra3.defaultStage
 import ra3.deployLimit
 import ra3.evaluateLayout
@@ -142,8 +144,8 @@ private fun sweepMain(args: List<String>) {
     if (feasible == 0 && unknown == 0) log("mọi bố cục đạt năng lượng tối ưu cần hơn $maxCenters center")
 }
 
-// centersweep <cấp> [noreduce]: cấu hình mặc định, packZones rồi reduceCenters rồi sweepCenters như server làm khi không có kết
-// quả đã lưu, in tiến độ và thời gian từng bước.
+// centersweep <cấp> [noreduce]: cấu hình mặc định, packZones rồi reduceCenters rồi sweepCenters trên bản đồ của cấp căn cứ
+// như server làm khi không có kết quả đã lưu, in tiến độ và thời gian từng bước.
 private fun centerSweepMain(args: List<String>) {
     val baseLevel = args[0].toInt()
     val stage = defaultStage(baseLevel)
@@ -151,16 +153,17 @@ private fun centerSweepMain(args: List<String>) {
         .map { BuildingInput(it.id, deployLimit(it, baseLevel), maxBuildingLevel(it, baseLevel)) }
     val input = Input(baseLevel, stage, buildings)
     val pieces = toPieces(input)
+    val board = boardFor(baseLevel)
     var t = System.nanoTime()
     fun lap(): String { val now = System.nanoTime(); val s = (now - t) / 1e9; t = now; return "%.1fs".format(s) }
-    val packed = ra3.packZones(pieces) ?: run { println("packZones không ra"); return }
+    val packed = ra3.packZones(pieces, board) ?: run { println("packZones không ra"); return }
     println("packZones: ${evaluateLayout(packed).energy}, ${packed.centers.size} center, ${lap()}")
     // noreduce: bỏ qua reduceCenters, để thử sweepCenters từ một bố cục còn nhiều center.
-    val reduced = if ("noreduce" in args) ra3.minimizeCenters(packed) else ra3.reduceCenters(packed)
+    val reduced = if ("noreduce" in args) ra3.minimizeCenters(packed, board) else ra3.reduceCenters(packed, board)
     val energy = evaluateLayout(reduced).energy
     val lowerBound = ra3.centerLowerBound(input, energy)
     println("reduceCenters: $energy, ${reduced.centers.size} center, cận dưới $lowerBound, ${lap()}")
-    val result = ra3.sweepCenters(pieces, reduced, lowerBound, 20 * 60_000L,
+    val result = ra3.sweepCenters(pieces, board, reduced, lowerBound, 20 * 60_000L,
         onProgress = { println("  tiến độ: mức ${it.limit}, ${it.tried}/${it.candidates}, ${it.centers} center, ${lap()}") },
         onBetter = { println("  tốt hơn: ${it.centers.size} center, năng lượng ${evaluateLayout(it).energy}, ${lap()}") })
     val check = evaluateLayout(result)
@@ -168,8 +171,9 @@ private fun centerSweepMain(args: List<String>) {
     layoutToText(result).forEach(::println)
 }
 
-// ampreduce <cấp> <mốc> <vòng lặp> <id:x:y>...: chạy reduceCentersAtAmps với amp cố định (toạ độ tương đối, tự dời
-// vào lưới), xuất phát từ denseCenters. Thử xem anneal không dùng CP-SAT có ra được số center ít nhất không.
+// ampreduce <cấp> <mốc> <vòng lặp> <id:x:y>...: chạy reduceCentersAtAmps trên lưới chữ nhật với amp cố định (toạ độ
+// tương đối, tự dời vào lưới), xuất phát từ denseCenters. Thử xem anneal không dùng CP-SAT có ra được số center ít nhất
+// mà CP-SAT tìm ra trên cùng lưới không.
 private fun ampReduceMain(args: List<String>) {
     val baseLevel = args[0].toInt()
     val target = args[1].toDouble()
@@ -186,7 +190,7 @@ private fun ampReduceMain(args: List<String>) {
     val amps = specs.map { PlacedPiece(it.second - minX, it.third - minY, it.first.id, it.first.level) }
     for (seed in 0 until seeds) {
         val start = System.nanoTime()
-        val layout = ra3.reduceCentersAtAmps(pieces, amps, ra3.denseCenters(amps), target, restarts = restarts, rounds = rounds,
+        val layout = ra3.reduceCentersAtAmps(pieces, RECTANGLE, amps, ra3.denseCenters(amps, RECTANGLE), target, restarts = restarts, rounds = rounds,
             iterations = iterations, timeLimitMs = 600_000, seed = seed)
         val seconds = (System.nanoTime() - start) / 1e9
         if (layout == null) { println("seed $seed: không xếp được, %.1fs".format(seconds)); continue }

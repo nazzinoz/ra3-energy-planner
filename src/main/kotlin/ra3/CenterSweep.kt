@@ -62,6 +62,7 @@ private class SweepClock(timeLimitMs: Long, private val checkpoint: () -> Long) 
 // timeLimitMs tính cả phần liệt kê lẫn phần thử, không tính thời gian tạm dừng.
 fun sweepCenters(
     pieces: List<Piece>,
+    board: Board,
     start: Layout,
     lowerBound: Int,
     timeLimitMs: Long,
@@ -142,14 +143,14 @@ fun sweepCenters(
             clock.tick()
             if (clock.expired()) return best
             val chunk = candidates.subList(index, minOf(candidates.size, index + max(1, threads / SCREEN_SEEDS)))
-            val amps = chunk.map { placeInGrid(it.spots, kindPieces, radii) }
+            val amps = chunk.map { placeOnBoard(it.spots, kindPieces, radii, board) }
             val screened = Array(chunk.size) { arrayOfNulls<Layout>(SCREEN_SEEDS) }
             runBlocking(Dispatchers.Default) {
                 for (i in chunk.indices) {
                     val placed = amps[i] ?: continue
                     for (s in 0 until SCREEN_SEEDS) launch {
                         val context = coroutineContext
-                        screened[i][s] = reduceAtAmpsOnce(pieces, placed, denseCenters(placed), target, SCREEN_ITERATIONS,
+                        screened[i][s] = reduceAtAmpsOnce(pieces, board, placed, denseCenters(placed, board), target, SCREEN_ITERATIONS,
                             RUN_TIME_LIMIT_MS, 1_000 * s + 17) {
                             context.ensureActive()
                             checkpoint()
@@ -166,7 +167,7 @@ fun sweepCenters(
                     onBetter(best)
                 }
                 if (layout.centers.size > best.centers.size || best.centers.size <= limit) continue
-                val full = reduceCentersAtAmps(pieces, placed, layout.centers, target, restarts = FULL_RESTARTS, rounds = FULL_ROUNDS,
+                val full = reduceCentersAtAmps(pieces, board, placed, layout.centers, target, restarts = FULL_RESTARTS, rounds = FULL_ROUNDS,
                     iterations = FULL_ITERATIONS, timeLimitMs = RUN_TIME_LIMIT_MS, seed = tried.size, checkpoint = checkpoint)
                 if (valid(full) && full!!.centers.size < best.centers.size) {
                     best = full
@@ -180,9 +181,14 @@ fun sweepCenters(
     return best
 }
 
-// Dời cách đặt amp (toạ độ tương đối) vào lưới, xoay hoặc lật nếu cần, sao cho cả vùng lẫn vành ngoài nằm trong lưới;
-// null nếu không vừa.
-private fun placeInGrid(spots: Array<AmpSpot>, kinds: List<Piece>, radii: IntArray): List<PlacedPiece>? {
+// Đặt cách đặt amp (toạ độ tương đối) lên bản đồ: thử 8 phép xoay, lật cùng mọi phép tịnh tiến giữ cả vùng lẫn vành
+// ngoài trong lưới, amp nằm trên ô đặt được; chọn chỗ có nhiều ô đặt được nhất trong vùng và vành ngoài, bằng nhau thì
+// lấy chỗ thử trước. Null nếu không chỗ nào hợp.
+private fun placeOnBoard(spots: Array<AmpSpot>, kinds: List<Piece>, radii: IntArray, board: Board): List<PlacedPiece>? {
+    var best: List<PlacedPiece>? = null
+    var bestOpen = -1
+    val mark = IntArray(GRID_WIDTH * GRID_HEIGHT)
+    var stamp = 0
     for (s in 0 until 8) {
         val moved = spots.map { p ->
             var x = p.x
@@ -197,7 +203,27 @@ private fun placeInGrid(spots: Array<AmpSpot>, kinds: List<Piece>, radii: IntArr
         val minY = moved.minOf { it.third - radii[it.first] - 1 }
         val maxY = moved.maxOf { it.third + radii[it.first] + 1 }
         if (maxX - minX >= GRID_WIDTH || maxY - minY >= GRID_HEIGHT) continue
-        return moved.map { PlacedPiece(it.second - minX, it.third - minY, kinds[it.first].id, kinds[it.first].level) }
+        for (oy in -minY..GRID_HEIGHT - 1 - maxY) for (ox in -minX..GRID_WIDTH - 1 - maxX) {
+            if (moved.any { !board.isOpen(it.second + ox, it.third + oy) }) continue
+            stamp++
+            var open = 0
+            for ((type, ax, ay) in moved) {
+                val reach = radii[type] + 1
+                for (dy in -reach..reach) for (dx in -reach..reach) {
+                    if (abs(dx) + abs(dy) > reach) continue
+                    val x = ax + ox + dx
+                    val y = ay + oy + dy
+                    val cell = y * GRID_WIDTH + x
+                    if (mark[cell] == stamp) continue
+                    mark[cell] = stamp
+                    if (board.open[cell]) open++
+                }
+            }
+            if (open > bestOpen) {
+                bestOpen = open
+                best = moved.map { PlacedPiece(it.second + ox, it.third + oy, kinds[it.first].id, kinds[it.first].level) }
+            }
+        }
     }
-    return null
+    return best
 }

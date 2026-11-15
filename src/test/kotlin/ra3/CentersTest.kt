@@ -27,12 +27,12 @@ class CentersTest {
     @Test
     fun sharedCenterReplacesTwo() {
         val layout = Layout(
-            listOf(PlacedPiece(2, 2, "wood", 1), PlacedPiece(4, 2, "wood", 1)),
-            listOf(PlacedCenter(2, 1, 0), PlacedCenter(4, 1, 0)),
+            listOf(PlacedPiece(8, 4, "wood", 1), PlacedPiece(10, 4, "wood", 1)),
+            listOf(PlacedCenter(8, 3, 0), PlacedCenter(10, 3, 0)),
         )
-        val minimized = minimizeCenters(layout)
+        val minimized = minimizeCenters(layout, boardFor(10))
         assertEquals(1, minimized.centers.size)
-        assertEquals(Triple(3, 2, 0), minimized.centers.single().let { Triple(it.x, it.y, it.type) })
+        assertEquals(Triple(9, 4, 0), minimized.centers.single().let { Triple(it.x, it.y, it.type) })
         assertEquals(evaluateLayout(layout).energy, evaluateLayout(minimized).energy, 1e-9)
     }
 
@@ -41,11 +41,13 @@ class CentersTest {
     @Test
     fun packLayoutsKeepEnergy() {
         for (level in listOf(6, 8, 10)) {
-            val layout = assertNotNull(packZones(defaultPieces(level)), "cấp $level")
+            val board = boardFor(level)
+            val layout = assertNotNull(packZones(defaultPieces(level), board), "cấp $level")
             val started = System.currentTimeMillis()
-            val minimized = minimizeCenters(layout)
+            val minimized = minimizeCenters(layout, board)
             val evaluation = evaluateLayout(minimized)
             println("L$level centers ${layout.centers.size} -> ${minimized.centers.size} ms ${System.currentTimeMillis() - started}")
+            assertTrue(minimized.fits(board))
             assertEquals(0, evaluation.inactive)
             assertEquals(evaluateLayout(layout).energy, evaluation.energy, 1e-9)
             assertTrue(minimized.centers.size <= layout.centers.size)
@@ -78,12 +80,14 @@ class CentersTest {
     @Test
     fun reduceCentersMovesRefiners() {
         for (level in listOf(6, 7, 8, 10)) {
-            val layout = assertNotNull(packZones(defaultPieces(level)), "cấp $level")
+            val board = boardFor(level)
+            val layout = assertNotNull(packZones(defaultPieces(level), board), "cấp $level")
             val started = System.currentTimeMillis()
-            val minimized = minimizeCenters(layout)
-            val reduced = reduceCenters(layout)
+            val minimized = minimizeCenters(layout, board)
+            val reduced = reduceCenters(layout, board)
             val evaluation = evaluateLayout(reduced)
             println("L$level centers ${minimized.centers.size} -> ${reduced.centers.size} ms ${System.currentTimeMillis() - started}")
+            assertTrue(reduced.fits(board))
             assertEquals(0, evaluation.inactive)
             assertTrue(evaluation.energy >= evaluateLayout(layout).energy - 1e-9)
             assertTrue(reduced.centers.size <= minimized.centers.size)
@@ -96,14 +100,14 @@ class CentersTest {
         }
     }
 
-    // Anneal với amp đứng yên ở một cách đặt amp của cấp 10 mà CP-SAT đã cho biết đạt được 24 center: xuất phát từ
-    // center dày đặc, phải ra đúng 24 center ở mức trần 6690.
+    // Anneal với amp đứng yên ở một cách đặt amp của cấp 10 mà CP-SAT đã cho biết đạt được 24 center trên lưới chữ
+    // nhật: xuất phát từ center dày đặc, trên cùng lưới đó phải ra đúng 24 center ở mức trần 6690.
     @Test
     fun reduceAtFixedAmpsReaches24() {
         val pieces = defaultPieces(10)
         fun amp(id: String, x: Int, y: Int) = pieces.first { it.id == id }.let { PlacedPiece(x + 8, y + 4, it.id, it.level) }
         val amps = listOf(amp("effAmp", 0, 0), amp("amp", 4, 2), amp("amp", 1, 5), amp("amp", -2, 8), amp("effAmp", -4, 4))
-        val layout = assertNotNull(reduceCentersAtAmps(pieces, amps, denseCenters(amps), 6690.0,
+        val layout = assertNotNull(reduceCentersAtAmps(pieces, RECTANGLE, amps, denseCenters(amps, RECTANGLE), 6690.0,
             iterations = 3_000_000, timeLimitMs = 60_000))
         val evaluation = evaluateLayout(layout)
         assertEquals(0, evaluation.inactive)
