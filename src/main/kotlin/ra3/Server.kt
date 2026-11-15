@@ -37,12 +37,15 @@ private suspend fun ApplicationCall.respondJson(data: JsonElement, status: HttpS
 private suspend fun ApplicationCall.respondError(status: HttpStatusCode, message: String) =
     respondJson(buildJsonObject { put("error", message) }, status)
 
-// Chạy block trên thread IO (các lệnh điều khiển có thể chờ solver dừng), lỗi thì trả 500 kèm thông báo.
+// Chạy block trên thread IO (các lệnh điều khiển có thể chờ solver dừng). Cấu hình không hợp lệ thì trả 400,
+// lỗi khác thì trả 500, đều kèm thông báo.
 private suspend fun ApplicationCall.handleJson(block: suspend () -> JsonElement?) {
     val result = try {
         withContext(Dispatchers.IO) { block() }
     } catch (error: CancellationException) {
         throw error
+    } catch (error: InvalidInputException) {
+        return respondError(HttpStatusCode.BadRequest, error.message.orEmpty())
     } catch (error: Exception) {
         return respondError(HttpStatusCode.InternalServerError, error.message ?: error.toString())
     }
@@ -72,6 +75,12 @@ fun Application.plannerModule(planner: Planner, publicDir: File, port: Int) {
                 val raw = if (text.isBlank()) JsonObject(emptyMap()) else compactJson.parseToJsonElement(text).jsonObject
                 planner.startRun(raw)
                 planner.snapshot()
+            }
+        }
+        post("/api/validate") {
+            val text = call.receiveText()
+            call.handleJson {
+                validationJson(if (text.isBlank()) JsonObject(emptyMap()) else compactJson.parseToJsonElement(text).jsonObject)
             }
         }
         post("/api/pause") { call.handleJson { planner.pause(); planner.snapshot() } }

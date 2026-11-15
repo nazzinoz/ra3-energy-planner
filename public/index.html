@@ -49,6 +49,7 @@ td.locked { color: var(--muted); }
 #results tr { cursor: pointer; }
 #results tr:hover td { background: var(--cover); }
 .muted { color: var(--muted); }
+.error { color: var(--warn); margin: 8px 0 0; white-space: pre-line; }
 pre { font-size: 12px; overflow-x: auto; }
 </style>
 </head>
@@ -67,6 +68,7 @@ pre { font-size: 12px; overflow-x: auto; }
     <button id="resume" disabled>Tiếp tục</button>
     <button id="stop" disabled>Dừng</button>
   </div>
+  <p id="inputError" class="error" hidden></p>
   <table style="margin-top:10px">
     <thead>
       <tr><th rowspan="2">Công trình</th><th rowspan="2">Mở bán</th><th rowspan="2">Giới hạn</th><th colspan="5">Số lượng theo cấp</th></tr>
@@ -140,10 +142,11 @@ async function renderTable(withStage = true) {
   for (const b of BUILDINGS) {
     const { unlocked, limit, maxLevel } = limitById[b.id];
     const row = document.createElement('tr');
-    // Mỗi cấp một ô số lượng; cấp vượt cấp tối đa của căn cứ thì khoá. Mặc định dồn hết vào cấp tối đa.
+    // Mỗi cấp một ô số lượng; công trình chưa mở bán hoặc cấp vượt cấp tối đa của căn cứ thì khoá. Mặc định
+    // dồn hết vào cấp tối đa.
     const countCells = [1, 2, 3, 4, 5].map(level => {
       const value = unlocked && level === maxLevel ? limit : 0;
-      const disabled = level > maxLevel ? 'disabled' : '';
+      const disabled = !unlocked || level > maxLevel ? 'disabled' : '';
       return `<td><input type="number" min="0" max="99" value="${value}" ${disabled} title="Cấp ${level}: ${statText(b, level)}" data-id="${b.id}" data-level="${level}"></td>`;
     }).join('');
     row.innerHTML = `
@@ -153,6 +156,7 @@ async function renderTable(withStage = true) {
       ${countCells}`;
     $('buildings').append(row);
   }
+  checkInput();
 }
 $('baseLevel').addEventListener('change', () => renderTable(false));
 $('stage').addEventListener('change', () => renderTable());
@@ -167,6 +171,20 @@ function readInput() {
     })),
   };
 }
+function showInputError(text) {
+  $('inputError').textContent = text;
+  $('inputError').hidden = !text;
+}
+// Server kiểm tra cấu hình có đặt được trong game không; có lỗi thì hiện ra và khoá nút "Chạy".
+let latestCheck = 0;
+async function checkInput() {
+  const request = ++latestCheck;
+  const { errors } = await (await post('/api/validate', readInput())).json();
+  if (request !== latestCheck) return;
+  showInputError(errors.join('\n'));
+  $('start').disabled = errors.length > 0;
+}
+$('buildings').addEventListener('input', checkInput);
 await renderTable(false);
 
 // ---------- Bàn cờ ----------
@@ -306,9 +324,17 @@ events.addEventListener('best', e => { best = JSON.parse(e.data); renderStats();
 events.addEventListener('saved', loadResults);
 
 async function post(path, body) {
-  await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 }
-$('start').addEventListener('click', () => { viewing = null; best = null; progress = null; post('/api/start', readInput()); });
+// Server kiểm tra lại khi chạy; không hợp lệ thì trả 400 và lượt đang chạy vẫn chạy tiếp.
+$('start').addEventListener('click', async () => {
+  const response = await post('/api/start', readInput());
+  showInputError(response.ok ? '' : (await response.json().catch(() => ({}))).error || `Lỗi ${response.status}`);
+  if (!response.ok) return;
+  viewing = null;
+  renderStats();
+  renderBoard(best?.layout, best?.evaluation);
+});
 $('pause').addEventListener('click', () => post('/api/pause'));
 $('resume').addEventListener('click', () => post('/api/resume'));
 $('stop').addEventListener('click', () => post('/api/stop'));

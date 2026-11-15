@@ -19,7 +19,11 @@ Trên macOS hay Linux thì chạy `./gradlew run`. Chạy test bằng `.\gradlew
 Rồi mở `http://localhost:4317`. Muốn đổi cổng thì đặt biến môi trường `PORT`.
 
 Trên trang, chọn cấp New R.I và màn RA cao nhất đã qua; bảng công trình tự điền số lượng tối đa và cấp
-cao nhất mà căn cứ cho phép. Sửa lại cho khớp với căn cứ của bạn rồi bấm "Chạy". Bấm "Tạm dừng" rồi
+cao nhất mà căn cứ cho phép. Sửa lại cho khớp với căn cứ của bạn rồi bấm "Chạy". Cấu hình không đặt được
+trong game thì trang báo lỗi ngay khi nhập và khoá nút "Chạy": màn RA thấp hơn màn bắt buộc của cấp căn cứ,
+công trình chưa mở bán, tổng số lượng một loại (tính chung mọi cấp) vượt giới hạn, hoặc cấp vượt cấp tối đa
+của căn cứ. Trang hỏi server qua `/api/validate`, và server kiểm tra lại khi nhận lệnh chạy; bị từ chối thì
+lượt đang chạy vẫn chạy tiếp. Bấm "Tạm dừng" rồi
 "Tiếp tục" thì server chạy tiếp đúng chỗ đang duyệt. Bấm "Chạy" lần nữa với cấu hình khác thì lượt cũ
 dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
 

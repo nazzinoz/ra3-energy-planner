@@ -101,7 +101,7 @@ class Input(val baseLevel: Int, val stage: Int, val buildings: List<BuildingInpu
 // Chuẩn hoá đầu vào từ client: một loại công trình có thể có nhiều dòng, mỗi dòng một cấp. Các dòng cùng
 // loại và cùng cấp được cộng lại; giới hạn cấp 1..5 và số lượng 0..99 cho mỗi cặp loại, cấp; bỏ cặp số
 // lượng 0. Kết quả sắp theo thứ tự BUILDINGS rồi tới cấp tăng dần. Giá trị thiếu hoặc không phải số thì
-// lấy mặc định.
+// lấy mặc định; màn RA thiếu thì lấy màn bắt buộc của cấp căn cứ.
 class RawBuilding(val id: String?, val count: Double?, val level: Double?)
 
 fun normalizeInput(baseLevel: Double?, stage: Double?, raw: List<RawBuilding>): Input {
@@ -120,11 +120,39 @@ fun normalizeInput(baseLevel: Double?, stage: Double?, raw: List<RawBuilding>): 
             if (count > 0) BuildingInput(b.id, count, level) else null
         }
     }
+    val base = min(12, max(1, truncOr(baseLevel, 1)))
     return Input(
-        baseLevel = min(12, max(1, truncOr(baseLevel, 1))),
-        stage = min(19, max(0, truncOr(stage, 0))),
+        baseLevel = base,
+        stage = stage?.takeIf { !it.isNaN() }?.toInt()?.coerceIn(0, 19) ?: defaultStage(base),
         buildings = buildings,
     )
+}
+
+class InvalidInputException(message: String) : Exception(message)
+
+// Lỗi khiến cấu hình không đặt được trong game: màn RA thấp hơn màn bắt buộc của cấp căn cứ, công trình chưa
+// mở bán, tổng số lượng một loại vượt giới hạn đặt, hoặc cấp vượt cấp tối đa của căn cứ. Danh sách rỗng là hợp
+// lệ. Màn RA sai thì chỉ báo lỗi đó, vì điều kiện mở bán tính theo màn. normalizeInput không gọi hàm này, vì
+// test cần cả cấu hình vượt giới hạn.
+fun validateInput(input: Input): List<String> {
+    val requiredStage = defaultStage(input.baseLevel)
+    if (input.stage < requiredStage) return listOf("Căn cứ cấp ${input.baseLevel} cần đã qua RA-$requiredStage")
+    return BUILDINGS.mapNotNull { b -> buildingError(input, b) }
+}
+
+private fun buildingError(input: Input, b: Building): String? {
+    val entries = input.buildings.filter { it.id == b.id }
+    if (entries.isEmpty()) return null
+    val total = entries.sumOf { it.count }
+    val limit = deployLimit(b, input.baseLevel)
+    val maxLevel = maxBuildingLevel(b, input.baseLevel)
+    return when {
+        !isUnlocked(b, input.baseLevel, input.stage) ->
+            "${b.name} chưa mở bán (cần ${b.buy.level?.let { "căn cứ cấp $it" } ?: "qua RA-${b.buy.stage}"})"
+        total > limit -> "${b.name}: $total cái, vượt giới hạn $limit của căn cứ cấp ${input.baseLevel}"
+        entries.any { it.level > maxLevel } -> "${b.name}: căn cứ cấp ${input.baseLevel} chỉ nâng được tới cấp $maxLevel"
+        else -> null
+    }
 }
 
 // Khoá của một cấu hình: chỉ phụ thuộc số lượng và cấp công trình, vì cấp căn cứ không ảnh hưởng bài toán.

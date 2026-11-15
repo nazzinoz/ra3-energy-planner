@@ -242,9 +242,12 @@ class Planner(private val resultsDir: File, private val seedsDir: File? = null) 
 
     fun stopRun(status: String = "stopped") = synchronized(controlLock) { stopRunLocked(status) }
 
+    // Cấu hình không hợp lệ thì ném InvalidInputException, lượt đang chạy vẫn chạy tiếp.
     fun startRun(raw: JsonObject) = synchronized(controlLock) {
-        stopRunLocked("stopped")
         val input = parseInput(raw)
+        val errors = validateInput(input)
+        if (errors.isNotEmpty()) throw InvalidInputException(errors.joinToString("; "))
+        stopRunLocked("stopped")
         val key = inputKey(input)
         val pieces = toPieces(input)
         val saved = readResult(key)
