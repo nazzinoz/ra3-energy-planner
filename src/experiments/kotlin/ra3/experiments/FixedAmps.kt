@@ -1,0 +1,167 @@
+// Số center ít nhất khi năng lượng bằng mức trần, tức là mọi refiner nằm trong vùng amp có hệ số lớn nhất, với
+// một số amp đặt cố định và các amp còn lại đặt tự do trong một cửa sổ. Mô hình trên mặt phẳng vô hạn: refiner
+// chỉ ở trong vùng amp, center ở trong vùng hoặc ở vòng ô sát bên ngoài; bố cục thật nào với amp ở đúng các vị
+// trí đó cũng là một lời giải. Mô hình chỉ dùng khi mọi amp cùng hệ số.
+package ra3.experiments
+
+import com.google.ortools.sat.BoolVar
+import com.google.ortools.sat.CpModel
+import com.google.ortools.sat.CpSolver
+import com.google.ortools.sat.CpSolverStatus
+import com.google.ortools.sat.LinearExpr
+import ra3.Kind
+import ra3.Layout
+import ra3.Piece
+import ra3.PlacedCenter
+import ra3.PlacedPiece
+import kotlin.math.abs
+
+class PlacedAmp(val x: Int, val y: Int, val piece: Piece)
+
+// Amp tự do đặt ở một ô bất kỳ trong khung [x0, x1] x [y0, y1].
+class FreeAmp(val piece: Piece, val x0: Int, val y0: Int, val x1: Int, val y1: Int)
+
+class FixedAmpsResult(val status: String, val objective: Double, val bound: Double, val seconds: Double, val layout: Layout?)
+
+fun fixedAmpsBound(
+    pieces: List<Piece>,
+    amps: List<PlacedAmp>,
+    seconds: Double,
+    workers: Int,
+    maxCenters: Int? = null,
+    freeAmps: List<FreeAmp> = emptyList(),
+    zoneCapacity: Map<Int, Int>? = null,
+): FixedAmpsResult {
+    val refiners = pieces.filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
+    require((amps.map { it.piece } + freeAmps.map { it.piece }).map { it.value }.distinct().size == 1) { "mọi amp phải cùng hệ số" }
+    val sides = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+    fun diamond(x: Int, y: Int, radius: Int) =
+        (-radius..radius).flatMap { dx -> (-radius..radius).filter { dy -> abs(dx) + abs(dy) <= radius }.map { dy -> (x + dx) to (y + dy) } }
+
+    val fixedCells = amps.map { it.x to it.y }.toSet()
+    val freePositions = freeAmps.map { f -> (f.x0..f.x1).flatMap { x -> (f.y0..f.y1).map { y -> x to y } }.filter { it !in fixedCells } }
+    // Ô có thể nằm trong vùng amp.
+    val zone = LinkedHashSet<Pair<Int, Int>>()
+    for (a in amps) zone.addAll(diamond(a.x, a.y, a.piece.radius))
+    freeAmps.forEachIndexed { i, f -> for (p in freePositions[i]) zone.addAll(diamond(p.first, p.second, f.piece.radius)) }
+    zone.removeAll(fixedCells)
+    val cells = LinkedHashSet<Pair<Int, Int>>(zone)
+    for (c in zone) for ((ox, oy) in sides) cells.add((c.first + ox) to (c.second + oy))
+    cells.removeAll(fixedCells)
+
+    val model = CpModel()
+    val r = Array(refiners.size) { HashMap<Pair<Int, Int>, BoolVar>().also { m -> for (c in zone) m[c] = model.newBoolVar("") } }
+    val cen = Array(3) { HashMap<Pair<Int, Int>, BoolVar>().also { m -> for (c in cells) m[c] = model.newBoolVar("") } }
+    val amp = Array(freeAmps.size) { i -> HashMap<Pair<Int, Int>, BoolVar>().also { m -> for (p in freePositions[i]) m[p] = model.newBoolVar("") } }
+    for (i in freeAmps.indices) model.addExactlyOne(amp[i].values)
+    for (c in cells) {
+        model.addAtMostOne(refiners.indices.mapNotNull { r[it][c] } + (0 until 3).map { cen[it].getValue(c) } + freeAmps.indices.mapNotNull { amp[it][c] })
+    }
+    for (k in refiners.indices) model.addEquality(LinearExpr.sum(r[k].values.toTypedArray()), refiners[k].second.toLong())
+
+    // Khi mọi vùng phải đầy (zoneCapacity: bán kính -> sức chứa), vùng của mỗi amp cố định chứa đúng sức chứa của nó.
+    if (zoneCapacity != null) for (a in amps) {
+        val inZone = LinearExpr.newBuilder()
+        for (c in diamond(a.x, a.y, a.piece.radius)) for (k in refiners.indices) r[k][c]?.let(inZone::add)
+        model.addEquality(inZone.build(), zoneCapacity.getValue(a.piece.radius).toLong())
+    }
+
+    // Refiner chỉ đặt được ở ô nằm trong vùng của một amp.
+    for (c in zone) {
+        if (amps.any { abs(it.x - c.first) + abs(it.y - c.second) <= it.piece.radius }) continue
+        val sources = ArrayList<BoolVar>()
+        freeAmps.forEachIndexed { i, f ->
+            for (p in diamond(c.first, c.second, f.piece.radius)) amp[i][p]?.let(sources::add)
+        }
+        for (k in refiners.indices) model.addBoolOr(sources).onlyEnforceIf(r[k].getValue(c))
+    }
+
+    // Bỏ hoán vị giữa các amp tự do giống nhau: xếp theo thứ tự ô.
+    val order = HashMap<Pair<Int, Int>, Long>()
+    cells.sortedWith(compareBy({ it.second }, { it.first })).forEachIndexed { i, c -> order[c] = i.toLong() }
+    for (i in freeAmps.indices) for (j in i + 1 until freeAmps.size) {
+        val a = freeAmps[i]
+        val b = freeAmps[j]
+        if (a.piece.id != b.piece.id || a.x0 != b.x0 || a.y0 != b.y0 || a.x1 != b.x1 || a.y1 != b.y1) continue
+        val diff = LinearExpr.newBuilder()
+        for ((p, v) in amp[i]) diff.addTerm(v, order.getValue(p))
+        for ((p, v) in amp[j]) diff.addTerm(v, -order.getValue(p))
+        model.addLessOrEqual(diff.build(), -1L)
+    }
+
+    for (k in refiners.indices) for (c in zone) for (t in 0 until 3) {
+        if ((refiners[k].first.needMask shr t) and 1 == 0) continue
+        val options = sides.mapNotNull { (ox, oy) -> cen[t][(c.first + ox) to (c.second + oy)] }
+        model.addBoolOr(options).onlyEnforceIf(r[k].getValue(c))
+    }
+
+    // Mỗi center loại t kích hoạt tối đa số refiner cần t nằm kề nó, nên tổng số đó trên các center loại t phải
+    // không nhỏ hơn số refiner cần t. Đúng với mọi bố cục; thêm vào để cận LP chặt hơn.
+    for (t in 0 until 3) {
+        val needing = refiners.indices.filter { (refiners[it].first.needMask shr t) and 1 == 1 }
+        val demand = needing.sumOf { refiners[it].second }.toLong()
+        val served = LinearExpr.newBuilder()
+        for (c in cells) {
+            val u = model.newIntVar(0, 4, "")
+            model.addLessOrEqual(LinearExpr.newBuilder().add(u).addTerm(cen[t].getValue(c), -4).build(), 0L)
+            val around = LinearExpr.newBuilder().add(u)
+            for ((ox, oy) in sides) {
+                val n = (c.first + ox) to (c.second + oy)
+                for (k in needing) r[k][n]?.let { around.addTerm(it, -1) }
+            }
+            model.addLessOrEqual(around.build(), 0L)
+            served.add(u)
+        }
+        model.addGreaterOrEqual(served.build(), demand)
+        model.addGreaterOrEqual(LinearExpr.sum(cen[t].values.toTypedArray()), (demand + 3) / 4)
+
+        // Lãng phí của loại t: 4 x (số center loại t) - (số refiner cần t) bằng tổng số cạnh của center loại t không
+        // kề refiner cần t, cộng số lần một refiner cần t kề thừa center loại t. Mỗi thành phần được chặn dưới bằng
+        // biến riêng, để solver suy ra ngay ở từng ô khi lãng phí còn lại bằng 0.
+        fun needT(n: Pair<Int, Int>) = needing.mapNotNull { r[it][n] }
+        val waste = LinearExpr.newBuilder()
+        for (c in cells) {
+            val arms = model.newIntVar(0, 4, "")
+            val bound = LinearExpr.newBuilder().add(arms).addTerm(cen[t].getValue(c), -4)
+            for ((ox, oy) in sides) for (v in needT((c.first + ox) to (c.second + oy))) bound.add(v)
+            model.addGreaterOrEqual(bound.build(), 0L)
+            waste.add(arms)
+        }
+        for (n in zone) {
+            val need = needT(n)
+            if (need.isEmpty()) continue
+            val over = model.newIntVar(0, 3, "")
+            val bound = LinearExpr.newBuilder().add(over).add(5L)
+            for ((ox, oy) in sides) cen[t][(n.first + ox) to (n.second + oy)]?.let { bound.addTerm(it, -1) }
+            for (v in need) bound.addTerm(v, -4)
+            model.addGreaterOrEqual(bound.build(), 0L)
+            waste.add(over)
+        }
+        for (v in cen[t].values) waste.addTerm(v, -4)
+        model.addLessOrEqual(waste.build(), -demand)
+    }
+
+    val total = LinearExpr.sum(cen.flatMap { it.values }.toTypedArray())
+    if (maxCenters != null) model.addLessOrEqual(total, maxCenters.toLong())
+    model.minimize(total)
+
+    val solver = CpSolver()
+    solver.parameters.maxTimeInSeconds = seconds
+    solver.parameters.numWorkers = workers
+    val status = solver.solve(model)
+    var layout: Layout? = null
+    if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) {
+        val placed = ArrayList<PlacedPiece>()
+        val centers = ArrayList<PlacedCenter>()
+        for (a in amps) placed.add(PlacedPiece(a.x, a.y, a.piece.id, a.piece.level))
+        freeAmps.forEachIndexed { i, f ->
+            for ((p, v) in amp[i]) if (solver.booleanValue(v)) placed.add(PlacedPiece(p.first, p.second, f.piece.id, f.piece.level))
+        }
+        for (k in refiners.indices) for ((c, v) in r[k]) {
+            if (solver.booleanValue(v)) placed.add(PlacedPiece(c.first, c.second, refiners[k].first.id, refiners[k].first.level))
+        }
+        for (t in 0 until 3) for ((c, v) in cen[t]) if (solver.booleanValue(v)) centers.add(PlacedCenter(c.first, c.second, t))
+        layout = Layout(placed, centers)
+    }
+    return FixedAmpsResult(status.name, solver.objectiveValue(), solver.bestObjectiveBound(), solver.wallTime(), layout)
+}

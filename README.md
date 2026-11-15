@@ -80,14 +80,15 @@ nhận làm kết quả.
 Bước này chạy 3 vòng nối tiếp, mỗi vòng 16 lượt song song bắt đầu từ bố cục tốt nhất của vòng trước. Mỗi lượt
 dừng sau một số lần lặp cố định, nên kết quả không phụ thuộc tốc độ máy; giới hạn 15 giây mỗi lượt chỉ để
 phòng khi máy quá chậm. Với cấu hình mặc định, bố cục dựng theo vùng amp đi từ 29 xuống 14 center ở cấp 6 (đúng
-bằng số ít nhất, xem mục Số center ít nhất), từ 52 xuống 27 ở cấp 8, từ 63 xuống 26 ở cấp 10. Bộ duyệt có thể
+bằng số ít nhất, xem mục Số center ít nhất), từ 52 xuống 27 ở cấp 8 (cũng đúng bằng số ít nhất), từ 63 xuống 26
+ở cấp 10 (số ít nhất là 24). Bộ duyệt có thể
 trả về bố cục mới liên tục, nên bố cục từ bộ duyệt chỉ qua bước chọn lại center ở đoạn trên.
 
 Số center có một cận dưới đơn giản. Mỗi center chỉ có 4 ô kề, nên kích hoạt được tối đa 4 refiner. Vì vậy,
 muốn mọi refiner đều hoạt động thì với mỗi loại center, bố cục cần ít nhất bằng số refiner cần loại đó chia 4,
 làm tròn lên. Cộng ba loại lại là ra cận. Cấu hình mặc định cấp 6, 8, 10 có cận lần lượt là 11, 20, 23,
-trong khi bố cục tìm được cần nhiều hơn (14, 27, 26 center). Cận này lỏng; mục "Số center ít nhất" ở dưới
-chứng minh cấp 6 cần đúng 14 center. Cận chứng minh riêng như vậy được ghi vào bảng `PROVEN_CENTER_BOUNDS`
+trong khi số center ít nhất thật là 14, 27, 24. Cận này lỏng; mục "Số center ít nhất" ở dưới chứng minh các số
+đó. Cận chứng minh riêng như vậy được ghi vào bảng `PROVEN_CENTER_BOUNDS`
 trong `Centers.kt`, theo khoá cấu hình và mốc năng lượng mà cận đúng.
 
 Server ghi kết quả mới đè lên kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì server giữ bố
@@ -190,6 +191,40 @@ do trong một khung 16 x 14 ô, in ra bố cục rồi kiểm tra lại bằng 
 nhiều RAM, nên chạy nó trong một cửa sổ terminal riêng. Nó dùng để đối chiếu với bố cục của server: ở cấp 6
 nó cũng ra 14 center với hai amp lệch nhau (3,3). Cận dưới nó báo ra thì không dùng để chứng minh được, vì
 khung đã giới hạn chỗ đặt.
+
+Cấp 8 (4 amp) và cấp 10 (5 amp) dùng cách khác: duyệt mọi cách đặt amp, loại nhanh phần lớn bằng một bộ lọc, rồi
+giải từng cách còn lại bằng CP-SAT với amp cố định. Khi đạt năng lượng tối ưu thì ở cấp 10 mọi refiner đều nằm
+trong vùng amp (vì 6690 là mức trần). Còn ở cấp 8 thì đúng 50 refiner nằm trong vùng, vùng nào cũng chứa đúng bằng
+sức chứa, và 4 refiner nằm ngoài là 4 Wood Refiner (xem mục Cận theo sức chứa vùng). Bỏ 4 Wood Refiner đó ra khỏi
+bài toán thì số center chỉ có thể giảm, nên cận dưới tính trên 50 refiner còn lại vẫn đúng.
+
+Lập luận ở đây dựa vào việc đếm phần lãng phí của các center. Mỗi center có 4 cạnh. Cạnh nào của center mà ô bên
+kia không phải refiner cần đúng loại center đó thì tính là lãng phí. Refiner nào kề nhiều hơn một center cùng loại
+thì phần center thừa cũng tính là lãng phí. Khi mọi refiner hoạt động thì 4 x (số center) = (tổng số loại center
+mà các refiner cần) + (tổng lãng phí). Ở cấp 10, tổng số loại center mà các refiner cần là 92. Vậy có 24 center thì
+được lãng phí 4 cạnh, còn 23 center thì không được lãng phí cạnh nào.
+
+Gọi g(c) là số ô kề ô c mà nằm ngoài vùng amp, hoặc chính là ô đặt amp. Center ở c lãng phí ít nhất g(c) cạnh, nên
+chỉ những ô có g = 0 mới đặt được center không lãng phí. Từ đó bộ lọc (`AmpFilter.kt`) bỏ một cách đặt amp nếu
+không đủ ô có g = 0, nếu không đủ ô cho cả refiner lẫn center, hoặc nếu các "ô xấu" buộc phải lãng phí nhiều hơn
+mức cho phép. "Ô xấu" là ô trong vùng không kề ô nào có g = 0, ví dụ đầu nhọn của một vùng Energy Amp không chạm
+vùng nào khác. Ở cấp 8, vùng nào đã đầy thì chỉ có vài cách chọn những ô không đặt refiner (2 cách với vùng bán
+kính 2, 7 cách với vùng bán kính 3). Vì vậy tập ô đặt refiner gần như cố định, và bộ lọc thứ hai
+(`FullZoneFilter.kt`) chặn dưới được phần lãng phí sát hơn nhiều.
+
+`AmpConfigs.kt` liệt kê các cách đặt amp theo vị trí tương đối, mỗi cách đúng một lần. Nếu hai amp cách nhau hơn
+r1 + r2 + 2 bước (r1, r2 là bán kính vùng của hai amp) thì không có ô nào kề được vùng của cả hai. Khi đó bài toán
+tách thành hai bài riêng, và khoảng cách cụ thể không quan trọng, nên những nhóm amp như vậy cứ đặt cách xa nhau.
+Bố cục thật trên lưới 31 x 19 nào cũng là một lời giải trên mặt phẳng, nên cận tính trên mặt phẳng là cận dưới.
+
+Ở cấp 10 có 205.698.756 cách đặt 5 amp liền thành một nhóm, cộng thêm các cách tách thành nhiều nhóm. Qua bộ lọc
+thì còn 10.376 cách. CP-SAT cho thấy 10.373 cách không đạt được 24 center, 3 cách còn lại đạt đúng 24 mà không
+xuống được 23. Vậy cấp 10 cần đúng 24 center. Ở cấp 8 có 816.864 cách đặt 4 amp liền thành một nhóm. Với giới hạn
+26 center thì chỉ 2 cách qua được bộ lọc, và cả hai đều không khả thi, nên cấp 8 cần đúng 27 center. Chạy lại bằng
+`.\gradlew.bat experiment --args="sweep 10 24 60 2 8"` (cấp 8 thì `sweep 8 26 60 2 8`). Danh sách cách đặt qua bộ
+lọc và kết quả từng cách được ghi vào `.local/`, nên chạy lại sau khi bị dừng thì không phải giải lại từ đầu. Để
+chắc chắn quy trình không "chứng minh" bừa, chạy với giới hạn bằng đáp án (`sweep 8 27 ...`) thì phải ra cách khả
+thi.
 
 ## Kết quả lưu ra file
 
