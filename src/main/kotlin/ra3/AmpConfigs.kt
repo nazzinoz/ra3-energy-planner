@@ -2,13 +2,35 @@
 // Redelmeier, gốc là amp nhỏ nhất theo thứ tự (y, x, loại)). Hai amp "chạm nhau" khi có một ô nằm trong hoặc kề
 // vùng của cả hai, tức là khoảng cách hai amp không quá r1 + r2 + 2. Hai nhóm amp không chạm nhau thì bài toán
 // số center tách thành hai bài riêng, nên khoảng cách cụ thể giữa hai nhóm như vậy không quan trọng.
-package ra3.experiments
+package ra3
 
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 class AmpSpot(val type: Int, val x: Int, val y: Int)
+
+// Khoá chuẩn theo 8 phép xoay, lật và phép tịnh tiến.
+fun canonicalKey(spots: List<AmpSpot>): String {
+    var best: String? = null
+    for (s in 0 until 8) {
+        val moved = spots.map { p ->
+            var x = p.x
+            var y = p.y
+            if (s and 1 == 1) x = -x
+            if (s and 2 == 2) y = -y
+            if (s and 4 == 4) { val t = x; x = y; y = t }
+            Triple(p.type, x, y)
+        }
+        val minX = moved.minOf { it.second }
+        val minY = moved.minOf { it.third }
+        val key = moved.map { Triple(it.first, it.second - minX, it.third - minY) }
+            .sortedWith(compareBy({ it.first }, { it.third }, { it.second }))
+            .joinToString(";") { "${it.first},${it.second},${it.third}" }
+        if (best == null || key < best) best = key
+    }
+    return best!!
+}
 
 // Đỉnh mã hoá thành số nguyên: loại * SPAN^2 + (x + OFF) * SPAN + (y + OFF).
 private const val SPAN = 256
@@ -33,6 +55,9 @@ class AmpConfigEnumerator(private val radii: IntArray, private val counts: IntAr
 
     private fun allowed(type: Int, x: Int, y: Int, rootType: Int) =
         y > 0 || (y == 0 && x > 0) || (y == 0 && x == 0 && type > rootType)
+
+    // Đặt thành true (từ visitor) thì mọi luồng dừng liệt kê sớm.
+    @Volatile var stopped = false
 
     // Gọi visitor với mọi tập liên thông có đúng counts[t] amp loại t. Mỗi luồng có visitor riêng; mảng truyền vào
     // visitor dùng lại giữa các lần gọi.
@@ -114,6 +139,7 @@ class AmpConfigEnumerator(private val radii: IntArray, private val counts: IntAr
         var lastLogged = 0
 
         fun recurse(size: Int, length: Int, visit: (Array<AmpSpot>) -> Unit) {
+            if (stopped) return
             if (size == total) {
                 for (i in 0 until total) spots[i] = AmpSpot(typeOf(chosen[i]), xOf(chosen[i]), yOf(chosen[i]))
                 @Suppress("UNCHECKED_CAST")

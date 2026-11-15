@@ -95,4 +95,20 @@ class CentersTest {
             if (level == 10) assertTrue(reduced.centers.size <= 34, "cấp 10 còn ${reduced.centers.size} center")
         }
     }
+
+    // Anneal với amp đứng yên ở một cách đặt amp của cấp 10 mà CP-SAT đã cho biết đạt được 24 center: xuất phát từ
+    // center dày đặc, phải ra đúng 24 center ở mức trần 6690.
+    @Test
+    fun reduceAtFixedAmpsReaches24() {
+        val pieces = defaultPieces(10)
+        fun amp(id: String, x: Int, y: Int) = pieces.first { it.id == id }.let { PlacedPiece(x + 8, y + 4, it.id, it.level) }
+        val amps = listOf(amp("effAmp", 0, 0), amp("amp", 4, 2), amp("amp", 1, 5), amp("amp", -2, 8), amp("effAmp", -4, 4))
+        val layout = assertNotNull(reduceCentersAtAmps(pieces, amps, denseCenters(amps), 6690.0,
+            iterations = 3_000_000, timeLimitMs = 60_000))
+        val evaluation = evaluateLayout(layout)
+        assertEquals(0, evaluation.inactive)
+        assertEquals(6690.0, evaluation.energy, 1e-6)
+        assertEquals(24, layout.centers.size)
+        assertTrue(amps.all { a -> layout.pieces.any { it.id == a.id && it.x == a.x && it.y == a.y } })
+    }
 }

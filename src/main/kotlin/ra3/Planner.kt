@@ -264,7 +264,7 @@ class Planner(private val resultsDir: File, private val seedsDir: File? = null) 
         )
         val thread = Thread(null, {
             try {
-                runSolver(input, savedLayout, control, seedLayout) { onMessage(current, it) }
+                runSolver(input, savedLayout, control, seedLayout, centerSweep = true) { onMessage(current, it) }
             } catch (_: SolverControl.Cancelled) {
                 // Lượt bị dừng từ server.
             }

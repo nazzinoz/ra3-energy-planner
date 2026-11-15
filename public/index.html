@@ -248,6 +248,8 @@ function renderStats() {
     : p.phase === 'seed' ? `Tìm mốc ban đầu bằng simulated annealing (${p.run || 0}/${p.runs || '?'})`
     : p.phase === 'bound' ? 'Tính cận chia kho theo vùng'
     : p.phase === 'reduce' ? 'Dời refiner để bớt process center'
+    : p.phase === 'centers' ? (p.candidates < 0 ? `Liệt kê cách đặt amp có thể chỉ cần ${p.limit} process center (đang ${p.centers})`
+      : `Thử cách đặt amp có thể chỉ cần ${p.limit} process center: ${p.tried}/${p.candidates} (đang ${p.centers}, cận dưới ${p.lowerBound})`)
     : 'Duyệt theo phương pháp sinh';
   const bestEnergy = best?.energy ?? (p.best > 0 ? p.best : null);
   const upperBound = state.upperBound ?? state.ceiling;

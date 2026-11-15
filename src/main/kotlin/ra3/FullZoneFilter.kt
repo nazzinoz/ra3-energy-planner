@@ -8,7 +8,7 @@
 // w(c) / (4 - w(c)). Refiner cần k loại thì dùng k center khác nhau, nên gánh ít nhất tổng k phần nhỏ nhất trong
 // các ô kề nó. Cận dưới lãng phí = tổng phần thứ nhất của mọi refiner + các phần thứ hai nhỏ nhất của số refiner
 // cần từ 2 loại trở lên + các phần thứ ba nhỏ nhất của số refiner cần 3 loại.
-package ra3.experiments
+package ra3
 
 import kotlin.math.abs
 

@@ -5,8 +5,12 @@
 // Các nhóm amp không chạm nhau thì đặt cách xa nhau; khi đó số liệu của AmpFilter là tổng của từng nhóm.
 package ra3.experiments
 
+import ra3.AmpConfigEnumerator
+import ra3.AmpFilter
+import ra3.AmpSpot
 import ra3.Kind
 import ra3.Piece
+import ra3.canonicalKey
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
@@ -15,28 +19,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 class AmpConfig(val spots: List<AmpSpot>)
-
-// Khoá chuẩn theo 8 phép xoay, lật và phép tịnh tiến.
-fun canonicalKey(spots: List<AmpSpot>): String {
-    var best: String? = null
-    for (s in 0 until 8) {
-        val moved = spots.map { p ->
-            var x = p.x
-            var y = p.y
-            if (s and 1 == 1) x = -x
-            if (s and 2 == 2) y = -y
-            if (s and 4 == 4) { val t = x; x = y; y = t }
-            Triple(p.type, x, y)
-        }
-        val minX = moved.minOf { it.second }
-        val minY = moved.minOf { it.third }
-        val key = moved.map { Triple(it.first, it.second - minX, it.third - minY) }
-            .sortedWith(compareBy({ it.first }, { it.third }, { it.second }))
-            .joinToString(";") { "${it.first},${it.second},${it.third}" }
-        if (best == null || key < best) best = key
-    }
-    return best!!
-}
 
 // Mọi cách chia multiset counts thành các nhóm khác rỗng, không phân biệt thứ tự các nhóm.
 private fun partitions(counts: IntArray): List<List<IntArray>> {

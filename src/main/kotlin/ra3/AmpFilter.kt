@@ -13,7 +13,7 @@
 //   là refiner kề một center có g >= 1. Số ô trống không quá (số ô dùng được) - (số refiner) - N + g0Out + (số
 //   center có g >= 1 nằm ngoài vùng). Bộ lọc tìm xem có chọn được các center có g >= 1, tổng g không quá budget,
 //   cùng các ô trống trong giới hạn đó, phủ hết ô xấu hay không.
-package ra3.experiments
+package ra3
 
 class AmpFilter(private val radii: IntArray, private val refiners: Int, private val maxCenters: Int, private val demand: Int) {
     // Đủ chỗ cho các nhóm amp đặt cách nhau 100 ô theo trục x (AmpSweep.kt).
@@ -83,9 +83,12 @@ class AmpFilter(private val radii: IntArray, private val refiners: Int, private 
             badCells[badCount++] = i
         }
         shareBound = shareBound()
-        for (n in minCenters..maxCenters) if (acceptsWithCover(n)) return true
+        for (n in minCenters..maxCenters) if (acceptsWithCover(n)) { passedAt = n; return true }
         return false
     }
+
+    // Số center nhỏ nhất mà lần passes gần nhất (trả về true) chấp nhận.
+    var passedAt = 0; private set
 
     // Cận dưới cho tổng lãng phí, đơn vị 1/6. Ô xấu x nếu là refiner thì kề một center c có g(c) >= 1, và c kích hoạt
     // tối đa 4 - g(c) refiner, nên chia g(c) cho các refiner đó thì x gánh ít nhất g(c) / (4 - g(c)). Có đúng

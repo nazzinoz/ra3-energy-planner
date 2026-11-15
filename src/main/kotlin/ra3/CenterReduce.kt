@@ -243,7 +243,11 @@ private fun nearCell(cell: Int, radius: Int, rng: Mulberry32): Int {
 
 // Một lượt anneal từ bố cục start, tối đa iterations vòng hoặc timeLimitMs mili giây (không tính thời gian tạm
 // dừng). Trả về bố cục ít center nhất có năng lượng không thấp hơn target, hoặc null nếu không có.
-private fun reduceRun(start: Layout, target: Double, iterations: Int, timeLimitMs: Long, rng: Mulberry32, checkpoint: () -> Long): Layout? {
+// moveAmps = false thì amp đứng yên, chỉ center đổi; refiner trong start chỉ dùng để đếm loại, không dùng vị trí.
+private fun reduceRun(
+    start: Layout, target: Double, iterations: Int, timeLimitMs: Long, rng: Mulberry32, checkpoint: () -> Long,
+    moveAmps: Boolean = true,
+): Layout? {
     val refinerPieces = start.pieces.filter { BUILDING_BY_ID.getValue(it.id).kind == Kind.REFINER }
     val types = refinerPieces.groupBy { it.id to it.level }.map { (key, list) ->
         val b = BUILDING_BY_ID.getValue(key.first)
@@ -321,7 +325,7 @@ private fun reduceRun(start: Layout, target: Double, iterations: Int, timeLimitM
         if (count == 0) break
         val move = rng.next()
         if (move < AMP_SHIFT_RATE) {
-            if (amps.isEmpty()) continue
+            if (amps.isEmpty() || !moveAmps) continue
             val (vx, vy) = AMP_STEPS[pick(AMP_STEPS.size, rng)]
             if (!shiftAmp(pick(amps.size, rng), vx, vy)) continue
         } else if (move < 0.3) {
@@ -382,10 +386,10 @@ fun reduceCenters(
             for (run in 0 until restarts) launch {
                 val context = coroutineContext
                 val rng = Mulberry32(round * 1_000_003 + run * 6271 + 101)
-                results[run] = reduceRun(start, evaluation.energy, iterations, timeLimitMs, rng) {
+                results[run] = reduceRun(start, evaluation.energy, iterations, timeLimitMs, rng, checkpoint = {
                     context.ensureActive()
                     checkpoint()
-                }?.let { minimizeCenters(it) }
+                })?.let { minimizeCenters(it) }
             }
         }
         for (result in results) {
@@ -395,4 +399,73 @@ fun reduceCenters(
         }
     }
     return best
+}
+
+// Center dày đặc quanh các amp, làm điểm xuất phát khi chưa có bố cục nào với các amp đó: mọi ô cách một amp không
+// quá bán kính + 1 (vùng và vành ngoài) có x + y chẵn, loại x mod 3. Ô lẻ nào cũng kề đủ ba loại.
+fun denseCenters(amps: List<PlacedPiece>): List<PlacedCenter> {
+    val ampCells = amps.mapTo(HashSet()) { it.y * GRID_WIDTH + it.x }
+    val result = ArrayList<PlacedCenter>()
+    for (y in 0 until GRID_HEIGHT) for (x in 0 until GRID_WIDTH) {
+        if ((x + y) % 2 != 0 || y * GRID_WIDTH + x in ampCells) continue
+        if (amps.none { abs(it.x - x) + abs(it.y - y) <= BUILDING_BY_ID.getValue(it.id).radius + 1 }) continue
+        result.add(PlacedCenter(x, y, x % 3))
+    }
+    return result
+}
+
+// Bố cục ít center nhất tìm được với amp đứng yên ở amps (vị trí trên lưới), xuất phát từ startCenters. Mỗi vòng chạy
+// restarts lượt song song từ bố cục tốt nhất của vòng trước. Trả về null nếu không lượt nào xếp được mọi refiner của
+// pieces với năng lượng không thấp hơn target.
+fun reduceCentersAtAmps(
+    pieces: List<Piece>,
+    amps: List<PlacedPiece>,
+    startCenters: List<PlacedCenter>,
+    target: Double,
+    restarts: Int = 16,
+    rounds: Int = 3,
+    iterations: Int = 300_000,
+    timeLimitMs: Long = 15_000,
+    seed: Int = 0,
+    checkpoint: () -> Long = { 0L },
+): Layout? {
+    var best: Layout? = null
+    var startFrom = startCenters
+    for (round in 0 until rounds) {
+        val from = startFrom
+        val results = arrayOfNulls<Layout>(restarts)
+        runBlocking(Dispatchers.Default) {
+            for (run in 0 until restarts) launch {
+                val context = coroutineContext
+                results[run] = reduceAtAmpsOnce(pieces, amps, from, target, iterations, timeLimitMs,
+                    seed * 7_919 + round * 1_000_003 + run * 6271 + 101) {
+                    context.ensureActive()
+                    checkpoint()
+                }
+            }
+        }
+        for (result in results) {
+            if (result == null || (best != null && result.centers.size >= best.centers.size)) continue
+            val check = evaluateLayout(result)
+            if (check.inactive == 0 && check.energy >= target - ENERGY_EPS) best = result
+        }
+        best?.let { startFrom = it.centers }
+    }
+    return best
+}
+
+// Một lượt anneal (một luồng) với amp đứng yên, như một lượt của reduceCentersAtAmps.
+fun reduceAtAmpsOnce(
+    pieces: List<Piece>,
+    amps: List<PlacedPiece>,
+    startCenters: List<PlacedCenter>,
+    target: Double,
+    iterations: Int,
+    timeLimitMs: Long,
+    seed: Int,
+    checkpoint: () -> Long,
+): Layout? {
+    val refiners = pieces.filter { it.kind == Kind.REFINER }.map { PlacedPiece(-1, -1, it.id, it.level) }
+    val start = Layout(refiners + amps, startCenters)
+    return reduceRun(start, target, iterations, timeLimitMs, Mulberry32(seed), checkpoint, moveAmps = false)?.let { minimizeCenters(it) }
 }

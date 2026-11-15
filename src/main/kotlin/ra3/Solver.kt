@@ -16,6 +16,7 @@ import kotlin.concurrent.withLock
 
 private const val EPS = 1e-9
 private const val BOUND_TIME_LIMIT_MS = 120_000L
+private const val CENTER_SWEEP_TIME_LIMIT_MS = 20 * 60_000L
 
 sealed interface SolverMessage {
     class Progress(val phase: String, val data: JsonObject) : SolverMessage
@@ -58,12 +59,22 @@ private fun progressJson(phase: String, build: kotlinx.serialization.json.JsonOb
 
 // seedLayout: bố cục mồi đọc từ ngoài (Planner), được đưa vào trước kết quả đã lưu. Nhờ vậy khi hai bố cục cùng
 // năng lượng, bố cục mồi được nhận, và Planner giữ bố cục nào cần ít center hơn khi ghi file.
-fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, seedLayout: Layout? = null, post: (SolverMessage) -> Unit) {
+// centerSweep: khi năng lượng đã chứng minh tối ưu mà số center còn trên cận dưới, chạy thêm sweepCenters
+// (CenterSweep.kt) trước khi kết thúc; mỗi bố cục ít center hơn được gửi bằng Best cùng năng lượng.
+fun runSolver(
+    input: Input,
+    savedLayout: Layout?,
+    control: SolverControl,
+    seedLayout: Layout? = null,
+    centerSweep: Boolean = false,
+    post: (SolverMessage) -> Unit,
+) {
     val pieces = toPieces(input)
     val ceiling = ceilingOf(pieces)
     val baseEnergy = baseEnergyOf(pieces)
     val amps = pieces.filter { it.kind == Kind.AMP }
     var bestEnergy = -1.0
+    var bestLayout: Layout? = null
     var upperBound = ceiling
     var upperBoundSource = "ceiling"
 
@@ -79,12 +90,35 @@ fun runSolver(input: Input, savedLayout: Layout?, control: SolverControl, seedLa
             reduceCenters(layout, checkpoint = { control.checkpoint() })
         }
         bestEnergy = evaluateLayout(reduced).energy
+        bestLayout = reduced
         post(SolverMessage.Best(bestEnergy, reduced, source))
         return true
     }
 
+    fun sweepCentersPhase() {
+        val layout = bestLayout ?: return
+        val lowerBound = centerLowerBound(input, bestEnergy)
+        if (layout.centers.size <= lowerBound) return
+        sweepCenters(
+            pieces, layout, lowerBound, CENTER_SWEEP_TIME_LIMIT_MS,
+            checkpoint = { control.checkpoint() },
+            onProgress = { p ->
+                post(progressJson("centers") {
+                    put("limit", p.limit); put("candidates", p.candidates); put("tried", p.tried); put("centers", p.centers)
+                    put("lowerBound", p.lowerBound)
+                    put("best", num(bestEnergy)); put("ceiling", num(ceiling)); put("baseEnergy", num(baseEnergy))
+                })
+            },
+            onBetter = { better ->
+                bestLayout = better
+                post(SolverMessage.Best(evaluateLayout(better).energy, better, "center-sweep"))
+            },
+        )
+    }
+
     fun finishIfReached(): Boolean {
         if (bestEnergy < upperBound - EPS) return false
+        if (centerSweep) sweepCentersPhase()
         post(SolverMessage.Done(proven = true, provenBy = upperBoundSource, upperBound = upperBound))
         return true
     }

@@ -4,6 +4,13 @@
 //   .\gradlew.bat experiment --args="offsets <cấp> <mốc> <depth> <giây mỗi trường hợp> [dx dy]"
 //   .\gradlew.bat experiment --args="fixed <cấp> <giây> [max=<số center>] [out=<file>] <id:x:y>... [id@x0:y0:x1:y1]..."
 //   .\gradlew.bat experiment --args="sweep <cấp> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]"
+//   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
+//   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="rank <cấp> <số center>"
+//   .\gradlew.bat experiment --args="screen <cấp> <số center> <mốc> <vòng lặp> <số mẫu>"
+//
+// centersweep, ampreduce, rank, screen: thử bước giảm center của server (CenterSweep.kt) mà không qua server; rank và
+// screen đọc kết quả sweep trong .local để xem cách đặt khả thi đứng ở đâu khi xếp theo bộ lọc hay theo anneal ngắn.
 //
 // fixed: số center ít nhất ở năng lượng tối ưu của cấp 8 hoặc 10 với amp đặt cố định (FixedAmps.kt), in bố cục
 // tìm được và ghi ra file nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), README mục Số center ít nhất.
@@ -24,8 +31,11 @@ import com.google.ortools.sat.CpModel
 import com.google.ortools.sat.CpSolver
 import com.google.ortools.sat.CpSolverSolutionCallback
 import com.google.ortools.sat.LinearExpr
+import ra3.AmpFilter
+import ra3.AmpSpot
 import ra3.BUILDINGS
 import ra3.BuildingInput
+import ra3.FullZoneFilter
 import ra3.Input
 import ra3.Kind
 import ra3.Layout
@@ -55,7 +65,11 @@ fun main(args: Array<String>) {
         "offsets" -> offsetsMain(args.drop(1))
         "fixed" -> fixedMain(args.drop(1))
         "sweep" -> sweepMain(args.drop(1))
-        else -> println("cần lệnh free hoặc offsets, xem đầu file Experiments.kt")
+        "ampreduce" -> ampReduceMain(args.drop(1))
+        "rank" -> rankMain(args.drop(1))
+        "screen" -> screenMain(args.drop(1))
+        "centersweep" -> centerSweepMain(args.drop(1))
+        else -> println("lệnh không có, xem đầu file Experiments.kt")
     }
 }
 
@@ -131,6 +145,122 @@ private fun sweepMain(args: List<String>) {
         zoneCapacityFor(baseLevel), log)
     log("khả thi $feasible, chưa giải xong $unknown")
     if (feasible == 0 && unknown == 0) log("mọi bố cục đạt năng lượng tối ưu cần hơn $maxCenters center")
+}
+
+// rank <cấp> <số center>: in số liệu bộ lọc của từng cách đặt trong .local/sweep-<cấp>-<số center>-configs.txt kèm
+// kết quả CP-SAT trong ...-results.txt, để xem cách khả thi đứng ở đâu khi xếp theo số liệu.
+private fun rankMain(args: List<String>) {
+    val baseLevel = args[0].toInt()
+    val maxCenters = args[1].toInt()
+    val pieces = coveredPieces(baseLevel)
+    val refiners = pieces.count { it.kind == Kind.REFINER }
+    val demand = pieces.filter { it.kind == Kind.REFINER }.sumOf { Integer.bitCount(it.needMask) }
+    val radii = intArrayOf(3, 2)
+    val status = java.io.File(".local/sweep-$baseLevel-$maxCenters-results.txt").readLines().filter { "\t" in it }
+        .associate { it.substringAfter("\t") to it.substringBefore("\t") }
+    val fullFilter = zoneCapacityFor(baseLevel)?.let { cap ->
+        FullZoneFilter(radii, cap, pieces.count { Integer.bitCount(it.needMask) >= 2 }, pieces.count { Integer.bitCount(it.needMask) == 3 }, 4 * maxCenters - demand)
+    }
+    println("status\tminN\tshare\tfullBound\tg0\tcovered\tcells\tg0Out\tspec")
+    for (line in java.io.File(".local/sweep-$baseLevel-$maxCenters-configs.txt").readLines().filter { it.isNotBlank() }) {
+        val spots = parseConfigSpec(line).spots.toTypedArray()
+        var minN = -1
+        for (n in (demand + 3) / 4..maxCenters) if (AmpFilter(radii, refiners, n, demand).passes(spots)) { minN = n; break }
+        val f = AmpFilter(radii, refiners, maxCenters, demand)
+        f.passes(spots)
+        val fb = fullFilter?.let { it.passes(spots); it.bestBound } ?: -1
+        println("${status[line] ?: "?"}\t$minN\t${f.shareBound}\t$fb\t${f.g0}\t${f.covered}\t${f.cells}\t${f.g0Out}\t$line")
+    }
+}
+
+// centersweep <cấp> [noreduce]: cấu hình mặc định, packZones rồi reduceCenters rồi sweepCenters như server làm khi không có kết
+// quả đã lưu, in tiến độ và thời gian từng bước.
+private fun centerSweepMain(args: List<String>) {
+    val baseLevel = args[0].toInt()
+    val stage = defaultStage(baseLevel)
+    val buildings = BUILDINGS.filter { isUnlocked(it, baseLevel, stage) }
+        .map { BuildingInput(it.id, deployLimit(it, baseLevel), maxBuildingLevel(it, baseLevel)) }
+    val input = Input(baseLevel, stage, buildings)
+    val pieces = toPieces(input)
+    var t = System.nanoTime()
+    fun lap(): String { val now = System.nanoTime(); val s = (now - t) / 1e9; t = now; return "%.1fs".format(s) }
+    val packed = ra3.packZones(pieces) ?: run { println("packZones không ra"); return }
+    println("packZones: ${evaluateLayout(packed).energy}, ${packed.centers.size} center, ${lap()}")
+    // noreduce: bỏ qua reduceCenters, để thử sweepCenters từ một bố cục còn nhiều center.
+    val reduced = if ("noreduce" in args) ra3.minimizeCenters(packed) else ra3.reduceCenters(packed)
+    val energy = evaluateLayout(reduced).energy
+    val lowerBound = ra3.centerLowerBound(input, energy)
+    println("reduceCenters: $energy, ${reduced.centers.size} center, cận dưới $lowerBound, ${lap()}")
+    val result = ra3.sweepCenters(pieces, reduced, lowerBound, 20 * 60_000L,
+        onProgress = { println("  tiến độ: mức ${it.limit}, ${it.tried}/${it.candidates}, ${it.centers} center, ${lap()}") },
+        onBetter = { println("  tốt hơn: ${it.centers.size} center, năng lượng ${evaluateLayout(it).energy}, ${lap()}") })
+    val check = evaluateLayout(result)
+    println("kết quả: ${result.centers.size} center, năng lượng ${check.energy}, refiner tắt ${check.inactive}")
+    layoutToText(result).forEach(::println)
+}
+
+// screen <cấp> <số center> <mốc> <vòng lặp> <số mẫu không khả thi>: chạy một lượt anneal ngắn (một luồng) cho mọi cách
+// khả thi trong ...-results.txt và một mẫu các cách không khả thi, in số center mỗi cách ra được.
+private fun screenMain(args: List<String>) {
+    val baseLevel = args[0].toInt()
+    val maxCenters = args[1].toInt()
+    val target = args[2].toDouble()
+    val iterations = args[3].toInt()
+    val sample = args[4].toInt()
+    val pieces = defaultPieces(baseLevel)
+    val ampPieces = pieces.filter { it.kind == Kind.AMP }
+    val byRadius = ampPieces.groupBy { it.radius }
+    val lines = java.io.File(".local/sweep-$baseLevel-$maxCenters-results.txt").readLines().filter { "\t" in it }
+    val feasible = lines.filter { !it.startsWith("INFEASIBLE") }.map { "OK\t" + it.substringAfter("\t") }
+    val infeasible = lines.filter { it.startsWith("INFEASIBLE") }.shuffled(java.util.Random(1)).take(sample).map { "NO\t" + it.substringAfter("\t") }
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
+    val start = System.nanoTime()
+    val futures = (feasible + infeasible).map { line ->
+        pool.submit<String> {
+            val config = parseConfigSpec(line.substringAfter("\t"))
+            val radii = intArrayOf(3, 2)
+            val minX = config.spots.minOf { it.x - radii[it.type] - 1 }
+            val minY = config.spots.minOf { it.y - radii[it.type] - 1 }
+            val amps = config.spots.map { s -> val p = byRadius.getValue(radii[s.type])[0]; PlacedPiece(s.x - minX, s.y - minY, p.id, p.level) }
+            val counts = (0 until 2).map { seed ->
+                ra3.reduceCentersAtAmps(pieces, amps, ra3.denseCenters(amps), target, restarts = 1, rounds = 1, iterations = iterations,
+                    timeLimitMs = 600_000, seed = seed)?.centers?.size ?: 99
+            }
+            "${line.substringBefore("\t")}\t${counts.min()}\t${counts.joinToString(",")}\t${line.substringAfter("\t")}"
+        }
+    }
+    val results = futures.map { it.get() }
+    pool.shutdown()
+    results.sortedBy { it.split("\t")[1].toInt() }.forEach(::println)
+    println("%.1fs".format((System.nanoTime() - start) / 1e9))
+}
+
+// ampreduce <cấp> <mốc> <vòng lặp> <id:x:y>...: chạy reduceCentersAtAmps với amp cố định (toạ độ tương đối, tự dời
+// vào lưới), xuất phát từ denseCenters. Thử xem anneal không dùng CP-SAT có ra được số center ít nhất không.
+private fun ampReduceMain(args: List<String>) {
+    val baseLevel = args[0].toInt()
+    val target = args[1].toDouble()
+    val iterations = args[2].toInt()
+    val pieces = defaultPieces(baseLevel)
+    val ampPieces = pieces.filter { it.kind == Kind.AMP }
+    fun opt(name: String, default: Int) = args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")?.toInt() ?: default
+    val restarts = opt("r", 16)
+    val rounds = opt("k", 3)
+    val seeds = opt("s", 1)
+    val specs = args.drop(3).filter { "=" !in it }.map { val (id, x, y) = it.split(":"); Triple(ampPieces.first { p -> p.id == id }, x.toInt(), y.toInt()) }
+    val minX = specs.minOf { it.second - it.first.radius - 1 }
+    val minY = specs.minOf { it.third - it.first.radius - 1 }
+    val amps = specs.map { PlacedPiece(it.second - minX, it.third - minY, it.first.id, it.first.level) }
+    for (seed in 0 until seeds) {
+        val start = System.nanoTime()
+        val layout = ra3.reduceCentersAtAmps(pieces, amps, ra3.denseCenters(amps), target, restarts = restarts, rounds = rounds,
+            iterations = iterations, timeLimitMs = 600_000, seed = seed)
+        val seconds = (System.nanoTime() - start) / 1e9
+        if (layout == null) { println("seed $seed: không xếp được, %.1fs".format(seconds)); continue }
+        val evaluation = evaluateLayout(layout)
+        println("seed $seed: ${layout.centers.size} center, năng lượng ${evaluation.energy}, refiner tắt ${evaluation.inactive}, %.1fs".format(seconds))
+        if (seeds == 1) layoutToText(layout).forEach(::println)
+    }
 }
 
 // fixed <cấp> <giây> <id:x:y>...: số center ít nhất ở năng lượng tối ưu (coveredPieces) với amp đặt cố định.

@@ -12,7 +12,7 @@ loại process center nó cần, một center dùng chung cho mọi refiner kề
 amp thì chỉ lấy hệ số lớn nhất. Hai quy tắc cuối không có trong data game, user đã kiểm tra
 trong game. Nếu game chạy khác thì sửa đồng thời `evaluateLayout` trong `Model.kt`, `isActive` và
 `refinerFactor` trong `Anneal.kt`, `factorAt` và `assignCenters` trong `Search.kt`, `ZoneBound.kt`,
-`ZonePack.kt`, `minimizeCenters` trong `Centers.kt`, `recomputeFactors`, `refresh` và `evaluate` trong `CenterReduce.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `results/` khi đó không còn đúng.
+`ZonePack.kt`, `minimizeCenters` trong `Centers.kt`, `recomputeFactors`, `refresh` và `evaluate` trong `CenterReduce.kt`, `AmpFilter.kt`, `FullZoneFilter.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `results/` khi đó không còn đúng.
 
 Số liệu công trình lấy từ data bản CN (`sandbox_perm_table.json`, `skill_table.json`, `range_table.json`
 của repo Kengxxiao/ArknightsGameData, chủ đề `sandbox_2`), tên lấy theo bản Global. Data bản Global trong
@@ -46,7 +46,7 @@ nếu chỉ đếm số refiner thì cận ra 1610,8, vì nó không biết vùn
 được tối đa 6 refiner cần hai loại center. Chỗ còn hở là cấu hình mà cận lỏng do nó chỉ đếm số center kề
 chứ không xét loại center, và cấu hình mà `splitPack` không lấp đầy được các vùng (tới giờ chưa gặp cả hai).
 
-Số center ít nhất có chứng minh riêng: cấu hình mặc định cấp 6 cần đúng 14 center ở 1672, cấp 7 cần đúng 20 ở 2182, cấp 8 cần đúng 27 ở 4212, cấp 10 cần đúng 24 ở 6690 (lập luận ở `README.md`, mục Số center ít nhất). Phần giải bằng máy nằm ở `src/experiments`, một source set riêng dùng OR-Tools CP-SAT mà server không phụ thuộc, chạy bằng `.\gradlew.bat experiment`. Cấp 6 và 7 dùng mô hình theo độ lệch (`offsets`), chỉ dùng được cho cấu hình có đúng 2 amp. Cấp 8 và 10 dùng lệnh `sweep`: duyệt mọi cách đặt amp, lọc bằng `AmpFilter` (và `FullZoneFilter` khi mọi vùng phải đầy), rồi giải từng cách còn lại bằng `fixedAmpsBound`. Lệnh này hiện chỉ viết cho cấu hình mặc định cấp 8 và 10 (`coveredPieces`, `zoneCapacityFor` trong `Experiments.kt`), vì cần biết refiner nào nằm trong vùng ở năng lượng tối ưu. Mô hình và bộ lọc phải luôn là relaxation: bố cục thật nào cũng phải là một lời giải của mô hình với cùng số center, và bộ lọc chỉ được loại cách đặt amp khi chứng minh được nó cần nhiều center hơn giới hạn. Kiểm tra: với độ lệch (3,3), `offsets` phải ra đúng 14 ở cấp 6 và 20 ở cấp 7; `sweep` chạy với giới hạn bằng đáp án (`sweep 8 27`, `sweep 10 24`) phải ra cách khả thi, và cách đặt amp của bố cục đã biết phải qua bộ lọc (lệnh tự in dòng kiểm tra này). Server không chạy CP-SAT, nên cận đã chứng minh được ghi tay vào `PROVEN_CENTER_BOUNDS` trong `Centers.kt`, kèm mốc năng lượng mà cận đúng. Chỉ thêm một mục vào đó khi lệnh in ra dòng cận dưới chung, tức là mọi trường hợp đều OPTIMAL hoặc INFEASIBLE, không còn UNKNOWN.
+Số center ít nhất có chứng minh riêng: cấu hình mặc định cấp 6 cần đúng 14 center ở 1672, cấp 7 cần đúng 20 ở 2182, cấp 8 cần đúng 27 ở 4212, cấp 10 cần đúng 24 ở 6690 (lập luận ở `README.md`, mục Số center ít nhất). Phần giải bằng máy nằm ở `src/experiments`, một source set riêng dùng OR-Tools CP-SAT mà server không phụ thuộc, chạy bằng `.\gradlew.bat experiment`. Cấp 6 và 7 dùng mô hình theo độ lệch (`offsets`), chỉ dùng được cho cấu hình có đúng 2 amp. Cấp 8 và 10 dùng lệnh `sweep`: duyệt mọi cách đặt amp, lọc bằng `AmpFilter` (và `FullZoneFilter` khi mọi vùng phải đầy), rồi giải từng cách còn lại bằng `fixedAmpsBound`. Lệnh này hiện chỉ viết cho cấu hình mặc định cấp 8 và 10 (`coveredPieces`, `zoneCapacityFor` trong `Experiments.kt`), vì cần biết refiner nào nằm trong vùng ở năng lượng tối ưu. `AmpFilter`, `FullZoneFilter` và bộ liệt kê `AmpConfigs.kt` nằm ở `src/main` vì server cũng dùng chúng để chọn cách đặt amp thử trước (`CenterSweep.kt`), nhưng server không dựa vào chúng để chứng minh gì. Mô hình và bộ lọc phải luôn là relaxation: bố cục thật nào cũng phải là một lời giải của mô hình với cùng số center, và bộ lọc chỉ được loại cách đặt amp khi chứng minh được nó cần nhiều center hơn giới hạn. Kiểm tra: với độ lệch (3,3), `offsets` phải ra đúng 14 ở cấp 6 và 20 ở cấp 7; `sweep` chạy với giới hạn bằng đáp án (`sweep 8 27`, `sweep 10 24`) phải ra cách khả thi, và cách đặt amp của bố cục đã biết phải qua bộ lọc (lệnh tự in dòng kiểm tra này). Server không chạy CP-SAT, nên cận đã chứng minh được ghi tay vào `PROVEN_CENTER_BOUNDS` trong `Centers.kt`, kèm mốc năng lượng mà cận đúng. Chỉ thêm một mục vào đó khi lệnh in ra dòng cận dưới chung, tức là mọi trường hợp đều OPTIMAL hoặc INFEASIBLE, không còn UNKNOWN.
 
 Những hướng đã thử mà không giúp chứng minh:
 
@@ -82,11 +82,15 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 - `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
 - `centerLowerBound` phải ra 11, 20, 23 ở cấp 6, 8, 10; cao hơn là cận sai, vì cận này phải đúng với mọi bố cục có tất cả refiner hoạt động. Bản nhận cả năng lượng phải ra 14 ở cấp 6 với 1672, 20 ở cấp 7 với 2182, 27 ở cấp 8 với 4212 và 24 ở cấp 10 với 6690, còn dưới mốc thì bằng cận đơn giản.
 - `reduceCenters` chạy trên bố cục `packZones` ở cấp 6, 7, 8, 10 phải giữ mọi refiner hoạt động, năng lượng không giảm, không nhiều center hơn `minimizeCenters`, ra đúng 14 center ở cấp 6 và 20 ở cấp 7, và ở cấp 10 không quá 34 center (số center của kết quả đã lưu trước khi có bước này). Bước này dừng theo số vòng lặp nên kết quả không đổi giữa các lần chạy; chỉ khi máy quá chậm, chạm giới hạn 15 giây mỗi lượt, thì kết quả mới phụ thuộc tốc độ máy.
+- `reduceCentersAtAmps` với amp đứng yên ở cách đặt `effAmp:0:0 amp:4:2 amp:1:5 amp:-2:8 effAmp:-4:4` của cấp 10, xuất phát từ `denseCenters`, phải ra đúng 24 center ở 6690.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
 `zone-capacity` và `ceiling`. Cấu hình amp khác hệ số ở trên phải ra `zone-capacity` với 6510. Cấp 6 và cấp 7
 phải ra `centersProven: true` với 14 và 20 center; cấp 8 và cấp 10 cũng vậy với 27 và 24 center (kết quả đã lưu
-có sẵn bố cục đó, server chỉ giữ lại).
+có sẵn bố cục đó, server chỉ giữ lại). Chạy ở thư mục nháp không có kết quả đã lưu hay bố cục mồi thì cấp 8 vẫn phải
+ra 27 center, còn cấp 10 phải ra 24 nhờ bước thử cách đặt amp (`CenterSweep.kt`, source `center-sweep`). Sửa bước
+đó thì chạy `.\gradlew.bat experiment --args="centersweep 10"` (cấp 8 thì `centersweep 8 noreduce`, để bước đó
+chạy từ một bố cục còn nhiều center).
 
 Muốn thử giao diện thì chụp bằng Chrome headless với `--timeout`. Kết nối SSE không bao giờ đóng, nên
 `--virtual-time-budget` làm Chrome treo.
