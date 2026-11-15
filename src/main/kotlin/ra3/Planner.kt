@@ -310,7 +310,8 @@ class Planner(private val resultsDir: File, private val seedsDir: File? = null) 
             .sortedWith(compareBy<JsonObject> { it.double("baseLevel") ?: 0.0 }.thenBy { it.string("key") ?: "" })
         return JsonArray(results.map { r ->
             buildJsonObject {
-                for (field in listOf("key", "baseLevel", "energy", "upperBound", "proven", "provenBy", "updatedAt")) {
+                for (field in listOf("key", "baseLevel", "energy", "upperBound", "proven", "provenBy",
+                    "centers", "centersLowerBound", "centersProven", "updatedAt")) {
                     put(field, r[field] ?: JsonNull)
                 }
             }
