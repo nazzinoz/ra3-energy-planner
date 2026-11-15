@@ -3,7 +3,7 @@
 Server tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I của
 Reclamation Algorithm 3 (Relaunch Anchor, Arknights). Bố cục nằm trên lưới 31 x 19, đúng kích thước đo
 trong game, mỗi công trình chiếm 1 ô. Server chạy liên tục và đẩy tiến độ lên trang web theo thời gian
-thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành file JSON để chia sẻ.
+thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành file JSON trên máy chạy server.
 
 ## Chạy
 
@@ -110,7 +110,6 @@ cục nào cần ít center hơn.
 Muốn đưa vào server một bố cục tìm được ở chỗ khác, ví dụ bố cục do lệnh `fixed` trong `src/experiments` in ra,
 thì đặt nó vào `.local/seeds/<khoá>.json` dưới dạng `{"layout": ...}` rồi chạy cấu hình đó. Server nhận bố cục mồi
 trước kết quả đã lưu, cho nó qua bước giảm center như mọi nguồn khác, rồi ghi kết quả theo quy tắc ở đoạn trên.
-Bố cục 27 center của cấp 8 và 24 center của cấp 10 trong `results/` được đưa vào theo cách này.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
@@ -246,7 +245,8 @@ thi.
 
 ## Kết quả lưu ra file
 
-Mỗi cấu hình có một file `results/<khoá>.json`. Khoá ghép từ số lượng và cấp của từng công trình, ví dụ
+Mỗi cấu hình có một file `.local/results/<khoá>.json`. Thư mục này không track trong git, nên mỗi máy giữ
+kết quả của riêng nó. Khoá ghép từ số lượng và cấp của từng công trình, ví dụ
 `wood-12x5_stone-12x5_..._effAmp-2x5`. Cấp căn cứ không thuộc khoá, vì nó không làm bài toán khác đi.
 
 File được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Kết quả có
@@ -256,8 +256,7 @@ và k/N trong file là của lượt gần nhất.
 Mỗi file chứa bố cục (`layout`), bản vẽ bằng chữ để dán vào tin nhắn (`layoutText`), năng lượng, mức
 trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của nó (`upperBoundSource`), `proven` và
 `provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-capacity` nếu
-chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Khi chia sẻ thì lọc lấy những file có
-`proven: true`. File còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`),
+chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. File còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`),
 và `centersProven` là `true` khi mọi refiner hoạt động và số center bằng cận dưới. Cận dưới là cận đã chứng
 minh riêng trong `PROVEN_CENTER_BOUNDS` nếu cấu hình có trong đó và năng lượng đạt mốc của nó, không thì là cận
 đơn giản.
