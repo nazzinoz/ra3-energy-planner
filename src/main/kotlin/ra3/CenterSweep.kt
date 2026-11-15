@@ -181,9 +181,9 @@ fun sweepCenters(
     return best
 }
 
-// Đặt cách đặt amp (toạ độ tương đối) lên bản đồ: thử 8 phép xoay, lật cùng mọi phép tịnh tiến giữ cả vùng lẫn vành
-// ngoài trong lưới, amp nằm trên ô đặt được; chọn chỗ có nhiều ô đặt được nhất trong vùng và vành ngoài, bằng nhau thì
-// lấy chỗ thử trước. Null nếu không chỗ nào hợp.
+// Đặt cách đặt amp (toạ độ tương đối) lên bản đồ: thử 8 phép xoay, lật cùng mọi phép tịnh tiến mà amp nằm trên ô đặt
+// được; chọn chỗ có nhiều ô đặt được nhất trong vùng và vành ngoài, bằng nhau thì lấy chỗ thử trước. Vùng và vành ngoài
+// được vươn ra ngoài lưới, ô ngoài lưới tính như ô không đặt được. Null nếu không chỗ nào hợp.
 private fun placeOnBoard(spots: Array<AmpSpot>, kinds: List<Piece>, radii: IntArray, board: Board): List<PlacedPiece>? {
     var best: List<PlacedPiece>? = null
     var bestOpen = -1
@@ -198,11 +198,10 @@ private fun placeOnBoard(spots: Array<AmpSpot>, kinds: List<Piece>, radii: IntAr
             if (s and 4 == 4) { val t = x; x = y; y = t }
             Triple(p.type, x, y)
         }
-        val minX = moved.minOf { it.second - radii[it.first] - 1 }
-        val maxX = moved.maxOf { it.second + radii[it.first] + 1 }
-        val minY = moved.minOf { it.third - radii[it.first] - 1 }
-        val maxY = moved.maxOf { it.third + radii[it.first] + 1 }
-        if (maxX - minX >= GRID_WIDTH || maxY - minY >= GRID_HEIGHT) continue
+        val minX = moved.minOf { it.second }
+        val maxX = moved.maxOf { it.second }
+        val minY = moved.minOf { it.third }
+        val maxY = moved.maxOf { it.third }
         for (oy in -minY..GRID_HEIGHT - 1 - maxY) for (ox in -minX..GRID_WIDTH - 1 - maxX) {
             if (moved.any { !board.isOpen(it.second + ox, it.third + oy) }) continue
             stamp++
@@ -213,6 +212,7 @@ private fun placeOnBoard(spots: Array<AmpSpot>, kinds: List<Piece>, radii: IntAr
                     if (abs(dx) + abs(dy) > reach) continue
                     val x = ax + ox + dx
                     val y = ay + oy + dy
+                    if (x !in 0 until GRID_WIDTH || y !in 0 until GRID_HEIGHT) continue
                     val cell = y * GRID_WIDTH + x
                     if (mark[cell] == stamp) continue
                     mark[cell] = stamp
