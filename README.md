@@ -244,8 +244,10 @@ Bố cục thật trên lưới 31 x 19 nào cũng là một lời giải trên 
 Ở cấp 10 có 205.698.756 cách đặt 5 amp liền thành một nhóm, cộng thêm các cách tách thành nhiều nhóm. Qua bộ lọc
 thì còn 10.376 cách. CP-SAT cho thấy 10.373 cách không đạt được 24 center, 3 cách còn lại đạt đúng 24 mà không
 xuống được 23. Vậy trên lưới chữ nhật, cấp 10 cần đúng 24 center. Trên bản đồ thật thì 24 vẫn là cận dưới, nhưng
-cả 3 cách đặt đó đều không nằm gọn được: đặt thế nào cũng có ô bị chặn trong vùng amp hoặc ở vành ngoài. Server
-mới tìm ra bố cục 25 center trên bản đồ thật. Ở cấp 8 có 816.864 cách đặt 4 amp liền thành một nhóm. Với giới hạn
+cả 3 cách đặt đó đều không nằm gọn được: đặt thế nào cũng có ô bị chặn trong vùng amp hoặc ở vành ngoài. Hai trong
+ba cách đặt được lên bản đồ với vùng amp nằm trọn trên ô đặt được, chỉ vướng ô bị chặn ở vành ngoài, và simulated
+annealing với amp đứng yên ở một vị trí của cách thứ ba ra bố cục 24 center. Vậy trên bản đồ thật cấp 10 cũng cần
+đúng 24 center. Ở cấp 8 có 816.864 cách đặt 4 amp liền thành một nhóm. Với giới hạn
 26 center thì chỉ 2 cách qua được bộ lọc, và cả hai đều không khả thi, nên cấp 8 cần đúng 27 center. Chạy lại bằng
 `.\gradlew.bat experiment --args="sweep 10 24 60 2 8"` (cấp 8 thì `sweep 8 26 60 2 8`). Danh sách cách đặt qua bộ
 lọc và kết quả từng cách được ghi vào `.local/`, nên chạy lại sau khi bị dừng thì không phải giải lại từ đầu. Để
