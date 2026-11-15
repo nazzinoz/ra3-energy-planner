@@ -12,7 +12,7 @@ loại process center nó cần, một center dùng chung cho mọi refiner kề
 amp thì chỉ lấy hệ số lớn nhất. Hai quy tắc cuối không có trong data game, user đã kiểm tra
 trong game. Nếu game chạy khác thì sửa đồng thời `evaluateLayout` trong `Model.kt`, `isActive` và
 `refinerFactor` trong `Anneal.kt`, `factorAt` và `assignCenters` trong `Search.kt`, `ZoneBound.kt`,
-`ZonePack.kt`, `minimizeCenters` trong `Centers.kt`, `isActive` và `factor` trong `CenterReduce.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `results/` khi đó không còn đúng.
+`ZonePack.kt`, `minimizeCenters` trong `Centers.kt`, `recomputeFactors`, `refresh` và `evaluate` trong `CenterReduce.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `results/` khi đó không còn đúng.
 
 Số liệu công trình lấy từ data bản CN (`sandbox_perm_table.json`, `skill_table.json`, `range_table.json`
 của repo Kengxxiao/ArknightsGameData, chủ đề `sandbox_2`), tên lấy theo bản Global. Data bản Global trong
@@ -46,13 +46,15 @@ nếu chỉ đếm số refiner thì cận ra 1610,8, vì nó không biết vùn
 được tối đa 6 refiner cần hai loại center. Chỗ còn hở là cấu hình mà cận lỏng do nó chỉ đếm số center kề
 chứ không xét loại center, và cấu hình mà `splitPack` không lấp đầy được các vùng (tới giờ chưa gặp cả hai).
 
-Số center ít nhất có chứng minh riêng: cấp 6 mặc định cần đúng 14 center ở 1672 (lập luận ở `README.md`, mục Số center ít nhất). Phần giải bằng máy nằm ở `src/experiments`, một source set riêng dùng OR-Tools CP-SAT mà server không phụ thuộc, chạy bằng `.\gradlew.bat experiment`. Mô hình trong đó chỉ dùng được cho cấu hình có đúng 2 amp. Mô hình phải luôn là relaxation: bố cục thật nào cũng phải là một lời giải của mô hình với cùng số center, và với độ lệch (3,3) mô hình phải ra đúng 14, bằng số center của một bố cục có thật.
+Số center ít nhất có chứng minh riêng: cấp 6 mặc định cần đúng 14 center ở 1672, cấp 7 cần đúng 20 ở 2182 (lập luận ở `README.md`, mục Số center ít nhất). Phần giải bằng máy nằm ở `src/experiments`, một source set riêng dùng OR-Tools CP-SAT mà server không phụ thuộc, chạy bằng `.\gradlew.bat experiment`. Mô hình theo độ lệch chỉ dùng được cho cấu hình có đúng 2 amp. Mô hình phải luôn là relaxation: bố cục thật nào cũng phải là một lời giải của mô hình với cùng số center, và với độ lệch (3,3) mô hình phải ra đúng 14 ở cấp 6 và 20 ở cấp 7, bằng số center của bố cục server dựng ra. Server không chạy CP-SAT, nên cận đã chứng minh được ghi tay vào `PROVEN_CENTER_BOUNDS` trong `Centers.kt`, kèm mốc năng lượng mà cận đúng. Chỉ thêm một mục vào đó khi lệnh `offsets` in ra dòng cận dưới chung, tức là mọi trường hợp đều OPTIMAL hoặc INFEASIBLE.
 
 Những hướng đã thử mà không giúp chứng minh:
 
 - Bộ duyệt theo phương pháp sinh trên lưới 31 x 19 có số lá N cỡ 10^80, nên không bao giờ duyệt hết. Chuyển từ Node sang Kotlin rồi chạy song song bằng coroutine (đã làm) chỉ nhanh lên theo một hệ số hằng; đổi sang Rust cũng vậy.
 - OR-Tools CP-SAT (Java, đa luồng) tìm ra 1672 ở cấp 6, nhưng chạy tiếp tới gần gấp năm thời gian đó mà cận trên vẫn nằm ở mức trần.
 - Giải chính xác một vùng Efficient Energy Amp (24 ô) bằng quay lui thì chạy vài phút vẫn chưa xong, kể cả khi thêm cận theo số chỗ kề cho center hay kiểm tra CSP ở mỗi nút.
+- Số center ít nhất ở cấp 10: muốn chỉ dùng 23 center (bằng cận đơn giản) ở mức trần thì mỗi center phải kề đúng 4 refiner cần loại của nó, và mỗi refiner kề đúng một center mỗi loại nó cần. CP-SAT trên đúng lưới 31 x 19 với ràng buộc đó, amp đặt tự do, chạy 30 phút (kể cả khi đã bỏ đối xứng tịnh tiến) vẫn chưa kết luận có hay không. Mô hình gọn hơn, bỏ biến refiner từng ô và thay bằng điều kiện Hall cho bài ghép nhóm refiner vào ô, chạy 40 phút với gợi ý 25 center thì cận dưới vẫn đứng ở 23.
+- Bước giảm center kiểu anneal dời từng refiner (bổ sung center cho refiner bị tắt, bỏ center thừa) chỉ xuống 15 center ở cấp 6, kể cả khi thêm bước dời cả vùng amp hay chỉnh tham số. Chọn lại center chính xác bằng `minimizeCenters` sau mỗi bước dời refiner thì quá chậm, chỉ ra 16 tới 21.
 
 `packZones` xếp mỗi nhóm amp cùng hệ số theo cách chia kho trước (`splitPack`): chọn trước mỗi vùng nhận
 bao nhiêu refiner của mỗi mask nhu cầu center, rồi với từng vùng duyệt các tập ô center đã gộp theo đối
@@ -78,11 +80,12 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 - Cùng loại mà khác cấp (8 Wood Refiner cấp 2, 6 Wood Refiner cấp 5, 4 Stone Refiner cấp 3, một Energy Amp cấp 1 và một Energy Amp cấp 5): cận `zone-capacity` và `packZones` phải ra 622,8, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. `normalizeInput` phải gộp các dòng cùng loại, cùng cấp và giữ nguyên key của cấu hình mỗi loại một cấp.
 - Hai amp cùng bán kính khác hệ số (căn cứ cấp 6, Wood Refiner 8 cái cấp 2 và 4 cái cấp 3, Energy Amp cấp 1 và cấp 3, còn lại mặc định): cận `zone-capacity` và `packZones` phải ra 1608,4, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. Cận ra 1610,8 là đã mất phần đếm số center kề.
 - `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
-- `centerLowerBound` phải ra 11, 20, 23 ở cấp 6, 8, 10; cao hơn là cận sai, vì cận này phải đúng với mọi bố cục có tất cả refiner hoạt động.
-- `reduceCenters` chạy trên bố cục `packZones` ở cấp 6, 8, 10 phải giữ mọi refiner hoạt động, năng lượng không giảm, không nhiều center hơn `minimizeCenters`, và ở cấp 10 không quá 34 center (số center của kết quả đã lưu trước khi có bước này). Bước này dừng theo thời gian nên số center tuỳ tốc độ máy.
+- `centerLowerBound` phải ra 11, 20, 23 ở cấp 6, 8, 10; cao hơn là cận sai, vì cận này phải đúng với mọi bố cục có tất cả refiner hoạt động. Bản nhận cả năng lượng phải ra 14 ở cấp 6 với 1672 và 20 ở cấp 7 với 2182, còn dưới mốc thì bằng cận đơn giản.
+- `reduceCenters` chạy trên bố cục `packZones` ở cấp 6, 7, 8, 10 phải giữ mọi refiner hoạt động, năng lượng không giảm, không nhiều center hơn `minimizeCenters`, ra đúng 14 center ở cấp 6 và 20 ở cấp 7, và ở cấp 10 không quá 34 center (số center của kết quả đã lưu trước khi có bước này). Bước này dừng theo số vòng lặp nên kết quả không đổi giữa các lần chạy; chỉ khi máy quá chậm, chạm giới hạn 15 giây mỗi lượt, thì kết quả mới phụ thuộc tốc độ máy.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
-`zone-capacity` và `ceiling`. Cấu hình amp khác hệ số ở trên phải ra `zone-capacity` với 6510.
+`zone-capacity` và `ceiling`. Cấu hình amp khác hệ số ở trên phải ra `zone-capacity` với 6510. Cấp 6 và cấp 7
+phải ra `centersProven: true` với 14 và 20 center.
 
 Muốn thử giao diện thì chụp bằng Chrome headless với `--timeout`. Kết nối SSE không bao giờ đóng, nên
 `--virtual-time-budget` làm Chrome treo.

@@ -8,6 +8,8 @@
 // hết giới hạn số nút thì kết quả vẫn không nhiều center hơn bản gốc.
 package ra3
 
+import kotlin.math.max
+
 private const val NODE_LIMIT_PER_CLUSTER = 200_000L
 private val NEIGHBORS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
 
@@ -16,6 +18,23 @@ private val NEIGHBORS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
 fun centerLowerBound(pieces: List<Piece>): Int = CENTER_LABELS.indices.sumOf { type ->
     val needing = pieces.count { it.kind == Kind.REFINER && (it.needMask shr type) and 1 == 1 }
     (needing + 3) / 4
+}
+
+// Cận dưới số center đã chứng minh riêng cho một cấu hình bằng mô hình theo độ lệch hai amp (src/experiments,
+// README mục Số center ít nhất). Cận chỉ đúng với bố cục có năng lượng không thấp hơn energy.
+private class ProvenCenterBound(val energy: Double, val centers: Int)
+
+private val PROVEN_CENTER_BOUNDS = mapOf(
+    "wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_amp-2x3" to ProvenCenterBound(1672.0, 14),
+    "wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_efficient-4x3_amp-2x3" to ProvenCenterBound(2182.0, 20),
+)
+
+// Cận dưới cho số center của mọi bố cục có tất cả refiner hoạt động và năng lượng không thấp hơn energy: cận
+// đã chứng minh riêng cho cấu hình nếu có và áp dụng được, không thì cận đơn giản.
+fun centerLowerBound(input: Input, energy: Double): Int {
+    val simple = centerLowerBound(toPieces(input))
+    val proven = PROVEN_CENTER_BOUNDS[inputKey(input)]?.takeIf { energy >= it.energy - 1e-9 } ?: return simple
+    return max(simple, proven.centers)
 }
 
 // Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục.

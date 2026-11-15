@@ -139,7 +139,7 @@ class Planner(private val resultsDir: File) {
             previousLayout != null && previousLayout.centers.size < best.layout.centers.size) previousLayout else best.layout
         val proven = runProven || (previous?.boolean("proven") == true && previousEnergy != null && abs(previousEnergy - best.energy) < 1e-9)
         val provenBy = if (proven) runProvenBy ?: previous?.string("provenBy") else null
-        val centersLowerBound = centerLowerBound(toPieces(current.input))
+        val centersLowerBound = centerLowerBound(current.input, best.energy)
         val centersProven = evaluateLayout(layout).inactive == 0 && layout.centers.size == centersLowerBound
         val result = buildJsonObject {
             put("key", current.key)

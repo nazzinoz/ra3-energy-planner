@@ -1,13 +1,14 @@
 // Thí nghiệm về số process center ít nhất bằng OR-Tools CP-SAT. Chạy:
 //
 //   .\gradlew.bat experiment --args="free <cấp> <mốc> <rộng> <cao> <giây>"
-//   .\gradlew.bat experiment --args="offsets <cấp> <mốc> <depth> <giây mỗi trường hợp> <khoảng cách lớn nhất> [dx dy]"
+//   .\gradlew.bat experiment --args="offsets <cấp> <mốc> <depth> <giây mỗi trường hợp> [dx dy]"
 //
 // free: tìm bố cục ít center nhất của cấu hình mặc định một cấp, năng lượng không thấp hơn mốc, trên cửa sổ
 // rộng x cao với amp đặt tự do. Kết quả là một bố cục có thật (kiểm tra lại bằng evaluateLayout), nhưng cận
 // dưới solver báo ra không dùng làm chứng minh được vì cửa sổ giới hạn chỗ đặt.
 //
-// offsets: cận dưới theo từng vị trí lệch của hai amp (OffsetBound.kt), chỉ cho cấu hình có đúng 2 amp.
+// offsets: cận dưới theo từng vị trí lệch của hai amp (OffsetBound.kt), chỉ cho cấu hình có đúng 2 amp. Không
+// truyền dx dy thì duyệt mọi vị trí lệch và in cận dưới chung, đúng với mọi bố cục đạt mốc.
 //
 // CP-SAT chạy trên mọi nhân và tốn nhiều RAM; lượt free dài nên chạy trong cửa sổ riêng.
 package ra3.experiments
@@ -56,15 +57,30 @@ private fun offsetsMain(args: List<String>) {
     val target = args[1].toDouble()
     val depth = args[2].toInt()
     val seconds = args[3].toDouble()
-    val maxDistance = args[4].toInt()
-    // Mỗi vị trí lệch đưa được về dx >= dy >= 0 bằng phép xoay hay lật.
-    val offsets = if (args.size >= 7) listOf(args[5].toInt() to args[6].toInt())
-    else (1..maxDistance).flatMap { d -> (0..d / 2).map { dy -> d - dy to dy } }
+    // Mỗi vị trí lệch đưa được về dx >= dy >= 0 bằng phép xoay hay lật. Hai amp cách nhau từ 2 x depth + 2 bước
+    // trở lên thì hai phần xét từng ô không chạm nhau, mô hình giống hệt nhau với mọi khoảng cách như vậy, nên
+    // một trường hợp đại diện phủ hết các trường hợp xa.
+    val far = 2 * depth + 2
+    val offsets = if (args.size >= 6) listOf(args[4].toInt() to args[5].toInt())
+    else (1 until far).flatMap { d -> (0..d / 2).map { dy -> d - dy to dy } } + listOf(far to 0)
     val pieces = defaultPieces(baseLevel)
     println("cấp $baseLevel, mốc $target, depth $depth")
+    var proven = Double.POSITIVE_INFINITY
+    var complete = true
     for ((dx, dy) in offsets) {
         val result = offsetBound(pieces, target, dx, dy, depth, seconds, workers = 8)
-        println("(%d,%d) d=%d: %s, tốt nhất %.0f, cận dưới %.0f, %.1fs".format(dx, dy, dx + dy, result.status, result.objective, result.bound, result.seconds))
+        val label = if (dx + dy >= far) "d>=$far" else "d=${dx + dy}"
+        println("(%d,%d) %s: %s, tốt nhất %.0f, cận dưới %.0f, %.1fs".format(dx, dy, label, result.status, result.objective, result.bound, result.seconds))
+        when (result.status) {
+            "INFEASIBLE" -> {}
+            "OPTIMAL", "FEASIBLE" -> proven = minOf(proven, Math.ceil(result.bound - 1e-6))
+            else -> complete = false
+        }
+    }
+    if (args.size < 6) {
+        if (complete && proven.isInfinite()) println("không vị trí nào của hai amp đạt được mốc")
+        else if (complete) println("cận dưới cho mọi vị trí của hai amp: %.0f center".format(proven))
+        else println("có trường hợp chưa giải xong (UNKNOWN), chưa có cận dưới chung")
     }
 }
 
