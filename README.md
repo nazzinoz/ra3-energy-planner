@@ -73,7 +73,13 @@ refiner, amp, center, rồi bổ sung center cho refiner vừa bị tắt và b�
 được phép tụt tạm thời, nhưng chỉ bố cục có năng lượng không thấp hơn bố cục ban đầu mới được nhận làm kết
 quả. Bước này chạy 8 lượt song song, mỗi lượt tối đa 8 giây. Với cấu hình mặc định, nó đưa bố cục dựng theo
 vùng amp từ 63 xuống khoảng 32 center ở cấp 10, từ 52 xuống khoảng 36 ở cấp 8. Bố cục từ bộ duyệt có thể
-tới dồn dập nên chỉ qua bước cơ bản. Kết quả không được chứng minh là ít center nhất.
+tới dồn dập nên chỉ qua bước cơ bản.
+
+Số center có một cận dưới đơn giản. Mỗi center chỉ có 4 ô kề, nên kích hoạt được tối đa 4 refiner. Vì vậy,
+với mỗi loại center, bố cục có mọi refiner hoạt động cần ít nhất (số refiner cần loại đó) / 4 center, làm
+tròn lên; cộng ba loại lại thì ra cận. Cấu hình mặc định cấp 6, 8, 10 có cận lần lượt là 11, 20, 23, trong
+khi bố cục tìm được cần nhiều hơn hẳn (16 center ở cấp 6), nên tới giờ chưa kết quả nào được chứng minh là
+ít center nhất.
 
 Server ghi kết quả mới đè lên kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì server giữ bố
 cục nào cần ít center hơn.
@@ -156,7 +162,8 @@ Mỗi file chứa bố cục (`layout`), bản vẽ bằng chữ để dán vào
 trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của nó (`upperBoundSource`), `proven` và
 `provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-capacity` nếu
 chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Khi chia sẻ thì lọc lấy những file có
-`proven: true`.
+`proven: true`. File còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`),
+và `centersProven` là `true` khi mọi refiner hoạt động và số center bằng cận dưới.
 
 ## Mô hình
 

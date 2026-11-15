@@ -11,6 +11,13 @@ package ra3
 private const val NODE_LIMIT_PER_CLUSTER = 200_000L
 private val NEIGHBORS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
 
+// Cận dưới cho số center của mọi bố cục có tất cả refiner hoạt động: mỗi center kề tối đa 4 refiner, nên
+// với mỗi loại center cần ít nhất (số refiner cần loại đó) / 4 center, làm tròn lên.
+fun centerLowerBound(pieces: List<Piece>): Int = CENTER_LABELS.indices.sumOf { type ->
+    val needing = pieces.count { it.kind == Kind.REFINER && (it.needMask shr type) and 1 == 1 }
+    (needing + 3) / 4
+}
+
 // Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục.
 fun minimizeCenters(layout: Layout, nodeLimit: Long = NODE_LIMIT_PER_CLUSTER): Layout {
     if (evaluateLayout(layout).inactive > 0) return layout
