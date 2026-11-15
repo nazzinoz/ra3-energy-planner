@@ -6,8 +6,10 @@
 //   .\gradlew.bat experiment --args="sweep <cấp> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]"
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
 //   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="sweeprank"
 //
-// centersweep, ampreduce: thử bước giảm center của server (CenterSweep.kt) mà không qua server.
+// centersweep, ampreduce: thử bước giảm center của server (CenterSweep.kt) mà không qua server. sweeprank: cách đặt
+// amp khả thi đứng hạng mấy trong thứ tự thử của bước đó ở cấp 10.
 //
 // fixed: số center ít nhất ở năng lượng tối ưu của cấp 8 hoặc 10 với amp đặt cố định (FixedAmps.kt), in bố cục
 // tìm được và ghi ra file nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), README mục Số center ít nhất.
@@ -66,6 +68,7 @@ fun main(args: Array<String>) {
         "sweep" -> sweepMain(args.drop(1))
         "ampreduce" -> ampReduceMain(args.drop(1))
         "centersweep" -> centerSweepMain(args.drop(1))
+        "sweeprank" -> sweepRankMain()
         else -> println("lệnh không có, xem đầu file Experiments.kt")
     }
 }
@@ -169,6 +172,110 @@ private fun centerSweepMain(args: List<String>) {
     val check = evaluateLayout(result)
     println("kết quả: ${result.centers.size} center, năng lượng ${check.energy}, refiner tắt ${check.inactive}")
     layoutToText(result).forEach(::println)
+}
+
+// sweeprank: liệt kê danh sách mức 24 của cấp 10 theo đúng thứ tự sweepCenters, in hạng của cách đặt amp trong
+// bố cục 24 center đã biết và của các cách OPTIMAL trong .local/sweep-10-24-results.txt, kèm chỗ placeOnBoard chọn.
+private fun sweepRankMain() {
+    val limit = 24
+    val pieces = defaultPieces(10)
+    val board = boardFor(10)
+    val ampKinds = pieces.filter { it.kind == Kind.AMP }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
+    val kindPieces = ampKinds.map { it.first }
+    val radii = IntArray(ampKinds.size) { ampKinds[it].first.radius }
+    val counts = IntArray(ampKinds.size) { ampKinds[it].second }
+    val covered = pieces.filter { it.kind == Kind.REFINER }.map { it.needMask }
+    val demand = covered.sumOf { Integer.bitCount(it) }
+    val fullZones = covered.size == pieces.filter { it.kind == Kind.AMP }.sumOf { ra3.zoneCapacity(it.radius) }
+    val capacity = radii.distinct().associateWith { ra3.zoneCapacity(it) }
+    val needTwo = covered.count { Integer.bitCount(it) >= 2 }
+    val needThree = covered.count { Integer.bitCount(it) == 3 }
+    println("loại amp ${kindPieces.map { it.id }}, bán kính ${radii.toList()}, số lượng ${counts.toList()}, ${covered.size} refiner, nhu cầu $demand, vùng đầy $fullZones")
+
+    class Candidate(val key: String, val room: Int, val covered: Int)
+    val found = java.util.concurrent.ConcurrentHashMap<String, Candidate>()
+    ra3.AmpConfigEnumerator(radii, counts).forEach(Runtime.getRuntime().availableProcessors()) {
+        val filter = AmpFilter(radii, covered.size, limit, demand)
+        val full = if (fullZones) FullZoneFilter(radii, capacity, needTwo, needThree, 4 * limit - demand) else null
+        val visit: (Array<AmpSpot>) -> Unit = visit@{ spots ->
+            if (!filter.passes(spots) || (full != null && !full.passes(spots))) return@visit
+            val key = ra3.canonicalKey(spots.map { AmpSpot(it.type, it.x, it.y) })
+            found.putIfAbsent(key, Candidate(key, filter.g0 + filter.g0Out, filter.covered))
+        }
+        visit
+    }
+    val sorted = found.values.sortedWith(compareBy<Candidate>({ -it.room }, { -it.covered }, { it.key }))
+    val rank = sorted.withIndex().associate { it.value.key to it.index + 1 }
+    println("${sorted.size} cách đặt qua bộ lọc ở mức $limit")
+
+    fun parse(line: String) = line.trim().split(" ").map { part ->
+        val (id, x, y) = part.split(":")
+        AmpSpot(kindPieces.indexOfFirst { it.id == id }, x.toInt(), y.toInt())
+    }
+    fun describe(label: String, spots: List<AmpSpot>) {
+        val key = ra3.canonicalKey(spots)
+        val r = rank[key]
+        val c = found[key]
+        println("$label: hạng ${r ?: "không có trong danh sách"}" + (c?.let { ", room ${it.room}, covered ${it.covered}" } ?: ""))
+        val (best, open, ties) = rankPlaceOnBoard(spots.toTypedArray(), radii, board)
+        println("  placeOnBoard chọn ${best?.joinToString(" ") { "${kindPieces[it.first].id}:${it.second}:${it.third}" }}, $open ô đặt được, $ties chỗ cùng số ô")
+    }
+    val known = parse("effAmp:25:11 amp:22:7 amp:19:4 amp:23:3 effAmp:27:6")
+    describe("bố cục 24 center trên bản đồ", known)
+    val (_, knownOpen, _) = rankPlaceOnBoard(known.toTypedArray(), radii, board, fixed = true)
+    println("  chỗ đặt của bố cục 24 có $knownOpen ô đặt được")
+    val results = java.io.File(".local/sweep-10-24-results.txt").readLines().filter { it.startsWith("OPTIMAL\t") || it.startsWith("FEASIBLE\t") }
+    for (line in results) describe("${line.substringBefore("\t")} trên lưới chữ nhật ${line.substringAfter("\t")}", parse(line.substringAfter("\t")))
+}
+
+// Chép logic placeOnBoard của CenterSweep.kt: trả về chỗ đặt chọn được, số ô đặt được của nó và số chỗ đặt có cùng số ô.
+// fixed: chỉ tính số ô đặt được ở đúng toạ độ truyền vào.
+private fun rankPlaceOnBoard(spots: Array<AmpSpot>, radii: IntArray, board: ra3.Board, fixed: Boolean = false): Triple<List<Triple<Int, Int, Int>>?, Int, Int> {
+    var best: List<Triple<Int, Int, Int>>? = null
+    var bestOpen = -1
+    var ties = 0
+    val mark = IntArray(ra3.GRID_WIDTH * ra3.GRID_HEIGHT)
+    var stamp = 0
+    for (s in 0 until (if (fixed) 1 else 8)) {
+        val moved = spots.map { p ->
+            var x = p.x
+            var y = p.y
+            if (s and 1 == 1) x = -x
+            if (s and 2 == 2) y = -y
+            if (s and 4 == 4) { val t = x; x = y; y = t }
+            Triple(p.type, x, y)
+        }
+        val minX = moved.minOf { it.second }
+        val maxX = moved.maxOf { it.second }
+        val minY = moved.minOf { it.third }
+        val maxY = moved.maxOf { it.third }
+        val ys = if (fixed) 0..0 else -minY..ra3.GRID_HEIGHT - 1 - maxY
+        val xs = if (fixed) 0..0 else -minX..ra3.GRID_WIDTH - 1 - maxX
+        for (oy in ys) for (ox in xs) {
+            if (moved.any { !board.isOpen(it.second + ox, it.third + oy) }) continue
+            stamp++
+            var open = 0
+            for ((type, ax, ay) in moved) {
+                val reach = radii[type] + 1
+                for (dy in -reach..reach) for (dx in -reach..reach) {
+                    if (abs(dx) + abs(dy) > reach) continue
+                    val x = ax + ox + dx
+                    val y = ay + oy + dy
+                    if (x !in 0 until ra3.GRID_WIDTH || y !in 0 until ra3.GRID_HEIGHT) continue
+                    val cell = y * ra3.GRID_WIDTH + x
+                    if (mark[cell] == stamp) continue
+                    mark[cell] = stamp
+                    if (board.open[cell]) open++
+                }
+            }
+            if (open > bestOpen) {
+                bestOpen = open
+                ties = 1
+                best = moved.map { Triple(it.first, it.second + ox, it.third + oy) }
+            } else if (open == bestOpen) ties++
+        }
+    }
+    return Triple(best, bestOpen, ties)
 }
 
 // ampreduce <cấp> <mốc> <vòng lặp> <id:x:y>...: chạy reduceCentersAtAmps trên lưới chữ nhật với amp cố định (toạ độ
