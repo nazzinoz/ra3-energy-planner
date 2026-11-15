@@ -1,10 +1,17 @@
-// Giảm số process center của một bố cục bằng simulated annealing, được dời cả refiner, amp lẫn center,
-// miễn năng lượng không thấp hơn bố cục ban đầu. minimizeCenters (Centers.kt) chỉ chọn lại center quanh chỗ
-// đặt refiner sẵn có; ở đây chỗ đặt refiner cũng đổi được, nên các refiner dồn lại để dùng chung center.
+// Giảm số process center của một bố cục bằng simulated annealing trên tập center và vị trí amp, miễn năng lượng
+// không thấp hơn bố cục ban đầu. minimizeCenters (Centers.kt) chỉ chọn lại center quanh chỗ đặt refiner sẵn có;
+// ở đây cả refiner lẫn amp đều đổi chỗ được.
 //
-// Trong lúc anneal, năng lượng được phép tụt tạm thời để thoát chỗ kẹt, nhưng chỉ những trạng thái có năng
-// lượng không thấp hơn bố cục ban đầu mới được ghi nhận làm kết quả. Kết quả không được coi là ít center
-// nhất; nó chỉ không bao giờ nhiều center hơn minimizeCenters của bố cục ban đầu.
+// Refiner không nằm trong trạng thái của anneal. Sau mỗi bước, refiner được xếp lại tối ưu vào các ô trống kề
+// center: ô nhận được refiner khi các loại center kề ô đó đủ cho nhu cầu của refiner, và refiner ở ô đó cho năng
+// lượng gốc nhân hệ số amp lớn nhất phủ ô. Các ô chỉ khác nhau qua tập loại center kề và hệ số amp, nên chia ô
+// thành nhóm theo hai thứ đó; xếp refiner thành bài vận tải từ loại refiner sang nhóm ô, giải chính xác bằng
+// luồng chi phí nhỏ nhất trên một đồ thị vài chục đỉnh. Ưu tiên xếp đủ mọi refiner, rồi tới năng lượng lớn nhất.
+//
+// Điểm của trạng thái là số center, cộng phạt cho refiner không còn chỗ và cho phần năng lượng hụt dưới bố cục
+// ban đầu. Chỉ trạng thái xếp được mọi refiner với năng lượng không thấp hơn bố cục ban đầu mới được ghi nhận làm
+// kết quả. Kết quả không được coi là ít center nhất; nó chỉ không bao giờ nhiều center hơn minimizeCenters của
+// bố cục ban đầu.
 package ra3
 
 import kotlinx.coroutines.Dispatchers
@@ -18,15 +25,17 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-private const val CELL_FREE: Byte = 0
-private const val CELL_PIECE: Byte = 1
-private const val CELL_CENTER: Byte = 2
 private const val CELLS = GRID_WIDTH * GRID_HEIGHT
-private const val CENTER_WEIGHT = 1.0
-private const val DEFICIT_WEIGHT = 2.0   // phạt thêm cho phần năng lượng hụt dưới bố cục ban đầu
-private const val START_TEMP = 2.0
-private const val END_TEMP = 0.02
+private const val NO_CENTER = -1
+private const val START_TEMP = 1.5
+private const val END_TEMP = 0.05
+private const val CYCLES = 4                 // số lần hạ nhiệt từ START_TEMP xuống END_TEMP trong một lượt
+private const val AMP_SHIFT_RATE = 0.12
+private const val DEFICIT_WEIGHT = 1.0       // phạt cho mỗi đơn vị năng lượng hụt dưới bố cục ban đầu
+private const val MISSING_WEIGHT = 50.0      // phạt cho mỗi refiner không còn chỗ
+private const val PLACE_BONUS = 10_000.0     // cộng vào giá trị mỗi refiner được xếp, để luồng ưu tiên xếp đủ
 private const val ENERGY_EPS = 1e-6
+private val AMP_STEPS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1, 1 to 1, 1 to -1, -1 to 1, -1 to -1)
 
 private val GRID_NEIGHBORS: Array<IntArray> = Array(CELLS) { cell ->
     val x = cell % GRID_WIDTH
@@ -39,320 +48,351 @@ private val GRID_NEIGHBORS: Array<IntArray> = Array(CELLS) { cell ->
     )
 }
 
-private class ReduceProblem(val layout: Layout) {
-    val size = layout.pieces.size
-    private val buildings = layout.pieces.map { BUILDING_BY_ID.getValue(it.id) }
-    val value = DoubleArray(size) { buildings[it].values[layout.pieces[it].level - 1] }
-    val need = IntArray(size) { buildings[it].needMask }
-    val radius = IntArray(size) { buildings[it].radius }
-    val isRefiner = BooleanArray(size) { buildings[it].kind == Kind.REFINER }
-    val refiners = (0 until size).filter { isRefiner[it] }.toIntArray()
-    val amps = (0 until size).filter { !isRefiner[it] }.toIntArray()
-}
+private class RefinerType(val id: String, val level: Int, val value: Double, val need: Int, val count: Int)
+private class AmpPiece(val id: String, val level: Int, val value: Double, val radius: Int)
 
-// Mảng số nguyên dùng lại giữa các vòng lặp để ghi thay đổi cần hoàn tác.
-private class UndoLog {
-    var data = IntArray(64)
-    var size = 0
-    fun push(a: Int, b: Int, c: Int) {
-        if (size + 3 > data.size) data = data.copyOf(data.size * 2)
-        data[size++] = a; data[size++] = b; data[size++] = c
-    }
-}
+// Luồng chi phí nhỏ nhất trên đồ thị nhỏ, đường tăng tìm bằng SPFA. Chi phí là số thực.
+private class MinCostFlow(private val n: Int, maxEdges: Int) {
+    private val to = IntArray(2 * maxEdges)
+    private val cap = IntArray(2 * maxEdges)
+    private val cost = DoubleArray(2 * maxEdges)
+    private val next = IntArray(2 * maxEdges)
+    private val head = IntArray(n) { -1 }
+    private var size = 0
+    private val dist = DoubleArray(n)
+    private val prevEdge = IntArray(n)
+    private val inQueue = BooleanArray(n)
+    private val queue = IntArray(n + 1)
 
-private class ReduceState(val problem: ReduceProblem) {
-    val kind = ByteArray(CELLS)
-    val content = IntArray(CELLS)   // chỉ số piece hoặc loại center
-    val pos = IntArray(problem.size)
-    var centers = 0
-    val log = UndoLog()             // (ô, kind cũ, content cũ) hoặc (-1 - piece, pos cũ, 0)
+    var totalCost = 0.0
+        private set
 
-    fun copyFrom(other: ReduceState) {
-        other.kind.copyInto(kind); other.content.copyInto(content); other.pos.copyInto(pos); centers = other.centers
+    fun clear() {
+        size = 0
+        head.fill(-1)
     }
 
-    fun set(cell: Int, k: Byte, v: Int) {
-        log.push(cell, kind[cell].toInt(), content[cell])
-        if (kind[cell] == CELL_CENTER) centers--
-        if (k == CELL_CENTER) centers++
-        kind[cell] = k
-        content[cell] = v
+    // Thêm cạnh u -> v, trả về chỉ số cạnh để đọc luồng qua nó sau khi chạy.
+    fun edge(u: Int, v: Int, capacity: Int, c: Double): Int {
+        to[size] = v; cap[size] = capacity; cost[size] = c; next[size] = head[u]; head[u] = size++
+        to[size] = u; cap[size] = 0; cost[size] = -c; next[size] = head[v]; head[v] = size++
+        return size - 2
     }
 
-    fun setPos(p: Int, cell: Int) {
-        log.push(-1 - p, pos[p], 0)
-        pos[p] = cell
-    }
+    fun flowOn(e: Int) = cap[e xor 1]
 
-    fun undo() {
-        var i = log.size - 3
-        while (i >= 0) {
-            val a = log.data[i]
-            if (a < 0) {
-                pos[-1 - a] = log.data[i + 1]
-            } else {
-                if (kind[a] == CELL_CENTER) centers--
-                if (log.data[i + 1] == CELL_CENTER.toInt()) centers++
-                kind[a] = log.data[i + 1].toByte()
-                content[a] = log.data[i + 2]
-            }
-            i -= 3
-        }
-        log.size = 0
-    }
-
-    // Dời piece p tới ô target; thứ đang nằm ở target (piece khác hoặc center) chuyển về ô cũ của p.
-    fun movePiece(p: Int, target: Int) {
-        val from = pos[p]
-        if (target == from) return
-        val targetKind = kind[target]
-        val targetContent = content[target]
-        set(from, targetKind, targetContent)
-        if (targetKind == CELL_PIECE) setPos(targetContent, from)
-        set(target, CELL_PIECE, p)
-        setPos(p, target)
-    }
-
-    fun haveMask(p: Int): Int {
-        var mask = 0
-        for (nb in GRID_NEIGHBORS[pos[p]]) if (nb >= 0 && kind[nb] == CELL_CENTER) mask = mask or (1 shl content[nb])
-        return mask
-    }
-
-    fun isActive(p: Int): Boolean = (haveMask(p) and problem.need[p]) == problem.need[p]
-
-    fun factor(p: Int): Double {
-        val cell = pos[p]
-        val x = cell % GRID_WIDTH
-        val y = cell / GRID_WIDTH
-        var factor = 1.0
-        for (a in problem.amps) {
-            val ac = pos[a]
-            if (abs(ac % GRID_WIDTH - x) + abs(ac / GRID_WIDTH - y) <= problem.radius[a] && problem.value[a] > factor) factor = problem.value[a]
-        }
-        return factor
-    }
-
-    fun energy(): Double {
-        var energy = 0.0
-        for (r in problem.refiners) if (isActive(r)) energy += problem.value[r] * factor(r)
-        return energy
-    }
-
-    // Thêm center cho refiner r còn thiếu loại nào, đặt ở ô trống kề r có nhiều refiner cùng thiếu loại đó
-    // nhất, để một center dùng chung được cho nhiều refiner.
-    fun repair(r: Int, rng: Mulberry32) {
-        var have = haveMask(r)
-        val need = problem.need[r]
-        val sides = GRID_NEIGHBORS[pos[r]]
-        val start = floor(rng.next() * 4).toInt()
-        for (type in 0 until 3) {
-            val bit = 1 shl type
-            if ((need and bit) == 0 || (have and bit) != 0) continue
-            var bestCell = -1
-            var bestGain = -1
-            for (k in 0 until 4) {
-                val cell = sides[(start + k) and 3]
-                if (cell < 0 || kind[cell] != CELL_FREE) continue
-                var gain = 0
-                for (nb in GRID_NEIGHBORS[cell]) {
-                    if (nb < 0 || kind[nb] != CELL_PIECE) continue
-                    val q = content[nb]
-                    if (problem.isRefiner[q] && (problem.need[q] and bit) != 0 && (haveMask(q) and bit) == 0) gain++
+    // Đẩy luồng lớn nhất từ s tới t với chi phí nhỏ nhất; trả về lượng luồng, chi phí ghi vào totalCost.
+    fun run(s: Int, t: Int): Int {
+        var flow = 0
+        totalCost = 0.0
+        while (true) {
+            dist.fill(Double.POSITIVE_INFINITY)
+            dist[s] = 0.0
+            var qHead = 0
+            var qTail = 0
+            queue[qTail++] = s
+            inQueue[s] = true
+            while (qHead != qTail) {
+                val u = queue[qHead]
+                qHead = if (qHead == n) 0 else qHead + 1
+                inQueue[u] = false
+                var e = head[u]
+                while (e >= 0) {
+                    val v = to[e]
+                    if (cap[e] > 0 && dist[u] + cost[e] < dist[v] - 1e-9) {
+                        dist[v] = dist[u] + cost[e]
+                        prevEdge[v] = e
+                        if (!inQueue[v]) {
+                            inQueue[v] = true
+                            queue[qTail] = v
+                            qTail = if (qTail == n) 0 else qTail + 1
+                        }
+                    }
+                    e = next[e]
                 }
-                if (gain > bestGain) { bestGain = gain; bestCell = cell }
             }
-            if (bestCell < 0) return
-            set(bestCell, CELL_CENTER, type)
-            have = have or bit
-        }
-    }
-
-    // Sửa mọi refiner bị ảnh hưởng bởi các ô đã đổi trong log, tính từ vị trí logStart.
-    fun repairAffected(logStart: Int, rng: Mulberry32) {
-        val end = log.size
-        var i = logStart
-        while (i < end) {
-            val cell = log.data[i]
-            i += 3
-            if (cell < 0) continue
-            repairAt(cell, rng)
-            for (nb in GRID_NEIGHBORS[cell]) if (nb >= 0) repairAt(nb, rng)
-        }
-    }
-
-    private fun repairAt(cell: Int, rng: Mulberry32) {
-        if (kind[cell] != CELL_PIECE) return
-        val p = content[cell]
-        if (problem.isRefiner[p] && !isActive(p)) repair(p, rng)
-    }
-
-    // Bỏ các center thừa nằm ở hoặc kề các ô đã đổi trong log: center mà không refiner kề nào cần riêng nó.
-    // Không có bước này thì center cũ còn lại sau khi refiner dời đi cứ tích dần lên.
-    fun pruneAffected() {
-        val end = log.size
-        var i = 0
-        while (i < end) {
-            val cell = log.data[i]
-            i += 3
-            if (cell < 0) continue
-            pruneAt(cell)
-            for (nb in GRID_NEIGHBORS[cell]) if (nb >= 0) pruneAt(nb)
-        }
-    }
-
-    private fun pruneAt(cell: Int) {
-        if (kind[cell] != CELL_CENTER) return
-        val bit = 1 shl content[cell]
-        for (nb in GRID_NEIGHBORS[cell]) {
-            if (nb < 0 || kind[nb] != CELL_PIECE) continue
-            val q = content[nb]
-            if (!problem.isRefiner[q] || (problem.need[q] and bit) == 0) continue
-            var others = 0
-            for (side in GRID_NEIGHBORS[nb]) {
-                if (side >= 0 && side != cell && kind[side] == CELL_CENTER && content[side] == content[cell]) others++
+            if (dist[t] == Double.POSITIVE_INFINITY) return flow
+            var push = Int.MAX_VALUE
+            var v = t
+            while (v != s) { val e = prevEdge[v]; push = min(push, cap[e]); v = to[e xor 1] }
+            v = t
+            while (v != s) {
+                val e = prevEdge[v]
+                cap[e] -= push
+                cap[e xor 1] += push
+                v = to[e xor 1]
             }
-            if (others == 0) return
+            flow += push
+            totalCost += push * dist[t]
         }
-        set(cell, CELL_FREE, 0)
-    }
-
-    fun toLayout(): Layout {
-        val pieces = (0 until problem.size).map { p ->
-            val source = problem.layout.pieces[p]
-            PlacedPiece(pos[p] % GRID_WIDTH, pos[p] / GRID_WIDTH, source.id, source.level)
-        }
-        val centers = (0 until CELLS).filter { kind[it] == CELL_CENTER }
-            .map { PlacedCenter(it % GRID_WIDTH, it / GRID_WIDTH, content[it]) }
-        return Layout(pieces, centers)
     }
 }
 
-private fun nearCell(cell: Int, radius: Int, rng: Mulberry32): Int {
-    val x = min(GRID_WIDTH - 1, max(0, cell % GRID_WIDTH + floor(rng.next() * (2 * radius + 1)).toInt() - radius))
-    val y = min(GRID_HEIGHT - 1, max(0, cell / GRID_WIDTH + floor(rng.next() * (2 * radius + 1)).toInt() - radius))
-    return y * GRID_WIDTH + x
+private class ReduceState(val types: List<RefinerType>, val amps: List<AmpPiece>) {
+    val centerAt = IntArray(CELLS) { NO_CENTER }
+    val ampPos = IntArray(amps.size)
+    val ampAt = IntArray(CELLS) { -1 }
+    var centers = 0
+    private val factorLevels = (amps.map { it.value } + 1.0).distinct().sorted().toDoubleArray()
+    val totalRefiners = types.sumOf { it.count }
+
+    // Kết quả của lần evaluate gần nhất.
+    var placed = 0
+    var energy = 0.0
+
+    // Nhóm của mỗi ô: tập loại center kề x số mức hệ số + mức hệ số ở ô đó; -1 nếu ô không trống hoặc không kề
+    // center nào. classCount đếm số ô của mỗi nhóm, cập nhật mỗi khi center hay amp đổi chỗ.
+    private val classCount = IntArray(8 * factorLevels.size)
+    private val cellClass = IntArray(CELLS) { -1 }
+    private val factorAt = IntArray(CELLS)
+    private val flow = MinCostFlow(2 + types.size + classCount.size, types.size * (classCount.size + 1) + classCount.size)
+    private val typeClassEdge = Array(types.size) { IntArray(classCount.size) { -1 } }
+
+    fun setCenter(cell: Int, type: Int) {
+        if (centerAt[cell] != NO_CENTER) centers--
+        if (type != NO_CENTER) centers++
+        centerAt[cell] = type
+        refresh(cell)
+        for (nb in GRID_NEIGHBORS[cell]) if (nb >= 0) refresh(nb)
+    }
+
+    fun setAmp(a: Int, cell: Int) {
+        val old = ampPos[a]
+        if (ampAt[old] == a) ampAt[old] = -1
+        ampPos[a] = cell
+        ampAt[cell] = a
+        recomputeFactors()
+    }
+
+    // Tính lại mức hệ số rồi nhóm của mọi ô; gọi sau khi amp đổi chỗ.
+    fun recomputeFactors() {
+        for (cell in 0 until CELLS) {
+            val x = cell % GRID_WIDTH
+            val y = cell / GRID_WIDTH
+            var factor = 1.0
+            for (a in amps.indices) {
+                val ac = ampPos[a]
+                if (abs(ac % GRID_WIDTH - x) + abs(ac / GRID_WIDTH - y) <= amps[a].radius && amps[a].value > factor) factor = amps[a].value
+            }
+            factorAt[cell] = factorLevels.indexOfFirst { abs(it - factor) < 1e-12 }
+        }
+        for (cell in 0 until CELLS) refresh(cell)
+    }
+
+    private fun refresh(cell: Int) {
+        var have = 0
+        for (nb in GRID_NEIGHBORS[cell]) if (nb >= 0 && centerAt[nb] != NO_CENTER) have = have or (1 shl centerAt[nb])
+        val next = if (have != 0 && isFree(cell)) have * factorLevels.size + factorAt[cell] else -1
+        val old = cellClass[cell]
+        if (old == next) return
+        if (old >= 0) classCount[old]--
+        if (next >= 0) classCount[next]++
+        cellClass[cell] = next
+    }
+
+    fun isFree(cell: Int) = centerAt[cell] == NO_CENTER && ampAt[cell] < 0
+
+    // Xếp refiner tối ưu vào các ô trống kề center; cập nhật placed và energy.
+    fun evaluate() {
+        flow.clear()
+        val source = 0
+        val sink = 1
+        val classNode = 2 + types.size
+        for ((k, type) in types.withIndex()) {
+            flow.edge(source, 2 + k, type.count, 0.0)
+            for (j in classCount.indices) {
+                typeClassEdge[k][j] = -1
+                if (classCount[j] == 0 || (type.need and (j / factorLevels.size).inv()) != 0) continue
+                val gain = type.value * factorLevels[j % factorLevels.size]
+                typeClassEdge[k][j] = flow.edge(2 + k, classNode + j, type.count, -(gain + PLACE_BONUS))
+            }
+        }
+        for (j in classCount.indices) if (classCount[j] > 0) flow.edge(classNode + j, sink, classCount[j], 0.0)
+        placed = flow.run(source, sink)
+        energy = -flow.totalCost - PLACE_BONUS * placed
+    }
+
+    // Dựng bố cục từ cách xếp của lần evaluate gần nhất.
+    fun toLayout(): Layout {
+        val perClass = Array(classCount.size) { ArrayList<Int>() }
+        for (k in types.indices) for (j in classCount.indices) {
+            val e = typeClassEdge[k][j]
+            if (e >= 0) repeat(flow.flowOn(e)) { perClass[j].add(k) }
+        }
+        val pieces = ArrayList<PlacedPiece>()
+        for (cell in 0 until CELLS) {
+            if (cellClass[cell] < 0) continue
+            val list = perClass[cellClass[cell]]
+            if (list.isEmpty()) continue
+            val type = types[list.removeAt(list.size - 1)]
+            pieces.add(PlacedPiece(cell % GRID_WIDTH, cell / GRID_WIDTH, type.id, type.level))
+        }
+        for ((a, amp) in amps.withIndex()) pieces.add(PlacedPiece(ampPos[a] % GRID_WIDTH, ampPos[a] / GRID_WIDTH, amp.id, amp.level))
+        val centerList = (0 until CELLS).filter { centerAt[it] != NO_CENTER }.map { PlacedCenter(it % GRID_WIDTH, it / GRID_WIDTH, centerAt[it]) }
+        return Layout(pieces, centerList)
+    }
 }
 
 private fun pick(n: Int, rng: Mulberry32) = floor(rng.next() * n).toInt()
 
-// Một lượt anneal. Trả về trạng thái ít center nhất trong số các trạng thái có năng lượng không thấp hơn
-// target, hoặc null nếu không có trạng thái nào ít center hơn bố cục ban đầu.
-private fun reduceRun(
-    problem: ReduceProblem,
-    start: Layout,
-    target: Double,
-    iterations: Int,
-    timeLimitMs: Long,
-    rng: Mulberry32,
-    checkpoint: () -> Long,
-): ReduceState? {
-    val state = ReduceState(problem)
-    start.pieces.forEachIndexed { p, piece ->
-        val cell = piece.y * GRID_WIDTH + piece.x
-        state.pos[p] = cell
-        state.kind[cell] = CELL_PIECE
-        state.content[cell] = p
-    }
-    for (c in start.centers) state.set(c.y * GRID_WIDTH + c.x, CELL_CENTER, c.type)
-    state.log.size = 0
-
-    val best = ReduceState(problem)
-    var bestCenters = state.centers
-    var found = false
-    fun score(energy: Double, centers: Int) = energy - DEFICIT_WEIGHT * max(0.0, target - energy) - CENTER_WEIGHT * centers
-    var current = score(state.energy(), state.centers)
-    var deadline = System.currentTimeMillis() + timeLimitMs
-    val began = System.currentTimeMillis()
-    var progress = 0.0
-    var i = 0
-    while (i < iterations) {
-        if ((i and 1023) == 0) {
-            deadline += checkpoint()
-            val now = System.currentTimeMillis()
-            if (now >= deadline) break
-            progress = max(i.toDouble() / iterations, (now - began).toDouble() / (deadline - began))
-        }
-        i++
-        val temp = START_TEMP * (END_TEMP / START_TEMP).pow(progress)
-        val move = rng.next()
-        if (move < 0.35) {
-            val p = pick(problem.size, rng)
-            state.movePiece(p, nearCell(state.pos[p], 2, rng))
-        } else if (move < 0.5) {
-            val p = pick(problem.size, rng)
-            val q = pick(problem.size, rng)
-            if (p != q) state.movePiece(p, state.pos[q])
-        } else if (move < 0.75) {
-            val r = problem.refiners[pick(problem.refiners.size, rng)]
-            val cell = GRID_NEIGHBORS[state.pos[r]][pick(4, rng)]
-            if (cell >= 0 && state.kind[cell] == CELL_FREE) {
-                state.set(cell, CELL_CENTER, pick(3, rng))
-            } else if (cell >= 0 && state.kind[cell] == CELL_CENTER) {
-                if (rng.next() < 0.5) state.set(cell, CELL_FREE, 0)
-                else state.set(cell, CELL_CENTER, (state.content[cell] + 1 + pick(2, rng)) % 3)
-            }
-        } else {
-            val r = problem.refiners[pick(problem.refiners.size, rng)]
-            val cell = GRID_NEIGHBORS[state.pos[r]][pick(4, rng)]
-            if (cell >= 0 && state.kind[cell] == CELL_CENTER) {
-                val target = nearCell(cell, 2, rng)
-                if (state.kind[target] == CELL_FREE) {
-                    val type = state.content[cell]
-                    state.set(cell, CELL_FREE, 0)
-                    state.set(target, CELL_CENTER, type)
-                }
-            }
-        }
-        if (state.log.size == 0) continue
-        state.repairAffected(0, rng)
-        state.pruneAffected()
-        val energy = state.energy()
-        val next = score(energy, state.centers)
-        val delta = next - current
-        if (delta >= 0 || rng.next() < exp(delta / temp)) {
-            current = next
-            state.log.size = 0
-            if (energy >= target - ENERGY_EPS && state.centers < bestCenters && problem.refiners.all(state::isActive)) {
-                bestCenters = state.centers
-                best.copyFrom(state)
-                found = true
-            }
-        } else {
-            state.undo()
-        }
-    }
-    return if (found) best else null
+private fun nearCell(cell: Int, radius: Int, rng: Mulberry32): Int {
+    val x = min(GRID_WIDTH - 1, max(0, cell % GRID_WIDTH + pick(2 * radius + 1, rng) - radius))
+    val y = min(GRID_HEIGHT - 1, max(0, cell / GRID_WIDTH + pick(2 * radius + 1, rng) - radius))
+    return y * GRID_WIDTH + x
 }
 
-// Chạy nhiều lượt song song, mỗi lượt tối đa iterations vòng hoặc timeLimitMs mili giây (không tính thời
-// gian tạm dừng), rồi lấy bố cục ít center nhất. checkpoint được gọi định kỳ từ nhiều luồng; nó trả về số
-// mili giây đã đứng chờ khi tạm dừng, hoặc ném lỗi để huỷ. Lượt bằng nhau thì lấy lượt có số thứ tự nhỏ hơn.
-// Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục.
+// Một lượt anneal từ bố cục start, tối đa iterations vòng hoặc timeLimitMs mili giây (không tính thời gian tạm
+// dừng). Trả về bố cục ít center nhất có năng lượng không thấp hơn target, hoặc null nếu không có.
+private fun reduceRun(start: Layout, target: Double, iterations: Int, timeLimitMs: Long, rng: Mulberry32, checkpoint: () -> Long): Layout? {
+    val refinerPieces = start.pieces.filter { BUILDING_BY_ID.getValue(it.id).kind == Kind.REFINER }
+    val types = refinerPieces.groupBy { it.id to it.level }.map { (key, list) ->
+        val b = BUILDING_BY_ID.getValue(key.first)
+        RefinerType(key.first, key.second, b.values[key.second - 1], b.needMask, list.size)
+    }
+    val ampPieces = start.pieces.filter { BUILDING_BY_ID.getValue(it.id).kind == Kind.AMP }
+    val amps = ampPieces.map { val b = BUILDING_BY_ID.getValue(it.id); AmpPiece(it.id, it.level, b.values[it.level - 1], b.radius) }
+    val state = ReduceState(types, amps)
+    ampPieces.forEachIndexed { a, p -> val cell = p.y * GRID_WIDTH + p.x; state.ampPos[a] = cell; state.ampAt[cell] = a }
+    state.recomputeFactors()
+    for (c in start.centers) state.setCenter(c.y * GRID_WIDTH + c.x, c.type)
+
+    fun score(): Double = state.centers + MISSING_WEIGHT * (state.totalRefiners - state.placed) +
+        DEFICIT_WEIGHT * max(0.0, target - state.energy)
+    fun feasible() = state.placed == state.totalRefiners && state.energy >= target - ENERGY_EPS
+
+    state.evaluate()
+    var current = score()
+    var best: Layout? = null
+    var bestCenters = Int.MAX_VALUE
+    if (feasible()) { best = state.toLayout(); bestCenters = state.centers }
+
+    // Nhật ký để hoàn tác: (ô, loại center cũ) hoặc (-1 - amp, ô cũ của amp).
+    val undoCell = ArrayList<Int>()
+    val undoValue = ArrayList<Int>()
+    fun setCenter(cell: Int, type: Int) { undoCell.add(cell); undoValue.add(state.centerAt[cell]); state.setCenter(cell, type) }
+    fun moveAmp(a: Int, cell: Int) { undoCell.add(-1 - a); undoValue.add(state.ampPos[a]); state.setAmp(a, cell) }
+    fun undo() {
+        for (i in undoCell.indices.reversed()) {
+            val c = undoCell[i]
+            if (c >= 0) state.setCenter(c, undoValue[i]) else state.setAmp(-1 - c, undoValue[i])
+        }
+        undoCell.clear(); undoValue.clear()
+    }
+
+    // Dời amp a một bước cùng các center trong khối quanh nó (vùng cùng vành ngoài), để các vùng xích lại và dùng
+    // chung center ở vành ngoài. Refiner trong vùng tự đi theo vì được xếp lại sau mỗi bước.
+    fun shiftAmp(a: Int, vx: Int, vy: Int): Boolean {
+        val ax = state.ampPos[a] % GRID_WIDTH
+        val ay = state.ampPos[a] / GRID_WIDTH
+        if (ax + vx !in 0 until GRID_WIDTH || ay + vy !in 0 until GRID_HEIGHT) return false
+        val target = (ay + vy) * GRID_WIDTH + ax + vx
+        if (state.ampAt[target] >= 0) return false
+        val reach = amps[a].radius + 1
+        val moved = ArrayList<Pair<Int, Int>>()
+        for (y in ay - reach..ay + reach) for (x in ax - reach..ax + reach) {
+            if (x !in 0 until GRID_WIDTH || y !in 0 until GRID_HEIGHT || abs(x - ax) + abs(y - ay) > reach) continue
+            val cell = y * GRID_WIDTH + x
+            if (state.centerAt[cell] == NO_CENTER) continue
+            if (x + vx !in 0 until GRID_WIDTH || y + vy !in 0 until GRID_HEIGHT) return false
+            moved.add(cell to state.centerAt[cell])
+        }
+        for ((cell, _) in moved) setCenter(cell, NO_CENTER)
+        if (state.centerAt[target] != NO_CENTER) setCenter(target, NO_CENTER)
+        moveAmp(a, target)
+        for ((cell, type) in moved) {
+            val shifted = cell + vy * GRID_WIDTH + vx
+            if (state.ampAt[shifted] < 0) setCenter(shifted, type)
+        }
+        return true
+    }
+
+    // Nhiệt độ chỉ tính theo số vòng, để kết quả không phụ thuộc tốc độ máy; giới hạn thời gian chỉ để chặn
+    // trường hợp máy quá chậm.
+    val centerCells = IntArray(CELLS)
+    var deadline = System.currentTimeMillis() + timeLimitMs
+    for (i in 0 until iterations) {
+        if ((i and 255) == 0) {
+            deadline += checkpoint()
+            if (System.currentTimeMillis() >= deadline) break
+        }
+        val temp = START_TEMP * (END_TEMP / START_TEMP).pow((i.toDouble() / iterations * CYCLES) % 1.0)
+        var count = 0
+        for (cell in 0 until CELLS) if (state.centerAt[cell] != NO_CENTER) centerCells[count++] = cell
+        if (count == 0) break
+        val move = rng.next()
+        if (move < AMP_SHIFT_RATE) {
+            if (amps.isEmpty()) continue
+            val (vx, vy) = AMP_STEPS[pick(AMP_STEPS.size, rng)]
+            if (!shiftAmp(pick(amps.size, rng), vx, vy)) continue
+        } else if (move < 0.3) {
+            setCenter(centerCells[pick(count, rng)], NO_CENTER)
+        } else if (move < 0.5) {
+            val cell = nearCell(centerCells[pick(count, rng)], 2, rng)
+            if (!state.isFree(cell)) continue
+            setCenter(cell, pick(3, rng))
+        } else if (move < 0.82) {
+            val from = centerCells[pick(count, rng)]
+            val to = nearCell(from, 2, rng)
+            if (!state.isFree(to)) continue
+            val type = state.centerAt[from]
+            setCenter(from, NO_CENTER)
+            setCenter(to, type)
+        } else {
+            val cell = centerCells[pick(count, rng)]
+            setCenter(cell, (state.centerAt[cell] + 1 + pick(2, rng)) % 3)
+        }
+        state.evaluate()
+        val next = score()
+        val delta = next - current
+        if (delta <= 0 || rng.next() < exp(-delta / temp)) {
+            current = next
+            undoCell.clear(); undoValue.clear()
+            if (feasible() && state.centers < bestCenters) {
+                bestCenters = state.centers
+                best = state.toLayout()
+            }
+        } else {
+            undo()
+        }
+    }
+    return best
+}
+
+// Chạy rounds vòng nối tiếp; mỗi vòng chạy restarts lượt song song bắt đầu từ bố cục tốt nhất của vòng trước,
+// mỗi lượt tối đa iterations vòng hoặc timeLimitMs mili giây (không tính thời gian tạm dừng). Giới hạn chính là
+// số vòng, nên trên máy chạy kịp trong giới hạn thời gian thì kết quả không phụ thuộc tốc độ máy. checkpoint được gọi định kỳ từ nhiều luồng;
+// nó trả về số mili giây đã đứng chờ khi tạm dừng, hoặc ném lỗi để huỷ. Lượt bằng nhau thì lấy lượt có số thứ
+// tự nhỏ hơn. Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục.
 fun reduceCenters(
     layout: Layout,
-    restarts: Int = 8,
-    iterations: Int = 3_000_000,
-    timeLimitMs: Long = 8_000,
+    restarts: Int = 16,
+    rounds: Int = 3,
+    iterations: Int = 300_000,
+    timeLimitMs: Long = 15_000,
     checkpoint: () -> Long = { 0L },
 ): Layout {
     val evaluation = evaluateLayout(layout)
     if (evaluation.inactive > 0) return layout
-    val start = minimizeCenters(layout)
-    val problem = ReduceProblem(start)
-    if (problem.refiners.isEmpty()) return start
-    val results = arrayOfNulls<Layout>(restarts)
-    runBlocking(Dispatchers.Default) {
-        for (run in 0 until restarts) launch {
-            val context = coroutineContext
-            val state = reduceRun(problem, start, evaluation.energy, iterations, timeLimitMs, Mulberry32(run * 6271 + 101)) {
-                context.ensureActive()
-                checkpoint()
+    var best = minimizeCenters(layout)
+    if (best.pieces.none { BUILDING_BY_ID.getValue(it.id).kind == Kind.REFINER }) return best
+    for (round in 0 until rounds) {
+        val start = best
+        val results = arrayOfNulls<Layout>(restarts)
+        runBlocking(Dispatchers.Default) {
+            for (run in 0 until restarts) launch {
+                val context = coroutineContext
+                val rng = Mulberry32(round * 1_000_003 + run * 6271 + 101)
+                results[run] = reduceRun(start, evaluation.energy, iterations, timeLimitMs, rng) {
+                    context.ensureActive()
+                    checkpoint()
+                }?.let { minimizeCenters(it) }
             }
-            results[run] = state?.let { minimizeCenters(it.toLayout()) }
+        }
+        for (result in results) {
+            if (result == null || result.centers.size >= best.centers.size) continue
+            val check = evaluateLayout(result)
+            if (check.inactive == 0 && check.energy >= evaluation.energy - ENERGY_EPS) best = result
         }
     }
-    var best = start
-    for (result in results) if (result != null && result.centers.size < best.centers.size) best = result
     return best
 }

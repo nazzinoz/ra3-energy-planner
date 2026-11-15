@@ -54,11 +54,27 @@ class CentersTest {
         }
     }
 
-    // Dời refiner để dùng chung center: bố cục dựng theo vùng amp ở cấp 6, 8, 10 giữ nguyên năng lượng, mọi
-    // refiner vẫn hoạt động, và cấp 10 cần không quá 34 center như kết quả đã lưu.
+    // Cận đã chứng minh riêng cho cấp 6 và cấp 7 mặc định chỉ áp dụng khi năng lượng đạt mốc tối ưu; dưới mốc đó
+    // là cận đơn giản.
+    @Test
+    fun provenCenterBounds() {
+        fun input(level: Int): Input {
+            val stage = defaultStage(level)
+            return Input(level, stage, BUILDINGS.filter { isUnlocked(it, level, stage) }
+                .map { BuildingInput(it.id, deployLimit(it, level), maxBuildingLevel(it, level)) })
+        }
+        assertEquals(14, centerLowerBound(input(6), 1672.0))
+        assertEquals(11, centerLowerBound(input(6), 1600.0))
+        assertEquals(20, centerLowerBound(input(7), 2182.0))
+        assertEquals(centerLowerBound(toPieces(input(7))), centerLowerBound(input(7), 2100.0))
+    }
+
+    // Dời refiner, amp và center để dùng chung center: bố cục dựng theo vùng amp ở cấp 6, 7, 8, 10 giữ nguyên năng
+    // lượng, mọi refiner vẫn hoạt động, cấp 6 và cấp 7 xuống đúng 14 và 20 center (bằng cận đã chứng minh), cấp
+    // 10 cần không quá 34 center (số center của kết quả đã lưu trước khi có bước này).
     @Test
     fun reduceCentersMovesRefiners() {
-        for (level in listOf(6, 8, 10)) {
+        for (level in listOf(6, 7, 8, 10)) {
             val layout = assertNotNull(packZones(defaultPieces(level)), "cấp $level")
             val started = System.currentTimeMillis()
             val minimized = minimizeCenters(layout)
@@ -71,6 +87,8 @@ class CentersTest {
             assertEquals(layout.pieces.size, reduced.pieces.size)
             val cells = reduced.pieces.map { it.x to it.y } + reduced.centers.map { it.x to it.y }
             assertEquals(cells.size, cells.toSet().size)
+            if (level == 6) assertEquals(14, reduced.centers.size, "cấp 6")
+            if (level == 7) assertEquals(20, reduced.centers.size, "cấp 7")
             if (level == 10) assertTrue(reduced.centers.size <= 34, "cấp 10 còn ${reduced.centers.size} center")
         }
     }
