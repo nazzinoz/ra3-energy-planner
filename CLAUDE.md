@@ -46,6 +46,8 @@ nếu chỉ đếm số refiner thì cận ra 1610,8, vì nó không biết vùn
 được tối đa 6 refiner cần hai loại center. Chỗ còn hở là cấu hình mà cận lỏng do nó chỉ đếm số center kề
 chứ không xét loại center, và cấu hình mà `splitPack` không lấp đầy được các vùng (tới giờ chưa gặp cả hai).
 
+Số center ít nhất có chứng minh riêng: cấp 6 mặc định cần đúng 14 center ở 1672 (lập luận ở `README.md`, mục Số center ít nhất). Phần giải bằng máy nằm ở `src/experiments`, một source set riêng dùng OR-Tools CP-SAT mà server không phụ thuộc, chạy bằng `.\gradlew.bat experiment`. Mô hình trong đó chỉ dùng được cho cấu hình có đúng 2 amp. Mô hình phải luôn là relaxation: bố cục thật nào cũng phải là một lời giải của mô hình với cùng số center, và với độ lệch (3,3) mô hình phải ra đúng 14, bằng số center của một bố cục có thật.
+
 Những hướng đã thử mà không giúp chứng minh:
 
 - Bộ duyệt theo phương pháp sinh trên lưới 31 x 19 có số lá N cỡ 10^80, nên không bao giờ duyệt hết. Chuyển từ Node sang Kotlin rồi chạy song song bằng coroutine (đã làm) chỉ nhanh lên theo một hệ số hằng; đổi sang Rust cũng vậy.

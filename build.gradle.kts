@@ -9,7 +9,20 @@ repositories {
 
 val ktorVersion = "3.4.2"
 
+// Thí nghiệm dùng OR-Tools CP-SAT (src/experiments), tách khỏi server để server không phải mang dependency này.
+sourceSets {
+    create("experiments") {
+        compileClasspath += sourceSets.main.get().output
+        runtimeClasspath += sourceSets.main.get().output
+    }
+}
+val experimentsImplementation by configurations.getting {
+    extendsFrom(configurations.implementation.get())
+}
+
 dependencies {
+    experimentsImplementation("com.google.ortools:ortools-java:9.12.4544")
+
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-cio:$ktorVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
@@ -24,6 +37,14 @@ application {
 
 // Server đọc public/ và ghi results/ theo đường dẫn tương đối với thư mục project.
 tasks.named<JavaExec>("run") {
+    workingDir = projectDir
+}
+
+// .\gradlew.bat experiment --args="..." (cách dùng ở src/experiments/kotlin/ra3/experiments/Experiments.kt)
+tasks.register<JavaExec>("experiment") {
+    classpath = sourceSets["experiments"].runtimeClasspath
+    mainClass = "ra3.experiments.ExperimentsKt"
+    jvmArgs("-Dstdout.encoding=UTF-8", "--enable-native-access=ALL-UNNAMED")
     workingDir = projectDir
 }
 
