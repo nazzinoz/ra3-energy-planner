@@ -84,6 +84,19 @@ bằng số ít nhất, xem mục Số center ít nhất), từ 52 xuống 27 �
 ở cấp 10 (số ít nhất là 24). Bộ duyệt có thể
 trả về bố cục mới liên tục, nên bố cục từ bộ duyệt chỉ qua bước chọn lại center ở đoạn trên.
 
+Bước dời amp chỉ dời amp từng ô một, nên hay mắc ở một cách đặt amp không đạt số center ít nhất, như 26 center ở
+cấp 10. Vì vậy, khi năng lượng đã chứng minh tối ưu mà số center vẫn còn trên cận dưới (xem đoạn sau), server
+thử thêm nhiều cách đặt amp (`CenterSweep.kt`) trước khi kết thúc lượt chạy. Những refiner đang nằm trong vùng
+amp được coi là phải nằm trong vùng. Bước này xét lần lượt từng mức N, bắt đầu từ cận dưới. Ở mỗi mức, nó liệt kê
+mọi cách đặt amp mà các vùng chạm nhau, giữ những cách qua được bộ lọc ở mục Số center ít nhất với giới hạn N
+center, rồi xếp chúng theo số ô có g = 0 giảm dần. Mỗi cách đặt được thử bằng hai lượt simulated annealing ngắn,
+amp đứng yên, center xuất phát dày đặc quanh các amp. Lượt ngắn nào ra không quá số center tốt nhất hiện có thì
+cách đặt đó được chạy tiếp simulated annealing đầy đủ, 16 lượt x 3 vòng. Bố cục tốt nhất xuống tới N thì bước này
+dừng, vì các mức dưới N đã thử hết; quá 20 phút (không tính lúc tạm dừng) thì cũng dừng. Bộ lọc ở đây chỉ để chọn
+cách đặt nào thử trước, nên bước này không chứng minh được số center ít nhất. Cách đặt mà các vùng tách thành
+nhiều nhóm xa nhau thì không được thử. Với cấu hình mặc định cấp 10 không có kết quả đã lưu, bước này đưa bố cục từ
+26 xuống 24 center sau khoảng 100 cách đặt.
+
 Số center có một cận dưới đơn giản. Mỗi center chỉ có 4 ô kề, nên kích hoạt được tối đa 4 refiner. Vì vậy,
 muốn mọi refiner đều hoạt động thì với mỗi loại center, bố cục cần ít nhất bằng số refiner cần loại đó chia 4,
 làm tròn lên. Cộng ba loại lại là ra cận. Cấu hình mặc định cấp 6, 8, 10 có cận lần lượt là 11, 20, 23,
