@@ -5,7 +5,7 @@
 //   .\gradlew.bat experiment --args="fixed <cấp> <giây> [max=<số center>] [out=<file>] <id:x:y>... [id@x0:y0:x1:y1]..."
 //   .\gradlew.bat experiment --args="sweep <cấp> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]"
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
-//   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
 //
 // centersweep, ampreduce: thử bước giảm center của server (CenterSweep.kt) mà không qua server.
 //
@@ -172,7 +172,7 @@ private fun centerSweepMain(args: List<String>) {
 }
 
 // ampreduce <cấp> <mốc> <vòng lặp> <id:x:y>...: chạy reduceCentersAtAmps trên lưới chữ nhật với amp cố định (toạ độ
-// tương đối, tự dời vào lưới), xuất phát từ denseCenters. Thử xem anneal không dùng CP-SAT có ra được số center ít nhất
+// tương đối, tự dời vào lưới), hoặc trên bản đồ của cấp căn cứ nếu có board, xuất phát từ denseCenters. Thử xem anneal không dùng CP-SAT có ra được số center ít nhất
 // mà CP-SAT tìm ra trên cùng lưới không.
 private fun ampReduceMain(args: List<String>) {
     val baseLevel = args[0].toInt()
@@ -184,19 +184,34 @@ private fun ampReduceMain(args: List<String>) {
     val restarts = opt("r", 16)
     val rounds = opt("k", 3)
     val seeds = opt("s", 1)
-    val specs = args.drop(3).filter { "=" !in it }.map { val (id, x, y) = it.split(":"); Triple(ampPieces.first { p -> p.id == id }, x.toInt(), y.toInt()) }
-    val minX = specs.minOf { it.second - it.first.radius - 1 }
-    val minY = specs.minOf { it.third - it.first.radius - 1 }
+    // board: chạy trên bản đồ của cấp căn cứ, toạ độ amp là toạ độ tuyệt đối trên bản đồ.
+    val onBoard = "board" in args
+    val board = if (onBoard) boardFor(baseLevel) else RECTANGLE
+    val specs = args.drop(3).filter { ":" in it }.map { val (id, x, y) = it.split(":"); Triple(ampPieces.first { p -> p.id == id }, x.toInt(), y.toInt()) }
+    val minX = if (onBoard) 0 else specs.minOf { it.second - it.first.radius - 1 }
+    val minY = if (onBoard) 0 else specs.minOf { it.third - it.first.radius - 1 }
     val amps = specs.map { PlacedPiece(it.second - minX, it.third - minY, it.first.id, it.first.level) }
     for (seed in 0 until seeds) {
         val start = System.nanoTime()
-        val layout = ra3.reduceCentersAtAmps(pieces, RECTANGLE, amps, ra3.denseCenters(amps, RECTANGLE), target, restarts = restarts, rounds = rounds,
+        val layout = ra3.reduceCentersAtAmps(pieces, board, amps, ra3.denseCenters(amps, board), target, restarts = restarts, rounds = rounds,
             iterations = iterations, timeLimitMs = 600_000, seed = seed)
         val seconds = (System.nanoTime() - start) / 1e9
         if (layout == null) { println("seed $seed: không xếp được, %.1fs".format(seconds)); continue }
         val evaluation = evaluateLayout(layout)
         println("seed $seed: ${layout.centers.size} center, năng lượng ${evaluation.energy}, refiner tắt ${evaluation.inactive}, %.1fs".format(seconds))
         if (seeds == 1) layoutToText(layout).forEach(::println)
+        // out=<file>: ghi bố cục dạng bố cục mồi {"layout": ...} cho .local/seeds/.
+        args.firstOrNull { it.startsWith("out=") }?.let { arg ->
+            val json = buildString {
+                append("{\"layout\":{\"pieces\":[")
+                append(layout.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" })
+                append("],\"centers\":[")
+                append(layout.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" })
+                append("]}}")
+            }
+            java.io.File(arg.substringAfter("=")).writeText(json)
+            println("đã ghi ${arg.substringAfter("=")}")
+        }
     }
 }
 
