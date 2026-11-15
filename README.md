@@ -94,6 +94,11 @@ trong `Centers.kt`, theo khoá cấu hình và mốc năng lượng mà cận đ
 Server ghi kết quả mới đè lên kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì server giữ bố
 cục nào cần ít center hơn.
 
+Muốn đưa vào server một bố cục tìm được ở chỗ khác, ví dụ bố cục do lệnh `fixed` trong `src/experiments` in ra,
+thì đặt nó vào `.local/seeds/<khoá>.json` dưới dạng `{"layout": ...}` rồi chạy cấu hình đó. Server nhận bố cục mồi
+trước kết quả đã lưu, cho nó qua bước giảm center như mọi nguồn khác, rồi ghi kết quả theo quy tắc ở đoạn trên.
+Bố cục 27 center của cấp 8 và 24 center của cấp 10 trong `results/` được đưa vào theo cách này.
+
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
 cấp 10; năng lượng chạm cận theo sức chứa vùng, như ở cấp 6 và cấp 8; năng lượng chạm cận chia kho theo
