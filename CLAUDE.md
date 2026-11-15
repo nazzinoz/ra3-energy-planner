@@ -6,8 +6,10 @@ Cách chạy, cấu trúc và lập luận chi tiết nằm ở `README.md`; fil
 
 ## Mô hình
 
-Mọi tính toán đi qua một mô hình duy nhất trong `src/main/kotlin/ra3/Model.kt`; trang web lấy dữ liệu
-công trình và cách tính năng lượng từng refiner qua API, không tự tính. Theo mô hình này, refiner hoạt động khi 4 ô kề có đủ
+Mọi tính toán đi qua một mô hình duy nhất trong `src/main/kotlin/ra3/Model.kt`; trang web lấy cách tính năng
+lượng từng refiner qua API, không tự tính. Trang chỉ tự kiểm tra cấu hình, nên `public/index.html` có bản chép
+số liệu công trình và các hàm kiểm tra (danh sách ở đầu `Model.kt`): sửa số liệu hay quy tắc kiểm tra bên nào
+thì sửa cả bên kia, và server vẫn kiểm tra lại khi nhận lệnh chạy. Theo mô hình này, refiner hoạt động khi 4 ô kề có đủ
 loại process center nó cần, một center dùng chung cho mọi refiner kề nó, refiner nằm trong vùng của nhiều
 amp thì chỉ lấy hệ số lớn nhất. Hai quy tắc cuối không có trong data game, user đã kiểm tra
 trong game. Nếu game chạy khác thì sửa đồng thời `evaluateLayout` trong `Model.kt`, `isActive` và

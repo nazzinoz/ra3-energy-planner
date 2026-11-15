@@ -96,15 +96,40 @@ pre { font-size: 12px; overflow-x: auto; }
 </main>
 
 <script type="module">
-// Dữ liệu công trình và mọi phép tính của mô hình nằm ở server; trang chỉ hiển thị. Riêng giới hạn của căn cứ
-// và việc kiểm tra cấu hình thì trang tự làm, tra bảng server gửi kèm model, để khỏi gọi server mỗi lần nhập.
-const model = await (await fetch('/api/model')).json();
-const BUILDINGS = model.buildings;
+// Server tìm bố cục và tính năng lượng; trang hiển thị và tự kiểm tra cấu hình. Số liệu công trình dưới đây là
+// bản chép của Model.kt (BUILDINGS, STAGE_REQUIRED_FOR_LEVEL, kích thước lưới), sửa bên nào thì sửa cả bên kia.
+// Tên, nhãn và màu chỉ trang dùng nên chỉ có ở đây.
+// values: năng lượng (refiner) hoặc hệ số nhân (amp) từ cấp 1 tới cấp 5.
+// buy: mở bán theo cấp căn cứ (level) hoặc màn RA đã qua (stage).
+// upgradeAt: cấp căn cứ cần để nâng lên cấp 2, 3, 4, 5.
+// limits: [cấp căn cứ, số lượng tối đa] kể từ cấp đó.
+const BUILDINGS = [
+  { id: 'wood', kind: 'refiner', name: 'Wood Refiner', label: 'R-W', color: '#b7793f',
+    values: [15, 18, 21, 24, 30], buy: { stage: 3 }, upgradeAt: [4, 6, 8, 10], limits: [[2, 4], [4, 8], [6, 12]] },
+  { id: 'stone', kind: 'refiner', name: 'Stone Refiner', label: 'R-S', color: '#84878d',
+    values: [22, 27, 30, 38, 45], buy: { level: 4 }, upgradeAt: [4, 6, 8, 10], limits: [[4, 4], [6, 8], [8, 12]] },
+  { id: 'iron', kind: 'refiner', name: 'Iron Ore Refiner', label: 'R-I', color: '#4f7fa8',
+    values: [30, 36, 42, 48, 60], buy: { level: 5 }, upgradeAt: [5, 6, 8, 10], limits: [[5, 4], [6, 8], [8, 12]] },
+  { id: 'woodStone', kind: 'refiner', name: 'Wood-Stone Refiner', label: 'R-WS', color: '#9a7f45',
+    values: [38, 45, 54, 68, 85], buy: { level: 6 }, upgradeAt: [6, 6, 8, 10], limits: [[6, 4], [8, 6], [10, 8]] },
+  { id: 'stoneIron', kind: 'refiner', name: 'Stone-Iron Refiner', label: 'R-SI', color: '#4f8a83',
+    values: [60, 68, 82, 98, 120], buy: { level: 6 }, upgradeAt: [6, 6, 8, 10], limits: [[6, 4], [8, 6], [10, 8]] },
+  { id: 'efficient', kind: 'refiner', name: 'Efficient Refiner', label: 'R-E', color: '#c9950c',
+    values: [75, 90, 105, 120, 150], buy: { level: 7 }, upgradeAt: [7, 7, 8, 10], limits: [[7, 4], [8, 6], [10, 8]] },
+  { id: 'amp', kind: 'amp', name: 'Energy Amp', label: 'Amp', color: '#8a5cc7', radius: 2,
+    values: [1.2, 1.25, 1.3, 1.4, 1.5], buy: { stage: 8 }, upgradeAt: [5, 6, 8, 10], limits: [[2, 1], [6, 2], [8, 3]] },
+  { id: 'effAmp', kind: 'amp', name: 'Efficient Energy Amp', label: 'Amp+', color: '#c2410c', radius: 3,
+    values: [1.2, 1.25, 1.3, 1.4, 1.5], buy: { stage: 15 }, upgradeAt: [8, 8, 8, 10], limits: [[2, 1], [10, 2]] },
+];
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
-const { centerLabels: CENTER_LABELS, centerNames: CENTER_NAMES, gridWidth: GRID_WIDTH, gridHeight: GRID_HEIGHT } = model;
+// Màn RA bắt buộc phải qua để lên các cấp căn cứ này.
+const STAGE_REQUIRED_FOR_LEVEL = [[4, 5], [6, 10], [8, 15], [10, 19]];
+const GRID_WIDTH = 31, GRID_HEIGHT = 19;
+const CENTER_LABELS = ['W', 'S', 'I'];
+const CENTER_NAMES = ['Wood Process Center', 'Stone Process Center', 'Iron Ore Process Center'];
+const CENTER_COLORS = ['#b7793f', '#84878d', '#4f7fa8'];
 
 const $ = id => document.getElementById(id);
-const CENTER_COLORS = ['#b7793f', '#84878d', '#4f7fa8'];
 const fmt = n => (Math.round(n * 10) / 10).toLocaleString('vi-VN');
 
 // Số dạng log10 -> chuỗi; số lớn hiện dạng a,bc x 10^n.
@@ -129,11 +154,18 @@ function statText(b, level) {
   return b.kind === 'amp' ? `x${b.values[level - 1]}, bán kính ${b.radius}` : `${b.values[level - 1]} năng lượng`;
 }
 const clampTrunc = (x, min, max) => Math.min(max, Math.max(min, Math.trunc(x) || 0));
-// Giới hạn theo cấp căn cứ, tra bảng trong model (phần tử đầu ứng với căn cứ cấp 1). isUnlocked là bản chép của
-// hàm cùng tên trong Model.kt.
-const requiredStage = base => model.requiredStageByBaseLevel[base - 1];
-const deployLimit = (b, base) => b.limitByBaseLevel[base - 1];
-const maxBuildingLevel = (b, base) => b.maxLevelByBaseLevel[base - 1];
+// Bản chép của defaultStage, deployLimit, maxBuildingLevel, isUnlocked trong Model.kt.
+function requiredStage(base) {
+  let stage = 3;
+  for (const [level, required] of STAGE_REQUIRED_FOR_LEVEL) if (base >= level) stage = required;
+  return stage;
+}
+function deployLimit(b, base) {
+  let count = 0;
+  for (const [level, max] of b.limits) if (base >= level) count = max;
+  return count;
+}
+const maxBuildingLevel = (b, base) => 1 + b.upgradeAt.filter(level => base >= level).length;
 const isUnlocked = (b, base, stage) => b.buy.level ? base >= b.buy.level : stage >= b.buy.stage;
 
 // withStage = false hoặc ô màn RA trống: lấy màn RA bắt buộc của cấp căn cứ đang chọn làm màn đã qua.
