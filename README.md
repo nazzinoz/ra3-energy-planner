@@ -1,9 +1,10 @@
 # RA3 Energy Planner
 
 Server tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I của
-Reclamation Algorithm 3 (Relaunch Anchor, Arknights). Bố cục nằm trên lưới 31 x 19, đúng kích thước đo
-trong game, mỗi công trình chiếm 1 ô. Server chạy liên tục và đẩy tiến độ lên trang web theo thời gian
-thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành file JSON trên máy chạy server.
+Reclamation Algorithm 3 (Relaunch Anchor, Arknights). Bố cục nằm trên bản đồ căn cứ của cấp đang chọn, lấy từ
+data game: lưới 31 x 19, trong đó chỉ một phần ô đặt được công trình, và mỗi công trình chiếm 1 ô. Server chạy
+liên tục và đẩy tiến độ lên trang web theo thời gian thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành file
+JSON trên máy chạy server.
 
 ## Chạy
 
@@ -23,7 +24,7 @@ cao nhất mà căn cứ cho phép. Sửa lại cho khớp với căn cứ của
 trong game thì trang báo lỗi ngay khi nhập và khoá nút "Chạy": màn RA thấp hơn màn bắt buộc của cấp căn cứ,
 công trình chưa mở bán, tổng số lượng một loại (tính chung mọi cấp) vượt giới hạn, hoặc cấp vượt cấp tối đa
 của căn cứ. Trang tự kiểm tra, và server kiểm tra lại khi nhận lệnh chạy; bị từ chối thì
-lượt đang chạy vẫn chạy tiếp. Bấm "Tạm dừng" rồi
+lượt đang chạy vẫn chạy tiếp. Đổi cấp căn cứ thì trang hiện bản đồ của cấp đó, ô không đặt được tô xám. Bấm "Tạm dừng" rồi
 "Tiếp tục" thì server chạy tiếp đúng chỗ đang duyệt. Bấm "Chạy" lần nữa với cấu hình khác thì lượt cũ
 dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
 
@@ -36,7 +37,8 @@ cấu hình đã có kết quả lưu từ trước, kết quả đó cũng đư
 thúc ngay, kết quả được đánh dấu là tối ưu.
 
 Bước dựng bố cục xếp vùng của các amp sát nhau mà không chồng lên nhau, quanh mỗi vùng có một vòng ô ngay
-bên ngoài để làm center. Nó chia amp thành từng nhóm cùng hệ số và xếp nhóm hệ số cao trước, để refiner có
+bên ngoài để làm center. Mỗi vùng cùng vòng ô đó được đặt vào chỗ đầu tiên (theo hàng rồi cột) mà mọi ô đều đặt
+được công trình, vùng lớn trước. Nó chia amp thành từng nhóm cùng hệ số và xếp nhóm hệ số cao trước, để refiner có
 năng lượng gốc cao vào vùng của amp hệ số cao. Trong mỗi nhóm, nó thử lấp đầy các vùng bằng những refiner có
 năng lượng gốc cao nhất còn lại. Trước hết nó chia số refiner đó cho từng vùng, đếm theo loại center mỗi
 refiner cần. Với mỗi vùng, nó thử các cách chọn ô làm center (bỏ qua những cách chỉ khác nhau qua phép xoay
@@ -50,18 +52,16 @@ chạy tối đa 2 phút. Cách tính có ở mục "Cận chia kho theo vùng" 
 luôn, kết quả được đánh dấu là tối ưu.
 
 Giai đoạn cuối duyệt theo phương pháp sinh, tức là sinh lần lượt từng bố cục. Bộ duyệt đi qua từng
-ô, hết hàng này sang hàng kia, trong mỗi hàng thì đi từ cột đầu tới cột cuối. Ở mỗi ô, nó thử đặt từng loại
+ô đặt được, hết hàng này sang hàng kia, trong mỗi hàng thì đi từ cột đầu tới cột cuối. Ở mỗi ô, nó thử đặt từng loại
 refiner hay amp còn lại, hoặc để ô đó trống; ô trống là chỗ đặt được process center. Tới cuối mỗi nhánh
-mới chọn loại cho từng center. Hàng và cột ngoài cùng của lưới chỉ dành cho center, phần còn lại gọi là
-lưới bên trong. Bộ duyệt bỏ qua bốn loại nhánh:
+mới chọn loại cho từng center. Bản đồ không giữ nguyên khi dời, xoay hay lật, nên bộ duyệt không bỏ qua bố cục nào
+theo đối xứng. Nó bỏ qua hai loại nhánh:
 
-- Những bố cục chỉ là bản dời đi của nhau: chỉ giữ bố cục có công trình ở hàng đầu và có công trình ở cột đầu của lưới bên trong.
-- Những bố cục mà xoay hoặc lật cái này thì ra cái kia (có 8 cách xoay, lật): mỗi nhóm như vậy chỉ đánh giá một bố cục.
 - Nhánh chắc chắn không vượt được mốc: lấy mức trần (xem định nghĩa ở dưới) trừ đi phần năng lượng chắc chắn đã mất mà vẫn không cao hơn mốc. Phần chắc chắn mất là phần của những refiner mà bộ duyệt đã chốt hết các ô xung quanh, nhưng không có amp mạnh nhất nào phủ tới.
 - Nhánh có refiner không còn đủ ô kề trống cho các loại center nó cần.
 
 Trang hiển thị bố cục thứ k trên tổng số N, kèm phần trăm cây đã duyệt xong. N là số cách đặt toàn bộ
-refiner và amp vào lưới bên trong, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k
+refiner và amp vào các ô đặt được, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k
 nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Bộ duyệt chạy song song trên mọi nhân CPU, nhưng N
 lớn tới mức không bao giờ duyệt hết được.
 
@@ -83,9 +83,9 @@ nhận làm kết quả.
 
 Bước này chạy 3 vòng nối tiếp, mỗi vòng 16 lượt song song bắt đầu từ bố cục tốt nhất của vòng trước. Mỗi lượt
 dừng sau một số lần lặp cố định, nên kết quả không phụ thuộc tốc độ máy; giới hạn 15 giây mỗi lượt chỉ để
-phòng khi máy quá chậm. Với cấu hình mặc định, bố cục dựng theo vùng amp đi từ 29 xuống 14 center ở cấp 6 (đúng
-bằng số ít nhất, xem mục Số center ít nhất), từ 52 xuống 27 ở cấp 8 (cũng đúng bằng số ít nhất), từ 63 xuống 26
-ở cấp 10 (số ít nhất là 24). Bộ duyệt có thể
+phòng khi máy quá chậm. Với cấu hình mặc định, bố cục dựng theo vùng amp đi từ 28 xuống 14 center ở cấp 6 (đúng
+bằng số ít nhất, xem mục Số center ít nhất), từ 53 xuống 30 ở cấp 8 (số ít nhất là 27), từ 63 xuống 26
+ở cấp 10 (cận dưới là 24). Bộ duyệt có thể
 trả về bố cục mới liên tục, nên bố cục từ bộ duyệt chỉ qua bước chọn lại center ở đoạn trên.
 
 Bước dời amp chỉ dời amp từng ô một, nên hay mắc ở một cách đặt amp không đạt số center ít nhất, như 26 center ở
@@ -98,13 +98,14 @@ amp đứng yên, center xuất phát dày đặc quanh các amp. Lượt ngắn
 cách đặt đó được chạy tiếp simulated annealing đầy đủ, 16 lượt x 3 vòng. Bố cục tốt nhất xuống tới N thì bước này
 dừng, vì các mức dưới N đã thử hết; quá 20 phút (không tính lúc tạm dừng) thì cũng dừng. Bộ lọc ở đây chỉ để chọn
 cách đặt nào thử trước, nên bước này không chứng minh được số center ít nhất. Cách đặt mà các vùng tách thành
-nhiều nhóm xa nhau thì không được thử. Với cấu hình mặc định cấp 10 không có kết quả đã lưu, bước này đưa bố cục từ
-26 xuống 24 center sau khoảng 100 cách đặt.
+nhiều nhóm xa nhau thì không được thử. Mỗi cách đặt (toạ độ tương đối) được dời, xoay hoặc lật lên bản đồ, ở chỗ
+có nhiều ô đặt được nhất trong vùng và vành ngoài. Với cấu hình mặc định cấp 10 không có kết quả đã lưu, bước này
+đưa bố cục từ 26 xuống 25 center rồi hết 20 phút.
 
 Số center có một cận dưới đơn giản. Mỗi center chỉ có 4 ô kề, nên kích hoạt được tối đa 4 refiner. Vì vậy,
 muốn mọi refiner đều hoạt động thì với mỗi loại center, bố cục cần ít nhất bằng số refiner cần loại đó chia 4,
 làm tròn lên. Cộng ba loại lại là ra cận. Cấu hình mặc định cấp 6, 8, 10 có cận lần lượt là 11, 20, 23,
-trong khi số center ít nhất thật là 14, 27, 24. Cận này lỏng; mục "Số center ít nhất" ở dưới chứng minh các số
+trong khi số center ít nhất thật là 14, 27, và ở cấp 10 là ít nhất 24. Cận này lỏng; mục "Số center ít nhất" ở dưới chứng minh các số
 đó. Cận chứng minh riêng như vậy được ghi vào bảng `PROVEN_CENTER_BOUNDS`
 trong `Centers.kt`, theo khoá cấu hình và mốc năng lượng mà cận đúng.
 
@@ -112,8 +113,10 @@ Server ghi kết quả mới đè lên kết quả đã lưu khi năng lượng 
 cục nào cần ít center hơn.
 
 Muốn đưa vào server một bố cục tìm được ở chỗ khác, ví dụ bố cục do lệnh `fixed` trong `src/experiments` in ra,
-thì đặt nó vào `.local/seeds/<khoá>.json` dưới dạng `{"layout": ...}` rồi chạy cấu hình đó. Server nhận bố cục mồi
-trước kết quả đã lưu, cho nó qua bước giảm center như mọi nguồn khác, rồi ghi kết quả theo quy tắc ở đoạn trên.
+thì đặt nó vào `.local/seeds/<khoá>.json` dưới dạng `{"layout": ...}` rồi chạy cấu hình đó. Bố cục mồi đặt ở toạ độ
+nào cũng được: server thử dời, xoay và lật để nó nằm gọn trên các ô đặt được của bản đồ, không cách nào nằm gọn thì
+bỏ. Server nhận bố cục mồi trước kết quả đã lưu, cho nó qua bước giảm center như mọi nguồn khác, rồi ghi kết quả
+theo quy tắc ở đoạn trên.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
@@ -240,7 +243,9 @@ Bố cục thật trên lưới 31 x 19 nào cũng là một lời giải trên 
 
 Ở cấp 10 có 205.698.756 cách đặt 5 amp liền thành một nhóm, cộng thêm các cách tách thành nhiều nhóm. Qua bộ lọc
 thì còn 10.376 cách. CP-SAT cho thấy 10.373 cách không đạt được 24 center, 3 cách còn lại đạt đúng 24 mà không
-xuống được 23. Vậy cấp 10 cần đúng 24 center. Ở cấp 8 có 816.864 cách đặt 4 amp liền thành một nhóm. Với giới hạn
+xuống được 23. Vậy trên lưới chữ nhật, cấp 10 cần đúng 24 center. Trên bản đồ thật thì 24 vẫn là cận dưới, nhưng
+cả 3 cách đặt đó đều không nằm gọn được: đặt thế nào cũng có ô bị chặn trong vùng amp hoặc ở vành ngoài. Server
+mới tìm ra bố cục 25 center trên bản đồ thật. Ở cấp 8 có 816.864 cách đặt 4 amp liền thành một nhóm. Với giới hạn
 26 center thì chỉ 2 cách qua được bộ lọc, và cả hai đều không khả thi, nên cấp 8 cần đúng 27 center. Chạy lại bằng
 `.\gradlew.bat experiment --args="sweep 10 24 60 2 8"` (cấp 8 thì `sweep 8 26 60 2 8`). Danh sách cách đặt qua bộ
 lọc và kết quả từng cách được ghi vào `.local/`, nên chạy lại sau khi bị dừng thì không phải giải lại từ đầu. Để
@@ -250,8 +255,9 @@ thi.
 ## Kết quả lưu ra file
 
 Mỗi cấu hình có một file `.local/results/<khoá>.json`. Thư mục này không track trong git, nên mỗi máy giữ
-kết quả của riêng nó. Khoá ghép từ số lượng và cấp của từng công trình, ví dụ
-`wood-12x5_stone-12x5_..._effAmp-2x5`. Cấp căn cứ không thuộc khoá, vì nó không làm bài toán khác đi.
+kết quả của riêng nó. Khoá ghép từ số lượng và cấp của từng công trình, rồi tới tên bản đồ, ví dụ
+`wood-12x5_stone-12x5_..._effAmp-2x5_base8`. Tên bản đồ là cấp căn cứ thấp nhất dùng bản đồ đó (`base2`, `base4`,
+`base6`, `base8`), nên các cấp căn cứ dùng chung bản đồ thì dùng chung file.
 
 File được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Kết quả có
 năng lượng thấp hơn không bao giờ ghi đè lên kết quả đã lưu. Mỗi lượt chạy duyệt lại từ đầu, nên số nút
@@ -266,6 +272,15 @@ minh riêng trong `PROVEN_CENTER_BOUNDS` nếu cấu hình có trong đó và n�
 đơn giản.
 
 ## Mô hình
+
+Process center, refiner và amp chỉ đặt được trên ô `tile_road` của bản đồ căn cứ; ô `tile_floor`,
+`tile_forbidden` và `tile_empty` thì không (đã đối chiếu trong game). Bản đồ lấy từ `mapData.map` trong
+`levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json`, file nào ứng với cấp căn cứ nào thì ghi ở
+`basementUpdateDatas` của `sandbox_perm_table.json`. Map rộng 33 x 21, bỏ viền forbidden thì còn lưới 31 x 19.
+Có 4 bản đồ khác nhau, dùng cho cấp 2-3, 4-5, 6-7 và 8-12, với lần lượt 139, 255, 370 và 478 ô đặt được. Ô đặt
+được của cấp thấp thì cấp cao cũng đặt được. Vùng amp có thể phủ cả ô không đặt được, chỉ là ô đó không đặt
+được refiner. Các cận trên năng lượng và cận dưới số center tính trên lưới chữ nhật vẫn đúng với bản đồ thật,
+vì bố cục trên bản đồ thật nào cũng là bố cục trên lưới chữ nhật.
 
 Một refiner chỉ hoạt động khi 4 ô kề cạnh nó có đủ các loại process center mà nó cần. Mỗi process center
 kích hoạt được tất cả refiner nằm kề nó. Energy Amp tác dụng lên các ô cách nó không quá 2 bước đi ngang
@@ -285,4 +300,5 @@ Số liệu lấy từ data bản CN của Arknights trong repo
 Giá, số lượng tối đa được đặt và điều kiện nâng cấp nằm ở `sandbox_perm_table.json`. Năng lượng và hệ
 số amp nằm ở `skill_table.json`, còn phạm vi nằm ở `range_table.json`. Tên công trình lấy theo bản
 Global trong repo [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata).
-Tất cả nằm trong hằng `BUILDINGS` ở `src/main/kotlin/ra3/Model.kt`.
+Tất cả nằm trong hằng `BUILDINGS` ở `src/main/kotlin/ra3/Model.kt`. Bản đồ căn cứ nằm trong hằng `BOARDS` cùng
+file, lấy từ `levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của repo bản CN.

@@ -1,5 +1,5 @@
 // Quản lý lượt chạy: nhận lệnh chạy, tạm dừng, tiếp tục, dừng; đẩy tiến độ cho các client SSE; lưu bố
-// cục tốt nhất của mỗi cấu hình vào .local/results/<khoá>.json.
+// cục tốt nhất của mỗi cấu hình vào .local/results/<khoá>.json, khoá theo resultKey (bộ công trình cùng bản đồ).
 package ra3
 
 import kotlinx.coroutines.channels.Channel
@@ -136,6 +136,7 @@ class Planner(private val resultsDir: File, private val seedsDir: File? = null) 
         if (previousEnergy != null && previousEnergy > best.energy + 1e-9) return
         // Cùng năng lượng mà bố cục đã lưu cần ít center hơn thì giữ bố cục đã lưu, chỉ cập nhật các trường khác.
         val previousLayout = previous?.get("layout")?.let { runCatching { parseLayout(it) }.getOrNull() }
+            ?.takeIf { it.fits(boardFor(current.input.baseLevel)) }
         val layout = if (previousEnergy != null && abs(previousEnergy - best.energy) < 1e-9 &&
             previousLayout != null && previousLayout.centers.size < best.layout.centers.size) previousLayout else best.layout
         val proven = runProven || (previous?.boolean("proven") == true && previousEnergy != null && abs(previousEnergy - best.energy) < 1e-9)
@@ -248,7 +249,7 @@ class Planner(private val resultsDir: File, private val seedsDir: File? = null) 
         val errors = validateInput(input)
         if (errors.isNotEmpty()) throw InvalidInputException(errors.joinToString("; "))
         stopRunLocked("stopped")
-        val key = inputKey(input)
+        val key = resultKey(input)
         val pieces = toPieces(input)
         val saved = readResult(key)
         val savedLayout = saved?.get("layout")?.let { runCatching { parseLayout(it) }.getOrNull() }

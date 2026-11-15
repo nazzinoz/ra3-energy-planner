@@ -5,8 +5,9 @@
 // (giá, giới hạn đặt, điều kiện nâng cấp), skill_table.json (năng lượng, hệ số amp), range_table.json
 // (phạm vi). Tên công trình theo bản Global.
 //
-// Trang web (public/index.html) có bản chép của BUILDINGS, STAGE_REQUIRED_FOR_LEVEL, kích thước lưới, các hàm
-// defaultStage, deployLimit, maxBuildingLevel, isUnlocked và validateInput: sửa bên nào thì sửa cả bên kia.
+// Trang web (public/index.html) có bản chép của BUILDINGS, STAGE_REQUIRED_FOR_LEVEL, kích thước lưới, BOARDS, các
+// hàm defaultStage, deployLimit, maxBuildingLevel, isUnlocked, boardFor và validateInput: sửa bên nào thì sửa cả
+// bên kia.
 package ra3
 
 import kotlin.math.abs
@@ -15,6 +16,121 @@ import kotlin.math.min
 
 const val GRID_WIDTH = 31
 const val GRID_HEIGHT = 19
+
+// Bản đồ căn cứ: ô nào đặt được công trình (process center, refiner, amp). Lấy từ mapData.map của
+// levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json (basementUpdateDatas trong sandbox_perm_table.json trỏ mỗi
+// cấp căn cứ tới một file), bỏ viền forbidden quanh lưới 33 x 21 nên ô (x, y) ở đây là cột x + 1, hàng y + 1 của
+// map, hàng 0 ở trên cùng. Chỉ ô tile_road đặt được ('.'); tile_floor, tile_forbidden, tile_empty thì không ('#').
+// File 04 và 05 giống nhau nên cấp 8 tới 12 dùng chung một bản đồ. Ô đặt được của cấp thấp đều đặt được ở cấp cao.
+// name: cấp căn cứ thấp nhất dùng bản đồ, ghi vào khoá kết quả.
+class Board(val name: String, rows: List<String>) {
+    val open = BooleanArray(GRID_WIDTH * GRID_HEIGHT)
+
+    init {
+        require(rows.size == GRID_HEIGHT && rows.all { it.length == GRID_WIDTH }) { "Bản đồ $name phải là $GRID_WIDTH x $GRID_HEIGHT" }
+        for (y in 0 until GRID_HEIGHT) for (x in 0 until GRID_WIDTH) open[y * GRID_WIDTH + x] = rows[y][x] == '.'
+    }
+
+    fun isOpen(x: Int, y: Int): Boolean = x in 0 until GRID_WIDTH && y in 0 until GRID_HEIGHT && open[y * GRID_WIDTH + x]
+}
+
+val BOARDS = listOf(
+    Board("base2", listOf(
+        "###############.............###",
+        "###############.............###",
+        "###############.............###",
+        "###############................",
+        "###############................",
+        "###############................",
+        "###############.###............",
+        "###############.###............",
+        "###################............",
+        "#################..............",
+        "###############################",
+        "###############################",
+        "###############################",
+        "###############################",
+        "###############################",
+        "###############################",
+        "###############################",
+        "###############################",
+        "###############################",
+    )),
+    Board("base4", listOf(
+        "###############.............###",
+        "###############.............###",
+        "###############.............###",
+        "###############................",
+        "###############................",
+        "###############................",
+        "###############.###............",
+        "###############.###............",
+        "###################............",
+        "#################..............",
+        "###################............",
+        "###############.###............",
+        "###############.###............",
+        "###############................",
+        "###############................",
+        "###############................",
+        "###############..........######",
+        "###############..........######",
+        "###############..........######",
+    )),
+    Board("base6", listOf(
+        "###############.............###",
+        "###############.............###",
+        "###############.............###",
+        "###############................",
+        "###############................",
+        "###############................",
+        "###############.###............",
+        "###############.###............",
+        "###################............",
+        "..............###..............",
+        "............#######............",
+        "............###.###............",
+        "............###.###............",
+        "...............................",
+        "#####..........................",
+        "#####..........................",
+        "#####....................######",
+        "#####....................######",
+        "#####....................######",
+    )),
+    Board("base8", listOf(
+        "######......................###",
+        "######......................###",
+        "######......................###",
+        "...............................",
+        "...............................",
+        "...............................",
+        "............###.###............",
+        "............###.###............",
+        "............#######............",
+        "..............###..............",
+        "............#######............",
+        "............###.###............",
+        "............###.###............",
+        "...............................",
+        "#####..........................",
+        "#####..........................",
+        "#####....................######",
+        "#####....................######",
+        "#####....................######",
+    )),
+)
+
+// Lưới chữ nhật đặt được mọi ô. Không phải bản đồ trong game: src/experiments dùng nó làm relaxation, vì bố cục
+// trên bản đồ thật nào cũng là bố cục trên lưới này, nên cận dưới chứng minh trên lưới này đúng với mọi bản đồ.
+val RECTANGLE = Board("rect", List(GRID_HEIGHT) { ".".repeat(GRID_WIDTH) })
+
+fun boardFor(baseLevel: Int): Board = when {
+    baseLevel >= 8 -> BOARDS[3]
+    baseLevel >= 6 -> BOARDS[2]
+    baseLevel >= 4 -> BOARDS[1]
+    else -> BOARDS[0]
+}
 
 val CENTER_LABELS = listOf("W", "S", "I")
 val CENTER_TOKENS = listOf("w ", "s ", "i ")
@@ -68,7 +184,7 @@ val BUILDING_BY_ID: Map<String, Building> = BUILDINGS.associateBy { it.id }
 
 // Các giả định của mô hình, ghi kèm mọi kết quả lưu ra file.
 val ASSUMPTIONS = listOf(
-    "Mỗi công trình chiếm 1 ô.",
+    "Mỗi công trình chiếm 1 ô, và chỉ đặt được trên ô tile_road của bản đồ căn cứ.",
     "Refiner hoạt động khi 4 ô kề cạnh có đủ các loại process center nó cần.",
     "Một process center kích hoạt được mọi refiner kề nó.",
     "Refiner trong vùng của nhiều amp chỉ lấy hệ số lớn nhất, không cộng dồn.",
@@ -156,9 +272,13 @@ private fun buildingError(input: Input, b: Building): String? {
     }
 }
 
-// Khoá của một cấu hình: chỉ phụ thuộc số lượng và cấp công trình, vì cấp căn cứ không ảnh hưởng bài toán.
+// Khoá của bộ công trình: chỉ phụ thuộc số lượng và cấp công trình. Dùng cho cận đã chứng minh trên lưới chữ nhật,
+// đúng với mọi bản đồ.
 fun inputKey(input: Input): String =
     input.buildings.joinToString("_") { "${it.id}-${it.count}x${it.level}" }.ifEmpty { "empty" }
+
+// Khoá của kết quả lưu ra file: bộ công trình cùng bản đồ căn cứ, vì bản đồ quyết định ô nào đặt được.
+fun resultKey(input: Input): String = "${inputKey(input)}_${boardFor(input.baseLevel).name}"
 
 // Mỗi refiner hoặc amp là một piece.
 class Piece(val id: String, val kind: Kind, val level: Int, val value: Double, val needMask: Int, val radius: Int)
@@ -176,10 +296,41 @@ fun ceilingOf(pieces: List<Piece>): Double {
 
 fun baseEnergyOf(pieces: List<Piece>): Double = pieces.filter { it.kind == Kind.REFINER }.sumOf { it.value }
 
-// Bố cục trên lưới GRID_WIDTH x GRID_HEIGHT.
+// Bố cục trên lưới GRID_WIDTH x GRID_HEIGHT, toạ độ theo bản đồ căn cứ.
 class PlacedPiece(val x: Int, val y: Int, val id: String, val level: Int)
 class PlacedCenter(val x: Int, val y: Int, val type: Int)
 class Layout(val pieces: List<PlacedPiece>, val centers: List<PlacedCenter>)
+
+fun Layout.fits(board: Board): Boolean = pieces.all { board.isOpen(it.x, it.y) } && centers.all { board.isOpen(it.x, it.y) }
+
+// Đặt một bố cục ở toạ độ bất kỳ (ví dụ bố cục mồi tìm ra trên lưới chữ nhật) lên bản đồ: giữ nguyên nếu đã nằm gọn
+// trên ô đặt được, không thì thử 8 phép xoay, lật cùng mọi phép tịnh tiến. Vùng amp là hình thoi và center tính theo
+// 4 ô kề, nên các phép này không đổi năng lượng. Trả về null nếu không cách nào nằm gọn.
+fun fitToBoard(layout: Layout, board: Board): Layout? {
+    if (layout.fits(board)) return layout
+    if (layout.pieces.isEmpty() && layout.centers.isEmpty()) return layout
+    for (t in 0 until 8) {
+        fun tx(x: Int, y: Int): Int { val a = if (t and 4 != 0) y else x; return if (t and 1 != 0) -a else a }
+        fun ty(x: Int, y: Int): Int { val b = if (t and 4 != 0) x else y; return if (t and 2 != 0) -b else b }
+        val xs = layout.pieces.map { tx(it.x, it.y) } + layout.centers.map { tx(it.x, it.y) }
+        val ys = layout.pieces.map { ty(it.x, it.y) } + layout.centers.map { ty(it.x, it.y) }
+        val minX = xs.min()
+        val minY = ys.min()
+        val width = xs.max() - minX + 1
+        val height = ys.max() - minY + 1
+        for (oy in 0..GRID_HEIGHT - height) for (ox in 0..GRID_WIDTH - width) {
+            if (xs.indices.all { board.isOpen(xs[it] - minX + ox, ys[it] - minY + oy) }) {
+                val dx = ox - minX
+                val dy = oy - minY
+                return Layout(
+                    layout.pieces.map { PlacedPiece(tx(it.x, it.y) + dx, ty(it.x, it.y) + dy, it.id, it.level) },
+                    layout.centers.map { PlacedCenter(tx(it.x, it.y) + dx, ty(it.x, it.y) + dy, it.type) },
+                )
+            }
+        }
+    }
+    return null
+}
 
 class RefinerDetail(val x: Int, val y: Int, val active: Boolean, val factor: Double, val energy: Double)
 class Evaluation(val energy: Double, val inactive: Int, val uncovered: Int, val details: List<RefinerDetail>)

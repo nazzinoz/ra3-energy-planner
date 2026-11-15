@@ -2,6 +2,7 @@ package ra3
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 // Các ca kiểm tra với cấu hình mặc định, chạy thẳng solver mà không dùng kết quả đã lưu làm mốc.
 class DefaultConfigTest {
@@ -12,9 +13,11 @@ class DefaultConfigTest {
         return toPieces(Input(baseLevel, stage, buildings))
     }
 
-    private fun anneal(pieces: List<Piece>): Evaluation {
+    private fun anneal(pieces: List<Piece>, baseLevel: Int): Evaluation {
         val started = System.currentTimeMillis()
-        val evaluation = evaluateLayout(annealLayout(pieces, restarts = 8, iterations = 1_000_000))
+        val layout = annealLayout(pieces, boardFor(baseLevel), restarts = 8, iterations = 1_000_000)
+        assertTrue(layout.fits(boardFor(baseLevel)))
+        val evaluation = evaluateLayout(layout)
         println("anneal ${evaluation.energy} inactive ${evaluation.inactive} ms ${System.currentTimeMillis() - started}")
         return evaluation
     }
@@ -22,7 +25,7 @@ class DefaultConfigTest {
     @Test
     fun level6IsProvenByZoneSplitAt1672() {
         val pieces = defaultPieces(6)
-        val evaluation = anneal(pieces)
+        val evaluation = anneal(pieces, 6)
         val amp = pieces.first { it.kind == Kind.AMP }
         val started = System.currentTimeMillis()
         val bound = zoneSplitBound(pieces, Math.round((evaluation.energy - baseEnergyOf(pieces)) / (amp.value - 1)).toDouble())!!
@@ -35,7 +38,7 @@ class DefaultConfigTest {
     fun level10ReachesCeiling6690() {
         val pieces = defaultPieces(10)
         assertEquals(6690.0, ceilingOf(pieces), 1e-9)
-        assertEquals(6690.0, anneal(pieces).energy, 1e-9)
+        assertEquals(6690.0, anneal(pieces, 10).energy, 1e-9)
     }
 
     @Test
@@ -45,7 +48,7 @@ class DefaultConfigTest {
         var nodes = 0L
         class Stop : RuntimeException()
         try {
-            Search(pieces, bestEnergy = 4192.8, onTick = {
+            Search(pieces, boardFor(8), bestEnergy = 4192.8, onTick = {
                 nodes = it.nodes
                 if (System.currentTimeMillis() - started > 10_000) throw Stop()
             }).run()

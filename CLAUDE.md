@@ -1,14 +1,14 @@
 # RA3 Energy Planner
 
-Server Kotlin (Ktor) tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I
+Server Kotlin (Ktor) tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trên bản đồ căn cứ New R.I
 (Reclamation Algorithm 3, Arknights), rồi lưu bố cục tốt nhất của mỗi cấu hình ra `.local/results/`.
 Cách chạy, cấu trúc và lập luận chi tiết nằm ở `README.md`; file này ghi những gì đọc code không thấy ngay.
 
 ## Mô hình
 
 Mọi tính toán đi qua một mô hình duy nhất trong `src/main/kotlin/ra3/Model.kt`; trang web lấy cách tính năng
-lượng từng refiner qua API, không tự tính. Trang chỉ tự kiểm tra cấu hình, nên `public/index.html` có bản chép
-số liệu công trình và các hàm kiểm tra (danh sách ở đầu `Model.kt`): sửa số liệu hay quy tắc kiểm tra bên nào
+lượng từng refiner qua API, không tự tính. Trang chỉ tự kiểm tra cấu hình và vẽ bản đồ, nên `public/index.html` có bản chép
+số liệu công trình, bản đồ và các hàm kiểm tra (danh sách ở đầu `Model.kt`): sửa số liệu hay quy tắc kiểm tra bên nào
 thì sửa cả bên kia, và server vẫn kiểm tra lại khi nhận lệnh chạy. Theo mô hình này, refiner hoạt động khi 4 ô kề có đủ
 loại process center nó cần, một center dùng chung cho mọi refiner kề nó, refiner nằm trong vùng của nhiều
 amp thì chỉ lấy hệ số lớn nhất. Hai quy tắc cuối không có trong data game, user đã kiểm tra
@@ -16,8 +16,17 @@ trong game. Nếu game chạy khác thì sửa đồng thời `evaluateLayout` t
 `refinerFactor` trong `Anneal.kt`, `factorAt` và `assignCenters` trong `Search.kt`, `ZoneBound.kt`,
 `ZonePack.kt`, `minimizeCenters` trong `Centers.kt`, `recomputeFactors`, `refresh` và `evaluate` trong `CenterReduce.kt`, `AmpFilter.kt`, `FullZoneFilter.kt` (cùng thư mục `src/main/kotlin/ra3/`). Kết quả cũ trong `.local/results/` khi đó không còn đúng.
 
+Mọi bố cục nằm trên bản đồ của cấp căn cứ (`Board`, `BOARDS`, `boardFor` trong `Model.kt`): lưới 31 x 19, chỉ ô
+`tile_road` đặt được công trình. Mọi bước có đặt ô (`packZones`, anneal, `CenterReduce.kt`, `minimizeCenters`,
+`CenterSweep.kt`, `Search`) nhận `Board` và chỉ đặt lên ô đặt được; `Search` vì thế không cắt nhánh theo đối xứng.
+Các cận (`ceiling`, `zone-capacity`, `zone-split`, `PROVEN_CENTER_BOUNDS`) tính trên lưới chữ nhật nên vẫn đúng với
+mọi bản đồ. `src/experiments` cũng chạy trên lưới chữ nhật (`RECTANGLE`) vì lý do đó, trừ lệnh `centersweep` chạy
+như server. Trang chép 4 mask (`BOARDS`, `boardFor` trong `public/index.html`), server chỉ gửi cấp căn cứ. Khoá kết
+quả là `resultKey`: bộ công trình (`inputKey`) cộng tên bản đồ, ví dụ `..._base8`.
+
 Số liệu công trình lấy từ data bản CN (`sandbox_perm_table.json`, `skill_table.json`, `range_table.json`
-của repo Kengxxiao/ArknightsGameData, chủ đề `sandbox_2`), tên lấy theo bản Global. Data bản Global trong
+của repo Kengxxiao/ArknightsGameData, chủ đề `sandbox_2`), tên lấy theo bản Global. Bản đồ lấy từ
+`levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của cùng repo. Data bản Global trong
 repo ArknightsAssets/ArknightsGamedata có tên và mô tả nhưng thiếu bảng cấu hình của RA3. Mô tả tiếng Anh
 ghi amp "Doubles Energy", còn số thật trong data là 1.2 tới 1.5.
 
@@ -48,7 +57,7 @@ nếu chỉ đếm số refiner thì cận ra 1610,8, vì nó không biết vùn
 được tối đa 6 refiner cần hai loại center. Chỗ còn hở là cấu hình mà cận lỏng do nó chỉ đếm số center kề
 chứ không xét loại center, và cấu hình mà `splitPack` không lấp đầy được các vùng (tới giờ chưa gặp cả hai).
 
-Số center ít nhất có chứng minh riêng: cấu hình mặc định cấp 6 cần đúng 14 center ở 1672, cấp 7 cần đúng 20 ở 2182, cấp 8 cần đúng 27 ở 4212, cấp 10 cần đúng 24 ở 6690 (lập luận ở `README.md`, mục Số center ít nhất). Phần giải bằng máy nằm ở `src/experiments`, một source set riêng dùng OR-Tools CP-SAT mà server không phụ thuộc, chạy bằng `.\gradlew.bat experiment`. Cấp 6 và 7 dùng mô hình theo độ lệch (`offsets`), chỉ dùng được cho cấu hình có đúng 2 amp. Cấp 8 và 10 dùng lệnh `sweep`: duyệt mọi cách đặt amp, lọc bằng `AmpFilter` (và `FullZoneFilter` khi mọi vùng phải đầy), rồi giải từng cách còn lại bằng `fixedAmpsBound`. Lệnh này hiện chỉ viết cho cấu hình mặc định cấp 8 và 10 (`coveredPieces`, `zoneCapacityFor` trong `Experiments.kt`), vì cần biết refiner nào nằm trong vùng ở năng lượng tối ưu. `AmpFilter`, `FullZoneFilter` và bộ liệt kê `AmpConfigs.kt` nằm ở `src/main` vì server cũng dùng chúng để chọn cách đặt amp thử trước (`CenterSweep.kt`), nhưng server không dựa vào chúng để chứng minh gì. Mô hình và bộ lọc phải luôn là relaxation: bố cục thật nào cũng phải là một lời giải của mô hình với cùng số center, và bộ lọc chỉ được loại cách đặt amp khi chứng minh được nó cần nhiều center hơn giới hạn. Kiểm tra: với độ lệch (3,3), `offsets` phải ra đúng 14 ở cấp 6 và 20 ở cấp 7; `sweep` chạy với giới hạn bằng đáp án (`sweep 8 27`, `sweep 10 24`) phải ra cách khả thi, và cách đặt amp của bố cục đã biết phải qua bộ lọc (lệnh tự in dòng kiểm tra này). Server không chạy CP-SAT, nên cận đã chứng minh được ghi tay vào `PROVEN_CENTER_BOUNDS` trong `Centers.kt`, kèm mốc năng lượng mà cận đúng. Chỉ thêm một mục vào đó khi lệnh in ra dòng cận dưới chung, tức là mọi trường hợp đều OPTIMAL hoặc INFEASIBLE, không còn UNKNOWN.
+Số center ít nhất có chứng minh riêng: cấu hình mặc định cấp 6 cần đúng 14 center ở 1672, cấp 7 cần đúng 20 ở 2182, cấp 8 cần đúng 27 ở 4212, cả trên lưới chữ nhật lẫn bản đồ thật. Cấp 10 cần ít nhất 24 ở 6690; trên lưới chữ nhật có bố cục 24 center, còn trên bản đồ thật server mới tìm ra 25 (xem `TODO.md`). Lập luận ở `README.md`, mục Số center ít nhất. Phần giải bằng máy nằm ở `src/experiments`, một source set riêng dùng OR-Tools CP-SAT mà server không phụ thuộc, chạy bằng `.\gradlew.bat experiment`. Cấp 6 và 7 dùng mô hình theo độ lệch (`offsets`), chỉ dùng được cho cấu hình có đúng 2 amp. Cấp 8 và 10 dùng lệnh `sweep`: duyệt mọi cách đặt amp, lọc bằng `AmpFilter` (và `FullZoneFilter` khi mọi vùng phải đầy), rồi giải từng cách còn lại bằng `fixedAmpsBound`. Lệnh này hiện chỉ viết cho cấu hình mặc định cấp 8 và 10 (`coveredPieces`, `zoneCapacityFor` trong `Experiments.kt`), vì cần biết refiner nào nằm trong vùng ở năng lượng tối ưu. `AmpFilter`, `FullZoneFilter` và bộ liệt kê `AmpConfigs.kt` nằm ở `src/main` vì server cũng dùng chúng để chọn cách đặt amp thử trước (`CenterSweep.kt`), nhưng server không dựa vào chúng để chứng minh gì. Mô hình và bộ lọc phải luôn là relaxation: bố cục thật nào cũng phải là một lời giải của mô hình với cùng số center, và bộ lọc chỉ được loại cách đặt amp khi chứng minh được nó cần nhiều center hơn giới hạn. Kiểm tra: với độ lệch (3,3), `offsets` phải ra đúng 14 ở cấp 6 và 20 ở cấp 7; `sweep` chạy với giới hạn bằng đáp án (`sweep 8 27`, `sweep 10 24`) phải ra cách khả thi, và cách đặt amp của bố cục đã biết phải qua bộ lọc (lệnh tự in dòng kiểm tra này). Server không chạy CP-SAT, nên cận đã chứng minh được ghi tay vào `PROVEN_CENTER_BOUNDS` trong `Centers.kt`, kèm mốc năng lượng mà cận đúng. Chỉ thêm một mục vào đó khi lệnh in ra dòng cận dưới chung, tức là mọi trường hợp đều OPTIMAL hoặc INFEASIBLE, không còn UNKNOWN.
 
 Những hướng đã thử mà không giúp chứng minh:
 
@@ -79,34 +88,39 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 - Cấp 6 mặc định, không lấy kết quả đã lưu làm mốc: anneal phải ra 1672 và cận chia kho theo vùng cũng phải bằng 1672.
 - Cấp 10 mặc định: anneal phải chạm mức trần 6690.
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
-- `packZones` phải dựng được bố cục hợp lệ ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
+- `BOARDS` phải có 139, 255, 370, 478 ô đặt được và lồng nhau; `fitToBoard` phải dời được bố cục lên ô đặt được mà giữ năng lượng.
+- `packZones` phải dựng được bố cục hợp lệ, nằm gọn trên bản đồ của cấp căn cứ, ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
 - Cùng loại mà khác cấp (8 Wood Refiner cấp 2, 6 Wood Refiner cấp 5, 4 Stone Refiner cấp 3, một Energy Amp cấp 1 và một Energy Amp cấp 5): cận `zone-capacity` và `packZones` phải ra 622,8, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. `normalizeInput` phải gộp các dòng cùng loại, cùng cấp và giữ nguyên key của cấu hình mỗi loại một cấp. Thiếu màn RA thì lấy `defaultStage`.
 - `validateInput` phải nhận cấu hình trang tự điền ở mọi cấp căn cứ 2 tới 12, và chặn màn RA thấp hơn `defaultStage` (chỉ báo đúng lỗi đó), công trình chưa mở bán, tổng số lượng một loại vượt giới hạn (tính chung mọi cấp), cấp vượt cấp tối đa của căn cứ.
 - Hai amp cùng bán kính khác hệ số (căn cứ cấp 6, Wood Refiner 8 cái cấp 2 và 4 cái cấp 3, Energy Amp cấp 1 và cấp 3, còn lại mặc định): cận `zone-capacity` và `packZones` phải ra 1608,4, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. Cận ra 1610,8 là đã mất phần đếm số center kề.
 - `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
 - `centerLowerBound` phải ra 11, 20, 23 ở cấp 6, 8, 10; cao hơn là cận sai, vì cận này phải đúng với mọi bố cục có tất cả refiner hoạt động. Bản nhận cả năng lượng phải ra 14 ở cấp 6 với 1672, 20 ở cấp 7 với 2182, 27 ở cấp 8 với 4212 và 24 ở cấp 10 với 6690, còn dưới mốc thì bằng cận đơn giản.
 - `reduceCenters` chạy trên bố cục `packZones` ở cấp 6, 7, 8, 10 phải giữ mọi refiner hoạt động, năng lượng không giảm, không nhiều center hơn `minimizeCenters`, ra đúng 14 center ở cấp 6 và 20 ở cấp 7, và ở cấp 10 không quá 34 center (số center của kết quả đã lưu trước khi có bước này). Bước này dừng theo số vòng lặp nên kết quả không đổi giữa các lần chạy; chỉ khi máy quá chậm, chạm giới hạn 15 giây mỗi lượt, thì kết quả mới phụ thuộc tốc độ máy.
-- `reduceCentersAtAmps` với amp đứng yên ở cách đặt `effAmp:0:0 amp:4:2 amp:1:5 amp:-2:8 effAmp:-4:4` của cấp 10, xuất phát từ `denseCenters`, phải ra đúng 24 center ở 6690.
+- `reduceCentersAtAmps` trên lưới chữ nhật với amp đứng yên ở cách đặt `effAmp:0:0 amp:4:2 amp:1:5 amp:-2:8 effAmp:-4:4` của cấp 10, xuất phát từ `denseCenters`, phải ra đúng 24 center ở 6690. Cách đặt này không nằm gọn trên bản đồ thật.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
 `zone-capacity` và `ceiling`. Cấu hình amp khác hệ số ở trên phải ra `zone-capacity` với 6510. Cấp 6 và cấp 7
-phải ra `centersProven: true` với 14 và 20 center; cấp 8 và cấp 10 cũng vậy với 27 và 24 center (kết quả đã lưu
-có sẵn bố cục đó, server chỉ giữ lại). Chạy ở thư mục nháp không có kết quả đã lưu hay bố cục mồi thì cấp 8 vẫn phải
-ra 27 center, còn cấp 10 phải ra 24 nhờ bước thử cách đặt amp (`CenterSweep.kt`, source `center-sweep`). Sửa bước
-đó thì chạy `.\gradlew.bat experiment --args="centersweep 10"` (cấp 8 thì `centersweep 8 noreduce`, để bước đó
+phải ra `centersProven: true` với 14 và 20 center, cấp 8 cũng vậy với 27 center (kết quả đã lưu có sẵn bố cục đó,
+server chỉ giữ lại). Cấp 10 hiện ra 25 center, cận dưới 24. Chạy ở thư mục nháp không có kết quả đã lưu hay bố cục mồi
+thì cấp 8 vẫn phải ra 27 center nhờ bước thử cách đặt amp (`CenterSweep.kt`, source `center-sweep`, khoảng 5 phút),
+còn cấp 10 ra 25 sau 20 phút của bước đó. Lượt chạy chỉ ghi `proven` sau bước thử cách đặt amp, nên muốn kiểm tra
+nhanh một cấu hình thì xem `upperBound` bằng `energy` rồi dừng lượt. Sửa bước đó thì chạy `.\gradlew.bat experiment --args="centersweep 10"` (cấp 8 thì `centersweep 8 noreduce`, để bước đó
 chạy từ một bố cục còn nhiều center).
 
 Muốn thử giao diện thì chụp bằng Chrome headless với `--timeout`. Kết nối SSE không bao giờ đóng, nên
 `--virtual-time-budget` làm Chrome treo. `--dump-dom` và `--screenshot` chạy ngay khi trang load xong; muốn
 thử thao tác trên trang thì dựng một trang thử ở thư mục nháp, nhúng `index.html` trong iframe để thao tác
 bằng JS, và nhúng thêm `<iframe src="/events" hidden>` để trang không bao giờ load xong, nhờ vậy Chrome chờ
-tới `--timeout` rồi mới lấy kết quả.
+tới `--timeout` rồi mới lấy kết quả. Thao tác hẹn bằng `setTimeout` ngay khi script chạy, vì `onload` của iframe
+`index.html` không tới. Mỗi lần chụp dùng một `--user-data-dir` riêng: dùng lại thư mục của lần trước thì Chrome
+có thể treo.
 
 ## Vận hành
 
 `.local/results/` là kết quả user đã chạy trên máy này, không track trong git: không xoá hay sửa tay file trong đó. Server ghi file theo kiểu
 nguyên tử (atomic) và không bao giờ ghi đè kết quả có năng lượng cao hơn. Bố cục tốt hơn tìm được ngoài server
-(ví dụ bằng `src/experiments`) thì đưa vào qua `.local/seeds/<khoá>.json` rồi chạy cấu hình đó, để server tự ghi. Server mà user còn dùng thì mở
+(ví dụ bằng `src/experiments`) thì đưa vào qua `.local/seeds/<khoá>.json` rồi chạy cấu hình đó, để server tự ghi;
+bố cục mồi ở toạ độ nào cũng được, server tự dời, xoay, lật cho nằm gọn trên bản đồ (`fitToBoard`). Server mà user còn dùng thì mở
 trong một cửa sổ riêng bằng
 `Start-Process pwsh -UseNewEnvironment -WorkingDirectory <project> -ArgumentList '-NoExit','-Command','.\gradlew.bat run'`;
 server chỉ để thử thì chạy nền rồi tắt ngay khi thử xong.

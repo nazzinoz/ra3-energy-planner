@@ -35,13 +35,13 @@ class ZonePackTest {
         for ((level, expected) in listOf(6 to 1672.0, 8 to 4212.0, 10 to 6690.0)) {
             val pieces = defaultPieces(level)
             val started = System.currentTimeMillis()
-            val layout = assertNotNull(packZones(pieces), "cấp $level")
+            val layout = assertNotNull(packZones(pieces, boardFor(level)), "cấp $level")
             val evaluation = evaluateLayout(layout)
             println("L$level pack ${evaluation.energy} inactive ${evaluation.inactive} ms ${System.currentTimeMillis() - started}")
             assertEquals(pieces.size, layout.pieces.size)
             val cells = layout.pieces.map { it.x to it.y } + layout.centers.map { it.x to it.y }
             assertEquals(cells.size, cells.toSet().size)
-            assertTrue(layout.pieces.all { it.x in 1..GRID_WIDTH - 2 && it.y in 1..GRID_HEIGHT - 2 })
+            assertTrue(layout.fits(boardFor(level)))
             assertEquals(0, evaluation.inactive)
             assertEquals(expected, evaluation.energy, 1e-9)
         }
@@ -57,12 +57,13 @@ class ZonePackTest {
         val pieces = toPieces(Input(10, defaultStage(10), refiners + BuildingInput("amp", 3, 2) + BuildingInput("effAmp", 2, 5)))
         assertEquals(6510.0, zoneCapacityBound(pieces)!!, 1e-9)
         val started = System.currentTimeMillis()
-        val layout = assertNotNull(packZones(pieces))
+        val layout = assertNotNull(packZones(pieces, boardFor(10)))
         val evaluation = evaluateLayout(layout)
         println("mixed pack ${evaluation.energy} inactive ${evaluation.inactive} ms ${System.currentTimeMillis() - started}")
         assertEquals(pieces.size, layout.pieces.size)
         val cells = layout.pieces.map { it.x to it.y } + layout.centers.map { it.x to it.y }
         assertEquals(cells.size, cells.toSet().size)
+        assertTrue(layout.fits(boardFor(10)))
         assertEquals(0, evaluation.inactive)
         assertEquals(6510.0, evaluation.energy, 1e-9)
     }
@@ -80,7 +81,7 @@ class ZonePackTest {
         val input = Input(10, defaultStage(10), buildings)
         val pieces = toPieces(input)
         assertEquals(622.8, zoneCapacityBound(pieces)!!, 1e-9)
-        val layout = assertNotNull(packZones(pieces))
+        val layout = assertNotNull(packZones(pieces, boardFor(10)))
         val evaluation = evaluateLayout(layout)
         assertEquals(pieces.size, layout.pieces.size)
         assertEquals(0, evaluation.inactive)
@@ -108,7 +109,7 @@ class ZonePackTest {
         val input = Input(6, defaultStage(6), buildings)
         val pieces = toPieces(input)
         assertEquals(1608.4, zoneCapacityBound(pieces)!!, 1e-9)
-        val layout = assertNotNull(packZones(pieces))
+        val layout = assertNotNull(packZones(pieces, boardFor(6)))
         val evaluation = evaluateLayout(layout)
         assertEquals(0, evaluation.inactive)
         assertEquals(1608.4, evaluation.energy, 1e-9)

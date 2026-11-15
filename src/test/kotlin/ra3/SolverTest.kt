@@ -12,7 +12,7 @@ class SolverTest {
     // Không có mốc thì bộ duyệt phải duyệt hết cây (k/N = 1) và ra đúng năng lượng, dù chạy tuần tự hay song song.
     private fun assertExhausted(pieces: List<Piece>, expected: Double, parallelism: Int) {
         var bestLayout: Layout? = null
-        val result = Search(pieces, onBest = { _, layout -> bestLayout = layout }, parallelism = parallelism).run()
+        val result = Search(pieces, boardFor(6), onBest = { _, layout -> bestLayout = layout }, parallelism = parallelism).run()
         assertTrue(result.completed)
         assertEquals(result.totalLog, result.doneLog, 1e-9)
         assertEquals(expected, result.best, 1e-9)
@@ -43,7 +43,7 @@ class SolverTest {
         val pieces = toPieces(input(6, Triple("wood", 11, 1), Triple("amp", 1, 1)))
         val started = System.currentTimeMillis()
         assertFailsWith<Stop> {
-            Search(pieces, parallelism = 8, onTick = { if (it.nodes > 1_000_000) throw Stop() }).run()
+            Search(pieces, boardFor(6), parallelism = 8, onTick = { if (it.nodes > 1_000_000) throw Stop() }).run()
         }
         assertTrue(System.currentTimeMillis() - started < 10_000)
     }

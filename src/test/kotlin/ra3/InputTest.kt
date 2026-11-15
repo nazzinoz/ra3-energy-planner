@@ -20,11 +20,14 @@ class InputTest {
         assertEquals("wood-8x2_wood-6x5_stone-4x3_amp-1x1_amp-1x5", inputKey(input))
     }
 
-    // Cấu hình mỗi loại một cấp giữ nguyên khoá như trước, nên file cũ trong .local/results/ vẫn khớp.
+    // Cấu hình mỗi loại một cấp giữ nguyên khoá bộ công trình như trước, nên PROVEN_CENTER_BOUNDS vẫn khớp; khoá kết
+    // quả thêm tên bản đồ.
     @Test
     fun singleLevelKeyIsUnchanged() {
         val input = normalizeInput(6.0, 10.0, listOf(raw("amp", 1.0, 1.0), raw("wood", 3.0, 1.0)))
         assertEquals("wood-3x1_amp-1x1", inputKey(input))
+        assertEquals("wood-3x1_amp-1x1_base6", resultKey(input))
+        assertEquals("wood-3x1_amp-1x1_base8", resultKey(Input(12, 19, input.buildings)))
     }
 
     // Màn RA thiếu thì lấy màn bắt buộc của cấp căn cứ; màn ghi rõ thì giữ nguyên, kể cả màn 0.

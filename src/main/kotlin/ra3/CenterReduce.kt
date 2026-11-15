@@ -128,7 +128,7 @@ private class MinCostFlow(private val n: Int, maxEdges: Int) {
     }
 }
 
-private class ReduceState(val types: List<RefinerType>, val amps: List<AmpPiece>) {
+private class ReduceState(val types: List<RefinerType>, val amps: List<AmpPiece>, val board: Board) {
     val centerAt = IntArray(CELLS) { NO_CENTER }
     val ampPos = IntArray(amps.size)
     val ampAt = IntArray(CELLS) { -1 }
@@ -190,7 +190,7 @@ private class ReduceState(val types: List<RefinerType>, val amps: List<AmpPiece>
         cellClass[cell] = next
     }
 
-    fun isFree(cell: Int) = centerAt[cell] == NO_CENTER && ampAt[cell] < 0
+    fun isFree(cell: Int) = board.open[cell] && centerAt[cell] == NO_CENTER && ampAt[cell] < 0
 
     // Xếp refiner tối ưu vào các ô trống kề center; cập nhật placed và energy.
     fun evaluate() {
@@ -245,7 +245,7 @@ private fun nearCell(cell: Int, radius: Int, rng: Mulberry32): Int {
 // dừng). Trả về bố cục ít center nhất có năng lượng không thấp hơn target, hoặc null nếu không có.
 // moveAmps = false thì amp đứng yên, chỉ center đổi; refiner trong start chỉ dùng để đếm loại, không dùng vị trí.
 private fun reduceRun(
-    start: Layout, target: Double, iterations: Int, timeLimitMs: Long, rng: Mulberry32, checkpoint: () -> Long,
+    start: Layout, board: Board, target: Double, iterations: Int, timeLimitMs: Long, rng: Mulberry32, checkpoint: () -> Long,
     moveAmps: Boolean = true,
 ): Layout? {
     val refinerPieces = start.pieces.filter { BUILDING_BY_ID.getValue(it.id).kind == Kind.REFINER }
@@ -255,7 +255,7 @@ private fun reduceRun(
     }
     val ampPieces = start.pieces.filter { BUILDING_BY_ID.getValue(it.id).kind == Kind.AMP }
     val amps = ampPieces.map { val b = BUILDING_BY_ID.getValue(it.id); AmpPiece(it.id, it.level, b.values[it.level - 1], b.radius) }
-    val state = ReduceState(types, amps)
+    val state = ReduceState(types, amps, board)
     ampPieces.forEachIndexed { a, p -> val cell = p.y * GRID_WIDTH + p.x; state.ampPos[a] = cell; state.ampAt[cell] = a }
     state.recomputeFactors()
     for (c in start.centers) state.setCenter(c.y * GRID_WIDTH + c.x, c.type)
@@ -290,7 +290,7 @@ private fun reduceRun(
         val ay = state.ampPos[a] / GRID_WIDTH
         if (ax + vx !in 0 until GRID_WIDTH || ay + vy !in 0 until GRID_HEIGHT) return false
         val target = (ay + vy) * GRID_WIDTH + ax + vx
-        if (state.ampAt[target] >= 0) return false
+        if (state.ampAt[target] >= 0 || !board.open[target]) return false
         val reach = amps[a].radius + 1
         val moved = ArrayList<Pair<Int, Int>>()
         for (y in ay - reach..ay + reach) for (x in ax - reach..ax + reach) {
@@ -305,7 +305,7 @@ private fun reduceRun(
         moveAmp(a, target)
         for ((cell, type) in moved) {
             val shifted = cell + vy * GRID_WIDTH + vx
-            if (state.ampAt[shifted] < 0) setCenter(shifted, type)
+            if (state.ampAt[shifted] < 0 && board.open[shifted]) setCenter(shifted, type)
         }
         return true
     }
@@ -369,6 +369,7 @@ private fun reduceRun(
 // tự nhỏ hơn. Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục.
 fun reduceCenters(
     layout: Layout,
+    board: Board,
     restarts: Int = 16,
     rounds: Int = 3,
     iterations: Int = 300_000,
@@ -377,7 +378,7 @@ fun reduceCenters(
 ): Layout {
     val evaluation = evaluateLayout(layout)
     if (evaluation.inactive > 0) return layout
-    var best = minimizeCenters(layout)
+    var best = minimizeCenters(layout, board)
     if (best.pieces.none { BUILDING_BY_ID.getValue(it.id).kind == Kind.REFINER }) return best
     for (round in 0 until rounds) {
         val start = best
@@ -386,10 +387,10 @@ fun reduceCenters(
             for (run in 0 until restarts) launch {
                 val context = coroutineContext
                 val rng = Mulberry32(round * 1_000_003 + run * 6271 + 101)
-                results[run] = reduceRun(start, evaluation.energy, iterations, timeLimitMs, rng, checkpoint = {
+                results[run] = reduceRun(start, board, evaluation.energy, iterations, timeLimitMs, rng, checkpoint = {
                     context.ensureActive()
                     checkpoint()
-                })?.let { minimizeCenters(it) }
+                })?.let { minimizeCenters(it, board) }
             }
         }
         for (result in results) {
@@ -402,12 +403,13 @@ fun reduceCenters(
 }
 
 // Center dày đặc quanh các amp, làm điểm xuất phát khi chưa có bố cục nào với các amp đó: mọi ô cách một amp không
-// quá bán kính + 1 (vùng và vành ngoài) có x + y chẵn, loại x mod 3. Ô lẻ nào cũng kề đủ ba loại.
-fun denseCenters(amps: List<PlacedPiece>): List<PlacedCenter> {
+// quá bán kính + 1 (vùng và vành ngoài), đặt được, có x + y chẵn, loại x mod 3. Ô lẻ nào có đủ 4 ô kề đặt được thì
+// kề đủ ba loại.
+fun denseCenters(amps: List<PlacedPiece>, board: Board): List<PlacedCenter> {
     val ampCells = amps.mapTo(HashSet()) { it.y * GRID_WIDTH + it.x }
     val result = ArrayList<PlacedCenter>()
     for (y in 0 until GRID_HEIGHT) for (x in 0 until GRID_WIDTH) {
-        if ((x + y) % 2 != 0 || y * GRID_WIDTH + x in ampCells) continue
+        if ((x + y) % 2 != 0 || !board.isOpen(x, y) || y * GRID_WIDTH + x in ampCells) continue
         if (amps.none { abs(it.x - x) + abs(it.y - y) <= BUILDING_BY_ID.getValue(it.id).radius + 1 }) continue
         result.add(PlacedCenter(x, y, x % 3))
     }
@@ -419,6 +421,7 @@ fun denseCenters(amps: List<PlacedPiece>): List<PlacedCenter> {
 // pieces với năng lượng không thấp hơn target.
 fun reduceCentersAtAmps(
     pieces: List<Piece>,
+    board: Board,
     amps: List<PlacedPiece>,
     startCenters: List<PlacedCenter>,
     target: Double,
@@ -437,7 +440,7 @@ fun reduceCentersAtAmps(
         runBlocking(Dispatchers.Default) {
             for (run in 0 until restarts) launch {
                 val context = coroutineContext
-                results[run] = reduceAtAmpsOnce(pieces, amps, from, target, iterations, timeLimitMs,
+                results[run] = reduceAtAmpsOnce(pieces, board, amps, from, target, iterations, timeLimitMs,
                     seed * 7_919 + round * 1_000_003 + run * 6271 + 101) {
                     context.ensureActive()
                     checkpoint()
@@ -457,6 +460,7 @@ fun reduceCentersAtAmps(
 // Một lượt anneal (một luồng) với amp đứng yên, như một lượt của reduceCentersAtAmps.
 fun reduceAtAmpsOnce(
     pieces: List<Piece>,
+    board: Board,
     amps: List<PlacedPiece>,
     startCenters: List<PlacedCenter>,
     target: Double,
@@ -467,5 +471,6 @@ fun reduceAtAmpsOnce(
 ): Layout? {
     val refiners = pieces.filter { it.kind == Kind.REFINER }.map { PlacedPiece(-1, -1, it.id, it.level) }
     val start = Layout(refiners + amps, startCenters)
-    return reduceRun(start, target, iterations, timeLimitMs, Mulberry32(seed), checkpoint, moveAmps = false)?.let { minimizeCenters(it) }
+    return reduceRun(start, board, target, iterations, timeLimitMs, Mulberry32(seed), checkpoint, moveAmps = false)
+        ?.let { minimizeCenters(it, board) }
 }

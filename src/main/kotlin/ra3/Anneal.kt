@@ -34,23 +34,49 @@ private const val EMPTY: Byte = 0
 private const val PIECE: Byte = 1
 private const val CENTER: Byte = 2
 
-private class AnnealProblem(val pieces: List<Piece>) {
+// Anneal chạy trong một cửa sổ chữ nhật của bản đồ, cỡ vừa đủ cho số công trình để cụm gọn. Ô của trạng thái là ô
+// trong cửa sổ (đánh số theo side); ô không đặt được không bao giờ nhận piece hay center và không tính là ô kề.
+private class AnnealProblem(val pieces: List<Piece>, board: Board) {
     val refiners = pieces.indices.filter { pieces[it].kind == Kind.REFINER }.toIntArray()
     val amps = pieces.indices.filter { pieces[it].kind == Kind.AMP }.toIntArray()
-    val side: Int
+    val side: Int          // chiều rộng cửa sổ
+    val rows: Int          // chiều cao cửa sổ
+    val x0: Int
+    val y0: Int
+    val open: BooleanArray
+    val openCells: IntArray
     val neighbors: Array<IntArray>
 
     init {
         val estimatedCells = pieces.size + ceil(refiners.size * 0.7).toInt() + 3
-        side = max(7, ceil(sqrt(estimatedCells * 1.8)).toInt() + 2)
-        neighbors = Array(side * side) { cell ->
+        val target = max(7, ceil(sqrt(estimatedCells * 1.8)).toInt() + 2)
+        // Chọn cửa sổ nhiều ô đặt được nhất; nới cạnh tới khi số ô đặt được không ít hơn diện tích mong muốn hoặc
+        // cửa sổ đã bằng cả bản đồ.
+        var size = target
+        var best: IntArray
+        while (true) {
+            val w = min(size, GRID_WIDTH)
+            val h = min(size, GRID_HEIGHT)
+            best = intArrayOf(-1, 0, 0, w, h)
+            for (wy in 0..GRID_HEIGHT - h) for (wx in 0..GRID_WIDTH - w) {
+                var count = 0
+                for (y in wy until wy + h) for (x in wx until wx + w) if (board.isOpen(x, y)) count++
+                if (count > best[0]) best = intArrayOf(count, wx, wy, w, h)
+            }
+            if (best[0] >= target * target || (w == GRID_WIDTH && h == GRID_HEIGHT)) break
+            size++
+        }
+        x0 = best[1]; y0 = best[2]; side = best[3]; rows = best[4]
+        open = BooleanArray(side * rows) { board.isOpen(x0 + it % side, y0 + it / side) }
+        openCells = open.indices.filter { open[it] }.toIntArray()
+        neighbors = Array(side * rows) { cell ->
             val x = cell % side
             val y = cell / side
             intArrayOf(
-                if (x > 0) cell - 1 else -1,
-                if (x < side - 1) cell + 1 else -1,
-                if (y > 0) cell - side else -1,
-                if (y < side - 1) cell + side else -1,
+                if (x > 0 && open[cell - 1]) cell - 1 else -1,
+                if (x < side - 1 && open[cell + 1]) cell + 1 else -1,
+                if (y > 0 && open[cell - side]) cell - side else -1,
+                if (y < rows - 1 && open[cell + side]) cell + side else -1,
             )
         }
     }
@@ -102,7 +128,7 @@ private fun energyOf(problem: AnnealProblem, state: AnnealState): Double {
 
 private fun scoreOf(problem: AnnealProblem, state: AnnealState): Double {
     val side = problem.side
-    var minX = side; var maxX = 0; var minY = side; var maxY = 0
+    var minX = Int.MAX_VALUE; var maxX = 0; var minY = Int.MAX_VALUE; var maxY = 0
     for (cell in state.pos) {
         val x = cell % side
         val y = cell / side
@@ -139,16 +165,17 @@ private fun undo(state: AnnealState, log: IntLog, posLog: IntLog) {
     }
 }
 
+// Ô ngẫu nhiên gần cell trong cửa sổ; có thể là ô không đặt được, nơi gọi phải kiểm tra.
 private fun nearCell(problem: AnnealProblem, cell: Int, radius: Int, rng: Mulberry32): Int {
     val side = problem.side
     val x = min(side - 1, max(0, cell % side + floor(rng.next() * (2 * radius + 1)).toInt() - radius))
-    val y = min(side - 1, max(0, cell / side + floor(rng.next() * (2 * radius + 1)).toInt() - radius))
+    val y = min(problem.rows - 1, max(0, cell / side + floor(rng.next() * (2 * radius + 1)).toInt() - radius))
     return y * side + x
 }
 
-private fun movePiece(state: AnnealState, log: IntLog, posLog: IntLog, p: Int, target: Int) {
+private fun movePiece(problem: AnnealProblem, state: AnnealState, log: IntLog, posLog: IntLog, p: Int, target: Int) {
     val from = state.pos[p]
-    if (target == from) return
+    if (target == from || !problem.open[target]) return
     val targetKind = state.kind[target]
     val targetValue = state.value[target]
     setCell(state, log, from, targetKind, targetValue)
@@ -181,11 +208,10 @@ private fun repairRefiner(problem: AnnealProblem, state: AnnealState, log: IntLo
 
 private fun anneal(problem: AnnealProblem, iterations: Int, rng: Mulberry32, checkpoint: () -> Unit): AnnealState {
     val pieces = problem.pieces
-    val side = problem.side
-    val state = AnnealState(side * side, pieces.size)
+    val state = AnnealState(problem.side * problem.rows, pieces.size)
     val scratch = IntLog()
-    // Xáo ngẫu nhiên các ô (Fisher-Yates) rồi đặt piece p vào ô thứ p.
-    val cells = IntArray(side * side) { it }
+    // Xáo ngẫu nhiên các ô đặt được (Fisher-Yates) rồi đặt piece p vào ô thứ p.
+    val cells = problem.openCells.copyOf()
     for (i in cells.size - 1 downTo 1) {
         val j = floor(rng.next() * (i + 1)).toInt()
         val t = cells[i]; cells[i] = cells[j]; cells[j] = t
@@ -212,15 +238,17 @@ private fun anneal(problem: AnnealProblem, iterations: Int, rng: Mulberry32, che
         val move = rng.next()
         if (move < 0.4) {
             val p = floor(rng.next() * pieces.size).toInt()
-            movePiece(state, log, posLog, p, nearCell(problem, state.pos[p], 3, rng))
+            movePiece(problem, state, log, posLog, p, nearCell(problem, state.pos[p], 3, rng))
         } else if (move < 0.55) {
             val p = floor(rng.next() * pieces.size).toInt()
             val q = floor(rng.next() * pieces.size).toInt()
-            if (p != q) movePiece(state, log, posLog, p, state.pos[q])
+            if (p != q) movePiece(problem, state, log, posLog, p, state.pos[q])
         } else if (move < 0.85) {
             val p = floor(rng.next() * pieces.size).toInt()
             val cell = nearCell(problem, state.pos[p], 2, rng)
-            if (state.kind[cell] == EMPTY) {
+            if (!problem.open[cell]) {
+                // Ô không đặt được: bỏ lượt này.
+            } else if (state.kind[cell] == EMPTY) {
                 setCell(state, log, cell, CENTER, floor(rng.next() * 3).toInt())
             } else if (state.kind[cell] == CENTER) {
                 if (rng.next() < 0.5) setCell(state, log, cell, EMPTY, 0)
@@ -251,26 +279,19 @@ private fun anneal(problem: AnnealProblem, iterations: Int, rng: Mulberry32, che
     return best
 }
 
-// Chuyển trạng thái SA thành bố cục trên lưới 31 x 19: dời để piece bắt đầu từ ô (1, 1), chừa hàng
-// và cột 0 cho center; nếu không vừa thì thử chuyển vị (đổi x với y).
+// Chuyển trạng thái SA thành bố cục trên bản đồ: ô trong cửa sổ dời theo góc cửa sổ.
 private fun toLayout(problem: AnnealProblem, state: AnnealState): Layout {
     val side = problem.side
-    class Cell(var x: Int, var y: Int, val kind: Byte, val value: Int)
-    val cells = state.kind.indices.filter { state.kind[it] != EMPTY }
-        .map { Cell(it % side, it / side, state.kind[it], state.value[it]) }
-    val pieceCells = cells.filter { it.kind == PIECE }
-    val width = pieceCells.maxOf { it.x } - pieceCells.minOf { it.x } + 1
-    val height = pieceCells.maxOf { it.y } - pieceCells.minOf { it.y } + 1
-    if (width > GRID_WIDTH - 2 || height > GRID_HEIGHT - 2) for (c in cells) { val t = c.x; c.x = c.y; c.y = t }
-    val minX = pieceCells.minOf { it.x }
-    val minY = pieceCells.minOf { it.y }
     val pieces = ArrayList<PlacedPiece>()
     val centers = ArrayList<PlacedCenter>()
-    for (c in cells) {
-        val x = c.x - minX + 1
-        val y = c.y - minY + 1
-        if (c.kind == PIECE) pieces.add(PlacedPiece(x, y, problem.pieces[c.value].id, problem.pieces[c.value].level))
-        else centers.add(PlacedCenter(x, y, c.value))
+    for (cell in state.kind.indices) {
+        val x = problem.x0 + cell % side
+        val y = problem.y0 + cell / side
+        val value = state.value[cell]
+        when (state.kind[cell]) {
+            PIECE -> pieces.add(PlacedPiece(x, y, problem.pieces[value].id, problem.pieces[value].level))
+            CENTER -> centers.add(PlacedCenter(x, y, value))
+        }
     }
     return Layout(pieces, centers)
 }
@@ -281,13 +302,15 @@ private fun toLayout(problem: AnnealProblem, state: AnnealState): Layout {
 // huỷ, từ nhiều luồng cùng lúc. Lỗi ném ra ở một lượt dừng mọi lượt khác rồi tới được nơi gọi.
 fun annealLayout(
     pieces: List<Piece>,
+    board: Board,
     restarts: Int = 4,
     iterations: Int = 400000,
     onRun: (run: Int, runs: Int) -> Unit = { _, _ -> },
     checkpoint: () -> Unit = {},
 ): Layout {
     if (pieces.isEmpty()) return Layout(emptyList(), emptyList())
-    val problem = AnnealProblem(pieces)
+    val problem = AnnealProblem(pieces, board)
+    require(problem.openCells.size >= pieces.size) { "Bản đồ ${board.name} không đủ ô cho ${pieces.size} công trình" }
     val states = arrayOfNulls<AnnealState>(restarts)
     val runLock = Any()
     var finished = 0

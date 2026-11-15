@@ -41,6 +41,8 @@ td.locked { color: var(--muted); }
 .cell { width: 30px; height: 30px; border-radius: 3px; border: 1px solid var(--line); display: flex; flex-direction: column;
   align-items: center; justify-content: center; font-size: 9px; line-height: 1.1; text-align: center; }
 .cell.covered { background: var(--cover); }
+.blocked { background: repeating-linear-gradient(45deg, var(--muted) 0 1.5px, transparent 1.5px 6px); opacity: .45; }
+.cell.blocked { border-color: transparent; }
 .cell.hl { box-shadow: inset 0 0 0 2px var(--warn); background: var(--hl); }
 .cell.piece, .cell.center { color: #fff; border: none; font-weight: 600; }
 .cell.center { border-radius: 50%; width: 22px; height: 22px; margin: 4px; opacity: .85; font-size: 10px; }
@@ -56,7 +58,7 @@ pre { font-size: 12px; overflow-x: auto; }
 <body>
 <main>
 <h1>RA3 Energy Planner</h1>
-<p class="sub">Tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong New R.I, trên lưới 31 x 19. Server chạy liên tục; trang này cập nhật theo thời gian thực.</p>
+<p class="sub">Tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong New R.I, trên bản đồ căn cứ của từng cấp. Server chạy liên tục; trang này cập nhật theo thời gian thực.</p>
 
 <section class="panel">
   <h2>Cấu hình</h2>
@@ -96,9 +98,9 @@ pre { font-size: 12px; overflow-x: auto; }
 </main>
 
 <script type="module">
-// Server tìm bố cục và tính năng lượng; trang hiển thị và tự kiểm tra cấu hình. Số liệu công trình dưới đây là
-// bản chép của Model.kt (BUILDINGS, STAGE_REQUIRED_FOR_LEVEL, kích thước lưới), sửa bên nào thì sửa cả bên kia.
-// Tên, nhãn và màu chỉ trang dùng nên chỉ có ở đây.
+// Server tìm bố cục và tính năng lượng; trang hiển thị và tự kiểm tra cấu hình. Số liệu công trình và bản đồ dưới
+// đây là bản chép của Model.kt (BUILDINGS, STAGE_REQUIRED_FOR_LEVEL, kích thước lưới, BOARDS, boardFor), sửa bên nào
+// thì sửa cả bên kia. Tên, nhãn và màu chỉ trang dùng nên chỉ có ở đây.
 // values: năng lượng (refiner) hoặc hệ số nhân (amp) từ cấp 1 tới cấp 5.
 // buy: mở bán theo cấp căn cứ (level) hoặc màn RA đã qua (stage).
 // upgradeAt: cấp căn cứ cần để nâng lên cấp 2, 3, 4, 5.
@@ -125,6 +127,94 @@ const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
 // Màn RA bắt buộc phải qua để lên các cấp căn cứ này.
 const STAGE_REQUIRED_FOR_LEVEL = [[4, 5], [6, 10], [8, 15], [10, 19]];
 const GRID_WIDTH = 31, GRID_HEIGHT = 19;
+// Bản đồ căn cứ: '.' là ô đặt được (tile_road), '#' là ô không đặt được. Hàng 0 ở trên cùng.
+const BOARDS = {
+  base2: [
+    '###############.............###',
+    '###############.............###',
+    '###############.............###',
+    '###############................',
+    '###############................',
+    '###############................',
+    '###############.###............',
+    '###############.###............',
+    '###################............',
+    '#################..............',
+    '###############################',
+    '###############################',
+    '###############################',
+    '###############################',
+    '###############################',
+    '###############################',
+    '###############################',
+    '###############################',
+    '###############################',
+  ],
+  base4: [
+    '###############.............###',
+    '###############.............###',
+    '###############.............###',
+    '###############................',
+    '###############................',
+    '###############................',
+    '###############.###............',
+    '###############.###............',
+    '###################............',
+    '#################..............',
+    '###################............',
+    '###############.###............',
+    '###############.###............',
+    '###############................',
+    '###############................',
+    '###############................',
+    '###############..........######',
+    '###############..........######',
+    '###############..........######',
+  ],
+  base6: [
+    '###############.............###',
+    '###############.............###',
+    '###############.............###',
+    '###############................',
+    '###############................',
+    '###############................',
+    '###############.###............',
+    '###############.###............',
+    '###################............',
+    '..............###..............',
+    '............#######............',
+    '............###.###............',
+    '............###.###............',
+    '...............................',
+    '#####..........................',
+    '#####..........................',
+    '#####....................######',
+    '#####....................######',
+    '#####....................######',
+  ],
+  base8: [
+    '######......................###',
+    '######......................###',
+    '######......................###',
+    '...............................',
+    '...............................',
+    '...............................',
+    '............###.###............',
+    '............###.###............',
+    '............#######............',
+    '..............###..............',
+    '............#######............',
+    '............###.###............',
+    '............###.###............',
+    '...............................',
+    '#####..........................',
+    '#####..........................',
+    '#####....................######',
+    '#####....................######',
+    '#####....................######',
+  ],
+};
+const boardFor = base => BOARDS[base >= 8 ? 'base8' : base >= 6 ? 'base6' : base >= 4 ? 'base4' : 'base2'];
 const CENTER_LABELS = ['W', 'S', 'I'];
 const CENTER_NAMES = ['Wood Process Center', 'Stone Process Center', 'Iron Ore Process Center'];
 const CENTER_COLORS = ['#b7793f', '#84878d', '#4f7fa8'];
@@ -194,7 +284,14 @@ function renderTable(withStage = true) {
   }
   checkInput();
 }
-$('baseLevel').addEventListener('change', () => renderTable(false));
+// Đổi cấp căn cứ thì bàn cờ hiện bản đồ trống của cấp đó.
+$('baseLevel').addEventListener('change', () => {
+  renderTable(false);
+  viewing = null;
+  previewLevel = +$('baseLevel').value;
+  renderStats();
+  renderBoard(null, null, previewLevel);
+});
 $('stage').addEventListener('change', () => renderTable());
 function readInput() {
   return {
@@ -242,9 +339,10 @@ $('buildings').addEventListener('input', checkInput);
 renderTable(false);
 
 // ---------- Bàn cờ ----------
-// evaluation: cách tính năng lượng từng refiner, server gửi kèm bố cục.
-function renderBoard(layout, evaluation) {
+// evaluation: cách tính năng lượng từng refiner, server gửi kèm bố cục. baseLevel: cấp căn cứ, quyết định bản đồ.
+function renderBoard(layout, evaluation, baseLevel) {
   const board = $('board');
+  const rows = boardFor(baseLevel);
   board.innerHTML = '';
   board.style.gridTemplateColumns = `repeat(${GRID_WIDTH}, 30px)`;
   const at = new Map();
@@ -260,7 +358,8 @@ function renderBoard(layout, evaluation) {
     const div = document.createElement('div');
     div.className = 'cell';
     div.dataset.x = x; div.dataset.y = y;
-    if (amps.some(a => Math.abs(a.x - x) + Math.abs(a.y - y) <= BUILDING_BY_ID[a.id].radius)) div.classList.add('covered');
+    if (rows[y][x] !== '.') { div.classList.add('blocked'); div.title = 'Không đặt được công trình'; }
+    else if (amps.some(a => Math.abs(a.x - x) + Math.abs(a.y - y) <= BUILDING_BY_ID[a.id].radius)) div.classList.add('covered');
     if (item?.kind === 'center') {
       div.classList.add('center');
       div.style.background = CENTER_COLORS[item.centerType];
@@ -276,7 +375,7 @@ function renderBoard(layout, evaluation) {
         div.innerHTML = `${b.label}<span>x${factor}</span>`;
         div.title = `${b.name} cấp ${item.level}: x${factor}, bán kính ${b.radius}`;
         div.addEventListener('mouseenter', () => cells.forEach(c => {
-          if (Math.abs(+c.dataset.x - x) + Math.abs(+c.dataset.y - y) <= b.radius) c.classList.add('hl');
+          if (!c.classList.contains('blocked') && Math.abs(+c.dataset.x - x) + Math.abs(+c.dataset.y - y) <= b.radius) c.classList.add('hl');
         }));
         div.addEventListener('mouseleave', () => cells.forEach(c => c.classList.remove('hl')));
       } else {
@@ -293,19 +392,35 @@ $('legend').innerHTML = [
   ...CENTER_NAMES.map((name, t) => `<span><span class="swatch" style="background:${CENTER_COLORS[t]};border-radius:50%"></span>${CENTER_LABELS[t]}: ${name}</span>`),
   ...BUILDINGS.map(b => `<span><span class="swatch" style="background:${b.color}"></span>${b.label}: ${b.name}</span>`),
   '<span>Ô tô nhạt: nằm trong vùng amp. Rê chuột vào amp để xem vùng của nó.</span>',
+  '<span><span class="swatch blocked"></span>Ô gạch chéo: không đặt được công trình</span>',
 ].join('');
 
 // ---------- Trạng thái lượt chạy ----------
 const STATUS_TEXT = { running: 'Đang chạy', paused: 'Tạm dừng', done: 'Xong', stopped: 'Đã dừng', error: 'Lỗi' };
 const PROVEN_BY_TEXT = { ceiling: 'chạm mức trần', 'zone-capacity': 'chạm cận theo sức chứa vùng', 'zone-split': 'chạm cận chia kho theo vùng', exhaustive: 'duyệt hết' };
 const BOUND_SOURCE_TEXT = { ceiling: 'mức trần', 'zone-capacity': 'sức chứa vùng', 'zone-split': 'chia kho theo vùng' };
-let state = null, progress = null, best = null, viewing = null;
+// viewing: kết quả đã lưu đang xem. previewLevel: cấp căn cứ vừa chọn ở bảng cấu hình, đang xem bản đồ trống của
+// cấp đó. Cả hai đều null thì bàn cờ hiện lượt đang chạy.
+let state = null, progress = null, best = null, viewing = null, previewLevel = null;
+const runLevel = () => state?.input?.baseLevel ?? +$('baseLevel').value;
+const showingRun = () => !viewing && previewLevel === null;
+function showRun() {
+  viewing = null; previewLevel = null;
+  renderStats(); renderBoard(best?.layout, best?.evaluation, runLevel());
+}
 
 function renderStats() {
+  if (previewLevel !== null) {
+    const open = boardFor(previewLevel).join('').split('').filter(c => c === '.').length;
+    $('boardTitle').innerHTML = `Bản đồ căn cứ cấp ${previewLevel}${state ? ' <button id="backToRun">Về lượt đang chạy</button>' : ''}`;
+    if (state) $('backToRun').onclick = showRun;
+    $('stats').innerHTML = `<div><span>Ô đặt được công trình</span>${open} / ${GRID_WIDTH * GRID_HEIGHT}</div>`;
+    return;
+  }
   if (viewing) {
     const r = viewing;
     $('boardTitle').innerHTML = `Kết quả đã lưu: cấp ${r.baseLevel} <button id="backToRun">Về lượt đang chạy</button>`;
-    $('backToRun').onclick = () => { viewing = null; renderStats(); renderBoard(best?.layout, best?.evaluation); };
+    $('backToRun').onclick = showRun;
     $('stats').innerHTML = `
       <div><span>Năng lượng</span>${fmt(r.energy)}</div>
       <div><span>Cận trên (${BOUND_SOURCE_TEXT[r.upperBoundSource] || 'mức trần'})</span>${fmt(r.upperBound)} (còn cách ${fmt(r.gap)})</div>
@@ -359,8 +474,9 @@ $('results').addEventListener('click', async event => {
   const key = event.target.closest('tr')?.dataset.key;
   if (!key) return;
   viewing = await (await fetch(`/api/results/${encodeURIComponent(key)}`)).json();
+  previewLevel = null;
   renderStats();
-  renderBoard(viewing.layout, viewing.evaluation);
+  renderBoard(viewing.layout, viewing.evaluation, viewing.baseLevel);
 });
 
 // ---------- SSE và nút điều khiển ----------
@@ -371,10 +487,13 @@ events.addEventListener('state', e => {
   state = next;
   if (state?.best) best = state.best;
   renderButtons(); renderStats();
-  if (!viewing) renderBoard(best?.layout, best?.evaluation);
+  if (showingRun()) renderBoard(best?.layout, best?.evaluation, runLevel());
 });
 events.addEventListener('progress', e => { progress = JSON.parse(e.data); renderStats(); });
-events.addEventListener('best', e => { best = JSON.parse(e.data); renderStats(); if (!viewing) renderBoard(best.layout, best.evaluation); });
+events.addEventListener('best', e => {
+  best = JSON.parse(e.data); renderStats();
+  if (showingRun()) renderBoard(best.layout, best.evaluation, runLevel());
+});
 events.addEventListener('saved', loadResults);
 
 async function post(path, body) {
@@ -385,15 +504,13 @@ $('start').addEventListener('click', async () => {
   const response = await post('/api/start', readInput());
   showInputError(response.ok ? '' : (await response.json().catch(() => ({}))).error || `Lỗi ${response.status}`);
   if (!response.ok) return;
-  viewing = null;
-  renderStats();
-  renderBoard(best?.layout, best?.evaluation);
+  showRun();
 });
 $('pause').addEventListener('click', () => post('/api/pause'));
 $('resume').addEventListener('click', () => post('/api/resume'));
 $('stop').addEventListener('click', () => post('/api/stop'));
 
-renderStats(); renderBoard(null); loadResults();
+showRun(); loadResults();
 </script>
 </body>
 </html>
