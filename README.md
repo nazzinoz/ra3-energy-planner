@@ -76,10 +76,10 @@ vùng amp từ 63 xuống khoảng 32 center ở cấp 10, từ 52 xuống kho�
 tới dồn dập nên chỉ qua bước cơ bản.
 
 Số center có một cận dưới đơn giản. Mỗi center chỉ có 4 ô kề, nên kích hoạt được tối đa 4 refiner. Vì vậy,
-với mỗi loại center, bố cục có mọi refiner hoạt động cần ít nhất (số refiner cần loại đó) / 4 center, làm
-tròn lên; cộng ba loại lại thì ra cận. Cấu hình mặc định cấp 6, 8, 10 có cận lần lượt là 11, 20, 23, trong
-khi bố cục tìm được cần nhiều hơn hẳn (16 center ở cấp 6), nên tới giờ chưa kết quả nào được chứng minh là
-ít center nhất.
+muốn mọi refiner đều hoạt động thì với mỗi loại center, bố cục cần ít nhất bằng số refiner cần loại đó chia 4,
+làm tròn lên. Cộng ba loại lại là ra cận. Cấu hình mặc định cấp 6, 8, 10 có cận lần lượt là 11, 20, 23,
+trong khi bố cục tìm được cần nhiều hơn hẳn (16 center ở cấp 6). Cận này lỏng; mục "Số center ít nhất" ở
+dưới chứng minh cấp 6 cần đúng 14 center.
 
 Server ghi kết quả mới đè lên kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì server giữ bố
 cục nào cần ít center hơn.
@@ -148,6 +148,48 @@ tiên lấy từ bố cục tốt nhất hiện có. Tìm được cách chia v�
 không còn cách chia nào vượt thì ngưỡng đó cho ra cận trên. Cách
 này cần mọi vùng giống hệt nhau, nên chỉ áp dụng khi mọi amp cùng loại và cùng cấp. Vùng của Efficient
 Energy Amp (24 ô) lớn hơn nhiều so với vùng Energy Amp (12 ô), nên có thể hết 2 phút mà chưa xong.
+
+## Số center ít nhất
+
+Với cấu hình mặc định cấp 6 (hai Energy Amp), muốn đạt năng lượng tối ưu 1672 thì cần ít nhất 14 center, và
+có bố cục chỉ dùng đúng 14. Chứng minh gồm một phần lập luận trên giấy và một phần giải bằng máy.
+
+Phần lập luận trên giấy. Muốn đạt 1672 thì tổng năng lượng gốc của các refiner được amp phủ phải là 1000.
+Mỗi vùng chứa tối đa 10 refiner, và chỉ 20 refiner có năng lượng gốc cao nhất (4 SI, 4 WS, 8 Iron, 4 Stone)
+mới cộng lại được 1000, nên mỗi vùng chứa đúng 10 refiner. Khi đó 4 ô sát amp đều là refiner. Giả sử có một
+ô sát amp là center. Khi đó trong vùng chỉ còn đúng một ô không phải refiner. Ba ô sát amp còn lại chỉ có thể
+kề center ở các ô cách amp 2 bước. Nhưng center ở ô chéo chỉ kề được hai ô sát amp, center ở đầu trục chỉ kề
+được một ô, nên một center không đủ cho cả ba ô. Hệ quả là mọi center, trong hay ngoài vùng, đều kề tối đa 2
+ô của một vùng.
+
+Cả 12 refiner cần center sắt (8 Iron, 4 SI) đều nằm trong vùng. Nếu hai amp cách nhau hơn 6 bước thì không ô
+nào kề được cả hai vùng. Khi đó mỗi center sắt chỉ kích hoạt được tối đa 2 refiner cần sắt, nên phải có ít
+nhất 6 center sắt. Với gỗ và đá, mỗi loại có 16 refiner cần tới, nên mỗi loại cần ít nhất 4 center. Cộng lại
+là ít nhất 14.
+
+Phần giải bằng máy xét các độ lệch còn lại giữa hai amp, tức là khi hai amp cách nhau từ 1 tới 6 bước. Bỏ
+những độ lệch chỉ khác nhau qua phép xoay hay lật thì còn 15 trường hợp. Mô hình CP-SAT ở
+`src/experiments/kotlin/ra3/experiments/OffsetBound.kt` giữ cố định hai amp và chỉ xét từng ô trong phần các
+ô cách một amp không quá 4 bước. Amp không nhân năng lượng của refiner ở xa hơn, nên mô hình không xét từng
+refiner đó mà chỉ đếm gộp theo số refiner mỗi center kích hoạt được. Center nằm ngoài phần xét từng ô kề tối
+đa 4 refiner. Center nằm ở mép phần đó thì số refiner bên ngoài mà nó kề được tối đa bằng số cạnh của nó quay
+ra ngoài.
+
+Bố cục thật nào trên lưới mà hai amp lệch nhau như vậy cũng là một lời giải của mô hình, với cùng số center,
+vì cạnh lưới chỉ làm mất ô kề chứ không thêm ô kề. Do đó giá trị tối ưu của mô hình là một cận dưới. Kết quả:
+hai amp cách nhau 1 tới 4 bước (hai vùng chồng nhau) thì không đạt được 1672; cách 5 bước thì cần ít nhất 16
+center; cách 6 bước thì cần ít nhất lần lượt 16, 16, 15, 14 center với các độ lệch (6,0), (5,1), (4,2),
+(3,3). Nới phần xét từng ô lên 5 bước thì không số nào đổi. Chạy lại bằng
+`.\gradlew.bat experiment --args="offsets 6 1672 4 120 6"`.
+
+Bố cục 14 center có thật. `.\gradlew.bat experiment --args="free 6 1672 16 14 600"` cho CP-SAT tìm bố cục ít
+center nhất, với amp đặt tự do trong một khung 16 x 14 ô, in ra bố cục rồi kiểm tra lại bằng
+`evaluateLayout`. Lệnh này chạy lâu và tốn nhiều RAM, nên chạy nó trong một cửa sổ terminal riêng. Bố cục nó
+tìm ra có hai amp lệch nhau (3,3). Solver của server chưa dựng được bố cục như vậy, nên kết quả đã lưu vẫn
+dùng 16 center.
+
+Mô hình theo độ lệch chỉ viết cho cấu hình có đúng 2 amp, còn lập luận cho trường hợp hai amp cách xa dùng
+đặc điểm riêng của cấp 6. Cấp 8 và cấp 10 lần lượt có 4 và 5 amp, nên chưa có chứng minh.
 
 ## Kết quả lưu ra file
 
