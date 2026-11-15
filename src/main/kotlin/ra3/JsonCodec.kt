@@ -50,6 +50,11 @@ fun parseInput(raw: JsonObject): Input {
     return normalizeInput(raw.double("baseLevel"), raw.double("stage"), buildings)
 }
 
+// Lỗi của cấu hình theo validateInput, để trang báo ngay khi người dùng nhập.
+fun validationJson(raw: JsonObject): JsonObject = buildJsonObject {
+    put("errors", JsonArray(validateInput(parseInput(raw)).map(::JsonPrimitive)))
+}
+
 fun Layout.toJson(): JsonObject = buildJsonObject {
     put("pieces", buildJsonArray {
         for (p in pieces) add(buildJsonObject { put("x", p.x); put("y", p.y); put("id", p.id); put("level", p.level) })
