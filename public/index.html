@@ -96,7 +96,8 @@ pre { font-size: 12px; overflow-x: auto; }
 </main>
 
 <script type="module">
-// Dữ liệu công trình và mọi phép tính của mô hình nằm ở server; trang chỉ hiển thị.
+// Dữ liệu công trình và mọi phép tính của mô hình nằm ở server; trang chỉ hiển thị. Riêng việc kiểm tra cấu hình
+// thì trang tự làm (validate bên dưới) để khỏi gọi server mỗi lần gõ phím.
 const model = await (await fetch('/api/model')).json();
 const BUILDINGS = model.buildings;
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
@@ -130,14 +131,17 @@ function statText(b, level) {
 // withStage = false: lấy màn RA bắt buộc của cấp căn cứ đang chọn làm màn đã qua.
 // Response về sau một request mới hơn thì bỏ qua, để bảng luôn khớp lựa chọn cuối cùng.
 let latestTableRequest = 0;
+// Giới hạn của căn cứ ứng với bảng đang hiện, lấy từ /api/limits.
+let limits = null, limitById = {};
 async function renderTable(withStage = true) {
   const request = ++latestTableRequest;
   const params = new URLSearchParams({ baseLevel: $('baseLevel').value });
   if (withStage) params.set('stage', $('stage').value);
-  const limits = await (await fetch(`/api/limits?${params}`)).json();
+  const response = await (await fetch(`/api/limits?${params}`)).json();
   if (request !== latestTableRequest) return;
+  limits = response;
   $('stage').value = limits.stage;
-  const limitById = Object.fromEntries(limits.buildings.map(l => [l.id, l]));
+  limitById = Object.fromEntries(limits.buildings.map(l => [l.id, l]));
   $('buildings').innerHTML = '';
   for (const b of BUILDINGS) {
     const { unlocked, limit, maxLevel } = limitById[b.id];
@@ -175,12 +179,32 @@ function showInputError(text) {
   $('inputError').textContent = text;
   $('inputError').hidden = !text;
 }
-// Server kiểm tra cấu hình có đặt được trong game không; có lỗi thì hiện ra và khoá nút "Chạy".
-let latestCheck = 0;
-async function checkInput() {
-  const request = ++latestCheck;
-  const { errors } = await (await post('/api/validate', readInput())).json();
-  if (request !== latestCheck) return;
+// Bản chép của validateInput (Model.kt), kể cả câu báo lỗi: sửa quy tắc ở bên nào thì sửa cả bên kia. Số được
+// chuẩn hoá như normalizeInput, vì server nhận đúng input này khi bấm "Chạy".
+const clampTrunc = (x, min, max) => Math.min(max, Math.max(min, Math.trunc(x) || 0));
+function validate(input) {
+  const { baseLevel, requiredStage } = limits;
+  const stage = Number.isNaN(input.stage) ? requiredStage : clampTrunc(input.stage, 0, 19);
+  if (stage < requiredStage) return [`Căn cứ cấp ${baseLevel} cần đã qua RA-${requiredStage}`];
+  const errors = [];
+  for (const b of BUILDINGS) {
+    const entries = input.buildings
+      .filter(e => e.id === b.id)
+      .map(e => ({ level: clampTrunc(e.level || 1, 1, 5), count: clampTrunc(e.count, 0, 99) }))
+      .filter(e => e.count > 0);
+    if (entries.length === 0) continue;
+    const total = entries.reduce((sum, e) => sum + e.count, 0);
+    const { limit, maxLevel } = limitById[b.id];
+    const unlocked = b.buy.level ? baseLevel >= b.buy.level : stage >= b.buy.stage;
+    if (!unlocked) errors.push(`${b.name} chưa mở bán (cần ${b.buy.level ? `căn cứ cấp ${b.buy.level}` : `qua RA-${b.buy.stage}`})`);
+    else if (total > limit) errors.push(`${b.name}: ${total} cái, vượt giới hạn ${limit} của căn cứ cấp ${baseLevel}`);
+    else if (entries.some(e => e.level > maxLevel)) errors.push(`${b.name}: căn cứ cấp ${baseLevel} chỉ nâng được tới cấp ${maxLevel}`);
+  }
+  return errors;
+}
+// Cấu hình không đặt được trong game thì hiện lỗi và khoá nút "Chạy".
+function checkInput() {
+  const errors = validate(readInput());
   showInputError(errors.join('\n'));
   $('start').disabled = errors.length > 0;
 }

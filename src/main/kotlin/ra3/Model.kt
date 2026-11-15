@@ -133,7 +133,8 @@ class InvalidInputException(message: String) : Exception(message)
 // Lỗi khiến cấu hình không đặt được trong game: màn RA thấp hơn màn bắt buộc của cấp căn cứ, công trình chưa
 // mở bán, tổng số lượng một loại vượt giới hạn đặt, hoặc cấp vượt cấp tối đa của căn cứ. Danh sách rỗng là hợp
 // lệ. Màn RA sai thì chỉ báo lỗi đó, vì điều kiện mở bán tính theo màn. normalizeInput không gọi hàm này, vì
-// test cần cả cấu hình vượt giới hạn.
+// test cần cả cấu hình vượt giới hạn. Trang có bản chép bằng JS (validate trong public/index.html), kể cả câu
+// báo lỗi: sửa quy tắc ở bên nào thì sửa cả bên kia.
 fun validateInput(input: Input): List<String> {
     val requiredStage = defaultStage(input.baseLevel)
     if (input.stage < requiredStage) return listOf("Căn cứ cấp ${input.baseLevel} cần đã qua RA-$requiredStage")
