@@ -91,7 +91,7 @@ pre { font-size: 12px; overflow-x: auto; }
   <h2>Kết quả đã lưu</h2>
   <p class="muted">Mỗi cấu hình (số lượng và cấp của từng công trình) có một file trong thư mục <code>.local/results/</code>. Bấm một dòng để xem bố cục.</p>
   <table>
-    <thead><tr><th>Cấp</th><th>Năng lượng</th><th>Cận trên</th><th>Trạng thái</th><th>Cập nhật</th><th>Khoá</th></tr></thead>
+    <thead><tr><th>Cấp</th><th>Năng lượng</th><th>Cận trên</th><th>Trạng thái</th><th>Process center</th><th>Cập nhật</th><th>Khoá</th></tr></thead>
     <tbody id="results"></tbody>
   </table>
 </section>
@@ -425,6 +425,7 @@ function renderStats() {
       <div><span>Năng lượng</span>${fmt(r.energy)}</div>
       <div><span>Cận trên (${BOUND_SOURCE_TEXT[r.upperBoundSource] || 'mức trần'})</span>${fmt(r.upperBound)} (còn cách ${fmt(r.gap)})</div>
       <div><span>Trạng thái</span>${r.proven ? `<span class="badge ok">Đã chứng minh tối ưu (${PROVEN_BY_TEXT[r.provenBy] || r.provenBy})</span>` : '<span class="badge warn">Chưa chứng minh</span>'}</div>
+      <div><span>Process center</span>${centersText(r)}</div>
       <div><span>Khoá</span><code>${r.key}</code></div>`;
     return;
   }
@@ -461,14 +462,21 @@ function renderButtons() {
 }
 
 // ---------- Kết quả đã lưu ----------
+// Số process center của một kết quả đã lưu; file lưu trước khi có số center thì không có các trường này.
+function centersText(r) {
+  if (r.centers === null || r.centers === undefined) return '-';
+  return r.centersProven ? `${r.centers} <span class="badge ok">Ít nhất</span>`
+    : `${r.centers} <span class="muted">(cận dưới ${r.centersLowerBound ?? '-'})</span>`;
+}
 async function loadResults() {
   const results = await (await fetch('/api/results')).json();
   $('results').innerHTML = results.map(r => `
     <tr data-key="${r.key}">
       <td>${r.baseLevel}</td><td>${fmt(r.energy)}</td><td>${fmt(r.upperBound)}</td>
       <td>${r.proven ? '<span class="badge ok">Tối ưu</span>' : '<span class="badge warn">Chưa chứng minh</span>'}</td>
+      <td>${centersText(r)}</td>
       <td>${new Date(r.updatedAt).toLocaleString('vi-VN')}</td><td><code>${r.key}</code></td>
-    </tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có kết quả nào.</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="7" class="muted">Chưa có kết quả nào.</td></tr>';
 }
 $('results').addEventListener('click', async event => {
   const key = event.target.closest('tr')?.dataset.key;
