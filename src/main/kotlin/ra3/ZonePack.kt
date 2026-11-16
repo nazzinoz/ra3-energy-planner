@@ -167,6 +167,94 @@ private fun countOnlyBound(amps: List<Piece>, refiners: List<Piece>): Double {
     return bound
 }
 
+// Phần bài toán mà mọi bố cục đạt cận sức chứa vùng phải chứa, dùng để chứng minh số center ít nhất (lệnh sweep và
+// fixed trong src/experiments). Ở mọi bố cục có năng lượng energy, mỗi refiner trong refiners nằm trong vùng của một
+// amp trong amps; khi fullZones thì vùng của mỗi amp chứa đúng sức chứa của nó trong số refiners.
+class CoveredAtBound(val energy: Double, val refiners: List<Piece>, val amps: List<Piece>, val fullZones: Boolean)
+
+// Null nếu không áp dụng được: chỉ dùng khi mọi amp hệ số lớn hơn 1 cùng hệ số, hoặc khi các amp hệ số lớn nhất phủ
+// được mọi refiner (energy là mức trần, amp hệ số thấp hơn không góp gì vào năng lượng).
+//
+// Lập luận: khi chỉ có một hệ số f, năng lượng bằng tổng năng lượng gốc cộng (f - 1) x tổng giá trị các refiner được
+// phủ. Bố cục thật nào cũng cho ra một cách chia thoả ràng buộc của cận sức chứa vùng với cùng năng lượng, nên ở năng
+// lượng bằng cận, số refiner được phủ trong mỗi nhóm số loại center không nhỏ hơn số nhỏ nhất k trong các cách chia
+// đạt cận. Trong một nhóm, refiner được phủ luôn là những refiner giá trị cao nhất: đổi một refiner được phủ lấy một
+// refiner giá trị cao hơn chưa được phủ thì năng lượng vượt cận. Vì vậy refiner có giá trị lớn hơn giá trị thứ k
+// chắc chắn được phủ. Với các refiner có giá trị bằng đúng giá trị thứ k thì chỉ biết tổng số được phủ, nên mỗi loại
+// chỉ tính phần vẫn phải được phủ khi các loại khác cùng giá trị được phủ hết.
+fun coveredAtBound(pieces: List<Piece>): CoveredAtBound? {
+    val boosting = pieces.filter { it.kind == Kind.AMP && it.value > 1.0 }
+    val refiners = pieces.filter { it.kind == Kind.REFINER }
+    if (boosting.isEmpty() || refiners.isEmpty() || refiners.any { it.needMask == 0 }) return null
+    val factor = boosting.maxOf { it.value }
+    val amps = boosting.filter { it.value == factor }
+
+    val groups = (1..3).map { c -> refiners.filter { popcount(it.needMask) == c }.sortedByDescending { it.value } }
+    val prefix = groups.map { list -> DoubleArray(list.size + 1).also { for (i in list.indices) it[i + 1] = it[i] + list[i].value } }
+    val totalCap = amps.sumOf { zoneCapacity(it.radius) }
+    val l1 = min(groups[0].size, totalCap)
+    val l2 = min(groups[1].size, totalCap)
+    val l3 = min(groups[2].size, totalCap)
+
+    // reach[u2][u3]: số refiner cần một loại center được phủ nhiều nhất khi có u2, u3 refiner cần hai, ba loại được
+    // phủ; -1 nếu không chia được. Mọi số nhỏ hơn cũng chia được, vì vùng nhận ít refiner cần một loại hơn vẫn hợp.
+    var reach = Array(l2 + 1) { IntArray(l3 + 1) { -1 } }
+    reach[0][0] = 0
+    for (amp in amps) {
+        val cap = zoneCapacity(amp.radius)
+        val table = if (zoneShape(amp.radius).n <= DEGREE_TABLE_MAX_CELLS) degreeTable(amp.radius) else null
+        // Như degreeTable; vùng quá lớn để duyệt tập center thì chỉ giới hạn theo sức chứa.
+        fun most(b2: Int, b3: Int): Int = when {
+            table == null -> if (b2 <= cap) cap else -1
+            b2 < table.size -> table[b2][b3]
+            else -> -1
+        }
+        val next = Array(l2 + 1) { IntArray(l3 + 1) { -1 } }
+        for (u2 in 0..l2) for (u3 in 0..l3) {
+            val from = reach[u2][u3]
+            if (from < 0) continue
+            for (n3 in 0..l3 - u3) for (n2 in 0..l2 - u2) {
+                val total = most(n2 + n3, n3)
+                if (total < n2 + n3) break
+                val u1 = min(l1, from + total - n2 - n3)
+                if (u1 > next[u2 + n2][u3 + n3]) next[u2 + n2][u3 + n3] = u1
+            }
+        }
+        reach = next
+    }
+
+    var best = Double.NEGATIVE_INFINITY
+    for (u2 in 0..l2) for (u3 in 0..l3) {
+        val m = reach[u2][u3]
+        if (m >= 0) best = max(best, prefix[0][m] + prefix[1][u2] + prefix[2][u3])
+    }
+    val least = IntArray(3) { groups[it].size }
+    for (u2 in 0..l2) for (u3 in 0..l3) for (u1 in 0..reach[u2][u3]) {
+        if (prefix[0][u1] + prefix[1][u2] + prefix[2][u3] < best - COVERED_EPS) continue
+        least[0] = min(least[0], u1)
+        least[1] = min(least[1], u2)
+        least[2] = min(least[2], u3)
+    }
+    if (amps.size < boosting.size && (0..2).any { least[it] < groups[it].size }) return null
+
+    val covered = ArrayList<Piece>()
+    for (g in 0..2) {
+        val k = least[g]
+        if (k == 0) continue
+        val cut = groups[g][k - 1].value
+        val above = groups[g].filter { it.value > cut }
+        covered.addAll(above)
+        val tied = groups[g].filter { it.value == cut }
+        for (same in tied.groupBy { it.id to it.level }.values) {
+            val sure = k - above.size - (tied.size - same.size)
+            if (sure > 0) covered.addAll(same.take(sure))
+        }
+    }
+    return CoveredAtBound(baseEnergyOf(pieces) + (factor - 1) * best, covered, amps, covered.size == totalCap)
+}
+
+private const val COVERED_EPS = 1e-6
+
 private class PackType(val id: String, val level: Int, val value: Double, val need: Int) {
     val needCount = popcount(need)
 }

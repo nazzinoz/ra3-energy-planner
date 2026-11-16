@@ -1,6 +1,6 @@
-// Cận dưới số center ở mức trần cho mọi cách đặt amp: liệt kê mọi cách đặt tương đối (AmpConfigs.kt), loại bằng
-// AmpFilter, rồi giải từng cách còn lại bằng fixedAmpsBound với giới hạn maxCenters. Không cách nào khả thi
-// thì mọi bố cục ở mức trần cần hơn maxCenters center.
+// Cận dưới số center ở năng lượng tối ưu cho mọi cách đặt amp: liệt kê mọi cách đặt tương đối (AmpConfigs.kt), loại
+// bằng AmpFilter, rồi giải từng cách còn lại bằng fixedAmpsBound với giới hạn maxCenters. Không cách nào khả thi
+// thì mọi bố cục đạt năng lượng tối ưu cần hơn maxCenters center.
 //
 // Các nhóm amp không chạm nhau thì đặt cách xa nhau; khi đó số liệu của AmpFilter là tổng của từng nhóm.
 package ra3.experiments
@@ -8,8 +8,6 @@ package ra3.experiments
 import ra3.AmpConfigEnumerator
 import ra3.AmpFilter
 import ra3.AmpSpot
-import ra3.Kind
-import ra3.Piece
 import ra3.canonicalKey
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -140,34 +138,30 @@ fun sweepCandidates(
     return survivors.values.toList()
 }
 
-fun configSpec(config: AmpConfig) = config.spots.joinToString(" ") { "${if (it.type == 0) "effAmp" else "amp"}:${it.x}:${it.y}" }
+fun configSpec(config: AmpConfig, problem: SweepProblem) = config.spots.joinToString(" ") { "${problem.names[it.type]}:${it.x}:${it.y}" }
 
-fun parseConfigSpec(line: String) = AmpConfig(line.trim().split(" ").map { part ->
+fun parseConfigSpec(line: String, problem: SweepProblem) = AmpConfig(line.trim().split(" ").map { part ->
     val (id, x, y) = part.split(":")
-    AmpSpot(if (id == "effAmp") 0 else 1, x.toInt(), y.toInt())
+    AmpSpot(problem.typeOf(id), x.toInt(), y.toInt())
 })
 
 // Giải từng cách đặt amp bằng CP-SAT. Mỗi kết quả ghi ngay một dòng "<trạng thái>\t<cách đặt>" vào resultFile;
 // cách đặt đã có kết quả INFEASIBLE trong file thì bỏ qua, nên chạy lại được sau khi bị dừng. Trả về số cách khả
 // thi, số cách chưa giải xong.
 fun sweepSolve(
-    pieces: List<Piece>,
+    problem: SweepProblem,
     allConfigs: List<AmpConfig>,
     maxCenters: Int,
     seconds: Double,
     parallel: Int,
     workersEach: Int,
     resultFile: java.io.File,
-    zoneCapacity: Map<Int, Int>?,
     log: (String) -> Unit,
 ): Pair<Int, Int> {
     val solved = if (resultFile.exists()) resultFile.readLines().filter { it.startsWith("INFEASIBLE\t") }.map { it.substringAfter("\t") }.toSet() else emptySet()
-    val configs = allConfigs.filter { configSpec(it) !in solved }
+    val configs = allConfigs.filter { configSpec(it, problem) !in solved }
     log("${allConfigs.size - configs.size} cách đặt đã giải xong từ trước, còn ${configs.size}")
     val writer = java.io.FileWriter(resultFile, true)
-    val ampPieces = pieces.filter { it.kind == Kind.AMP }
-    val byRadius = ampPieces.groupBy { it.radius }
-    val radiusOfType = intArrayOf(3, 2)
     val feasible = AtomicInteger()
     val unknown = AtomicInteger()
     val done = AtomicInteger()
@@ -175,9 +169,9 @@ fun sweepSolve(
     val pool = Executors.newFixedThreadPool(parallel)
     val start = System.nanoTime()
     for (config in configs) pool.submit {
-        val amps = config.spots.map { PlacedAmp(it.x, it.y, byRadius.getValue(radiusOfType[it.type])[0]) }
-        val result = fixedAmpsBound(pieces, amps, seconds, workersEach, maxCenters, zoneCapacity = zoneCapacity)
-        val spec = configSpec(config)
+        val amps = config.spots.map { PlacedAmp(it.x, it.y, problem.ampPieces[it.type]) }
+        val result = fixedAmpsBound(problem.pieces, amps, seconds, workersEach, maxCenters, zoneCapacity = problem.capacity)
+        val spec = configSpec(config, problem)
         synchronized(writer) { writer.write("${result.status}\t$spec\n"); writer.flush() }
         when (result.status) {
             "INFEASIBLE" -> {}

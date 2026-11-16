@@ -217,10 +217,18 @@ nó cũng ra 14 center với hai amp lệch nhau (3,3). Cận dưới nó báo r
 khung đã giới hạn chỗ đặt.
 
 Cấp 8 (4 amp) và cấp 10 (5 amp) dùng cách khác: duyệt mọi cách đặt amp, loại nhanh phần lớn bằng một bộ lọc, rồi
-giải từng cách còn lại bằng CP-SAT với amp cố định. Khi đạt năng lượng tối ưu thì ở cấp 10 mọi refiner đều nằm
-trong vùng amp (vì 6690 là mức trần). Còn ở cấp 8 thì đúng 50 refiner nằm trong vùng, vùng nào cũng chứa đúng bằng
-sức chứa, và 4 refiner nằm ngoài là 4 Wood Refiner (xem mục Cận theo sức chứa vùng). Bỏ 4 Wood Refiner đó ra khỏi
-bài toán thì số center chỉ có thể giảm, nên cận dưới tính trên 50 refiner còn lại vẫn đúng.
+giải từng cách còn lại bằng CP-SAT với amp cố định. Mô hình CP-SAT cần biết những refiner nào phải nằm trong vùng
+amp khi đạt năng lượng tối ưu, và `coveredAtBound` (`ZonePack.kt`) suy ra điều đó từ lập luận của cận sức chứa vùng.
+Khi mọi amp cùng hệ số thì năng lượng chỉ phụ thuộc tổng giá trị các refiner được phủ. Bố cục chạm cận cho ra một
+cách chia đạt cận, nên trong mỗi nhóm số loại center, số refiner được phủ không ít hơn số nhỏ nhất trong các cách
+chia đạt cận. Refiner được phủ cũng luôn là những refiner giá trị cao nhất của nhóm, vì đổi một refiner được phủ lấy
+một refiner giá trị cao hơn thì năng lượng vượt cận. Bỏ những refiner không chắc được phủ ra khỏi bài toán thì số
+center chỉ có thể giảm, nên cận dưới tính trên phần còn lại vẫn đúng. Ở cấp 10 (6690 là mức trần) mọi refiner đều
+được phủ. Ở cấp 8 thì đúng 50 refiner được phủ, bằng tổng sức chứa các vùng, nên vùng nào cũng chứa đúng bằng sức
+chứa, và 4 refiner nằm ngoài là 4 Wood Refiner. Khi amp khác hệ số, cách này chỉ dùng được nếu năng lượng tối ưu là
+mức trần: khi đó mọi refiner phải nằm trong vùng của amp hệ số lớn nhất, và các amp còn lại bỏ ra được. Cận cũng
+yếu đi khi nhiều refiner nằm ngoài vùng, vì center của chúng không được đếm: ở cấp 6 chỉ 20 trong 36 refiner chắc
+chắn nằm trong vùng, và cách này chỉ chặn dưới được 12 center, trong khi `offsets` chứng minh được 14.
 
 Lập luận ở đây dựa vào việc đếm phần lãng phí của các center. Mỗi center có 4 cạnh. Cạnh nào của center mà ô bên
 kia không phải refiner cần đúng loại center đó thì tính là lãng phí. Refiner nào kề nhiều hơn một center cùng loại
@@ -249,7 +257,9 @@ ba cách đặt được lên bản đồ với vùng amp nằm trọn trên ô 
 annealing với amp đứng yên ở một vị trí của cách thứ ba ra bố cục 24 center. Vậy trên bản đồ thật cấp 10 cũng cần
 đúng 24 center. Ở cấp 8 có 816.864 cách đặt 4 amp liền thành một nhóm. Với giới hạn
 26 center thì chỉ 2 cách qua được bộ lọc, và cả hai đều không khả thi, nên cấp 8 cần đúng 27 center. Chạy lại bằng
-`.\gradlew.bat experiment --args="sweep 10 24 60 2 8"` (cấp 8 thì `sweep 8 26 60 2 8`). Danh sách cách đặt qua bộ
+`.\gradlew.bat experiment --args="sweep 10 24 60 2 8"` (cấp 8 thì `sweep 8 26 60 2 8`). Với cấu hình tự đặt thì thay
+cấp căn cứ bằng đường dẫn file kết quả trong `.local/results/`; lệnh dừng nếu năng lượng trong file khác cận mà
+`coveredAtBound` dùng. Danh sách cách đặt qua bộ
 lọc và kết quả từng cách được ghi vào `.local/`, nên chạy lại sau khi bị dừng thì không phải giải lại từ đầu. Để
 chắc chắn quy trình không "chứng minh" bừa, chạy với giới hạn bằng đáp án (`sweep 8 27 ...`) thì phải ra cách khả
 thi.

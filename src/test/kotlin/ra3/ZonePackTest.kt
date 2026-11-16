@@ -121,6 +121,52 @@ class ZonePackTest {
         assertEquals("zone-capacity", done.provenBy)
     }
 
+    // coveredAtBound: cấp 8 bỏ đúng 4 Wood Refiner và mọi vùng đầy, cấp 10 giữ mọi refiner; năng lượng bằng cận
+    // zone-capacity. Amp khác hệ số dưới mức trần thì không áp dụng; chạm mức trần thì chỉ giữ amp hệ số lớn nhất.
+    @Test
+    fun coveredAtBoundOfKnownCases() {
+        fun counts(list: List<Piece>) = list.groupingBy { "${it.id}x${it.level}" }.eachCount()
+        for (level in listOf(6, 7, 8, 10)) {
+            val pieces = defaultPieces(level)
+            val cover = assertNotNull(coveredAtBound(pieces), "cấp $level")
+            assertEquals(zoneCapacityBound(pieces)!!, cover.energy, 1e-9, "cấp $level")
+            assertEquals(pieces.filter { it.kind == Kind.AMP }.size, cover.amps.size)
+            println("L$level covered ${counts(cover.refiners)} full ${cover.fullZones}")
+        }
+        val level8 = defaultPieces(8)
+        val cover8 = coveredAtBound(level8)!!
+        val expected8 = counts(level8.filter { it.kind == Kind.REFINER }).toMutableMap()
+        val wood = expected8.keys.single { it.startsWith("wood") && !it.startsWith("woodStone") }
+        expected8[wood] = expected8.getValue(wood) - 4
+        assertEquals(expected8, counts(cover8.refiners))
+        assertTrue(cover8.fullZones)
+        val level10 = defaultPieces(10)
+        val cover10 = coveredAtBound(level10)!!
+        assertEquals(level10.count { it.kind == Kind.REFINER }, cover10.refiners.size)
+        assertEquals(6690.0, cover10.energy, 1e-9)
+
+        val mixed = listOf("wood" to 12, "stone" to 12, "iron" to 12, "woodStone" to 8, "stoneIron" to 8, "efficient" to 8)
+            .map { (id, count) -> BuildingInput(id, count, 5) } + BuildingInput("amp", 3, 2) + BuildingInput("effAmp", 2, 5)
+        assertEquals(null, coveredAtBound(toPieces(Input(10, defaultStage(10), mixed))))
+        val ceiling = toPieces(Input(6, defaultStage(6), listOf(BuildingInput("wood", 3, 1), BuildingInput("amp", 1, 1), BuildingInput("amp", 1, 5))))
+        val coverCeiling = assertNotNull(coveredAtBound(ceiling))
+        assertEquals(ceilingOf(ceiling), coverCeiling.energy, 1e-9)
+        assertEquals(3, coverCeiling.refiners.size)
+        assertEquals(listOf(5), coverCeiling.amps.map { it.level })
+    }
+
+    // 7 Wood Refiner cấp 5 và 4 Stone Refiner cấp 3 cùng giá trị 30, một vùng chứa được 10: chỉ biết 10 trong 11
+    // refiner đó được phủ, nên chắc chắn chỉ có 6 Wood và 3 Stone.
+    @Test
+    fun coveredAtBoundWithTiedValues() {
+        val pieces = toPieces(Input(10, defaultStage(10), listOf(
+            BuildingInput("wood", 2, 1), BuildingInput("wood", 7, 5), BuildingInput("stone", 4, 3), BuildingInput("amp", 1, 1),
+        )))
+        val cover = assertNotNull(coveredAtBound(pieces))
+        assertEquals(mapOf("wood" to 6, "stone" to 3), cover.refiners.groupingBy { it.id }.eachCount())
+        assertTrue(!cover.fullZones)
+    }
+
     // Cả lượt chạy cấp 8 không có kết quả đã lưu: phải kết thúc ngay ở bước dựng bố cục, chứng minh 4212.
     @Test
     fun level8RunIsProvenByZoneCapacity() {
