@@ -434,12 +434,14 @@ private fun fixedMain(args: List<String>) {
     val pieces = problem.pieces
     val seconds = args[1].toDouble()
     val maxCenters = args.firstOrNull { it.startsWith("max=") }?.substringAfter("=")?.toInt()
-    val amps = args.drop(2).filter { ":" in it && "@" !in it }.map { spec ->
+    // Đối số dạng key=value (max=, out=) có thể chứa `:` hay `@`, ví dụ đường dẫn có ổ đĩa, nên không phải amp.
+    val ampSpecs = args.drop(2).filter { "=" !in it }
+    val amps = ampSpecs.filter { ":" in it && "@" !in it }.map { spec ->
         val (id, x, y) = spec.split(":")
         PlacedAmp(x.toInt(), y.toInt(), problem.ampPieces[problem.typeOf(id)])
     }
     // id@x0:y0:x1:y1 là amp tự do trong khung.
-    val freeAmps = args.drop(2).filter { "@" in it }.map { spec ->
+    val freeAmps = ampSpecs.filter { "@" in it }.map { spec ->
         val (id, box) = spec.split("@")
         val (x0, y0, x1, y1) = box.split(":").map { it.toInt() }
         FreeAmp(problem.ampPieces[problem.typeOf(id)], x0, y0, x1, y1)
