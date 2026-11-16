@@ -82,7 +82,8 @@ thì quay lui sa vào hoán vị loại refiner trong vùng đó mà không ra.
 
 ## Kiểm tra sau khi sửa solver
 
-Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có lỗi:
+Sửa solver, server hay thêm tính năng thì thêm hoặc sửa test cho hành vi đó trong cùng commit, rồi ghi ca mới vào
+danh sách dưới. Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có lỗi:
 
 - Ca nhỏ gồm 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1: `Search(...).run()` mà không truyền mốc thì phải duyệt xong, k/N bằng 1 và năng lượng bằng 54, cả khi chạy tuần tự lẫn song song. Ca 6 Wood-Stone Refiner cấp 1 và 1 Energy Amp cấp 1 cũng vậy, phải ra 273.6.
 - Lỗi ném ra từ `onTick` khi chạy song song phải dừng mọi nhánh và tới được nơi gọi `run()`; đây là đường đi của `ReachedBound` và của lệnh dừng từ server.
@@ -99,6 +100,7 @@ Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca nào lệch là có l
 - `minimizeCenters` phải gộp center của hai Wood Refiner cách nhau một ô thành một, và giữ nguyên năng lượng của bố cục `packZones` ở cấp 6, 8, 10 mà không thêm center.
 - `centerLowerBound` phải ra 11, 20, 23 ở cấp 6, 8, 10; cao hơn là cận sai, vì cận này phải đúng với mọi bố cục có tất cả refiner hoạt động. Bản nhận cả năng lượng phải ra 14 ở cấp 6 với 1672, 20 ở cấp 7 với 2182, 27 ở cấp 8 với 4212 và 24 ở cấp 10 với 6690, còn dưới mốc thì bằng cận đơn giản.
 - `reduceCenters` chạy trên bố cục `packZones` ở cấp 6, 7, 8, 10 phải giữ mọi refiner hoạt động, năng lượng không giảm, không nhiều center hơn `minimizeCenters`, ra đúng 14 center ở cấp 6 và 20 ở cấp 7, và ở cấp 10 không quá 34 center (số center của kết quả đã lưu trước khi có bước này). Bước này dừng theo số vòng lặp nên kết quả không đổi giữa các lần chạy; chỉ khi máy quá chậm, chạm giới hạn 15 giây mỗi lượt, thì kết quả mới phụ thuộc tốc độ máy.
+- `Planner` và server (`PlannerTest`, `ServerTest`, ghi vào thư mục tạm): lượt chạy xong phải ghi file kết quả mà `listResults`, `readResult` và API đọc lại được, không ghi đè kết quả có năng lượng cao hơn; cấu hình lỗi trả 400 mà lượt đang chạy vẫn chạy tiếp; tạm dừng thì ghi bố cục tốt nhất; dừng phải xong ngay cả khi đang tạm dừng; client SSE mới phải nhận sự kiện `state` trước tiên. Trạng thái trong snapshot đổi thành `done` trước lần ghi file cuối, nên test muốn đọc file cuối thì chờ sự kiện `state` báo `done` chứ không hỏi vòng snapshot.
 - `reduceCentersAtAmps` trên lưới chữ nhật với amp đứng yên ở cách đặt `effAmp:0:0 amp:4:2 amp:1:5 amp:-2:8 effAmp:-4:4` của cấp 10, xuất phát từ `denseCenters`, phải ra đúng 24 center ở 6690. Cách đặt này không nằm gọn trên bản đồ thật.
 
 Sửa server thì chạy thêm cấp 6, 8, 10 qua HTTP: phải ra `provenBy` lần lượt là `zone-capacity`,
