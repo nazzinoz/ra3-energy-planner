@@ -17,6 +17,38 @@ package ra3
 
 import kotlin.math.abs
 
+// Mẫu của vùng bán kính radius chứa đúng cap refiner: mọi tập độ lệch (dx, dy) không phải refiner, không gồm ô amp,
+// có (số ô) - cap phần tử, sao cho ô còn lại nào cũng kề một ô trong tập hoặc kề ô ngoài vùng. Ở bố cục thật có vùng
+// đầy, tập ô không phải refiner trong vùng luôn là một mẫu: refiner nào cũng kề một center, mà center là ô không phải
+// refiner trong vùng hoặc ô ngoài vùng.
+fun fullZonePatterns(radius: Int, cap: Int): List<List<Pair<Int, Int>>> {
+    val cells = ArrayList<Pair<Int, Int>>()
+    for (dx in -radius..radius) for (dy in -radius..radius) {
+        if (abs(dx) + abs(dy) in 1..radius) cells.add(dx to dy)
+    }
+    val free = cells.size - cap
+    val result = ArrayList<List<Pair<Int, Int>>>()
+    val pick = IntArray(free)
+    fun valid(): Boolean {
+        val non = pick.map { cells[it] }.toSet()
+        for (c in cells) {
+            if (c in non) continue
+            val ok = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (ox, oy) ->
+                val n = (c.first + ox) to (c.second + oy)
+                n in non || abs(n.first) + abs(n.second) > radius
+            }
+            if (!ok) return false
+        }
+        return true
+    }
+    fun rec(i: Int, start: Int) {
+        if (i == free) { if (valid()) result.add(pick.map { cells[it] }); return }
+        for (s in start until cells.size) { pick[i] = s; rec(i + 1, s + 1) }
+    }
+    rec(0, 0)
+    return result
+}
+
 class FullZoneFilter(
     private val radii: IntArray,
     private val capacity: Map<Int, Int>,
@@ -26,39 +58,11 @@ class FullZoneFilter(
     private val full: BooleanArray? = null,
 ) {
     // Mẫu của từng bán kính: danh sách tập độ lệch (dx, dy) không phải refiner, không gồm ô amp.
-    private val patterns: Map<Int, List<List<Pair<Int, Int>>>> = capacity.keys.associateWith { r -> patternsFor(r, capacity.getValue(r)) }
+    private val patterns: Map<Int, List<List<Pair<Int, Int>>>> = capacity.keys.associateWith { r -> fullZonePatterns(r, capacity.getValue(r)) }
 
     private fun isFull(type: Int) = full == null || full[type]
 
     fun patternCount(radius: Int) = patterns.getValue(radius).size
-
-    private fun patternsFor(radius: Int, cap: Int): List<List<Pair<Int, Int>>> {
-        val cells = ArrayList<Pair<Int, Int>>()
-        for (dx in -radius..radius) for (dy in -radius..radius) {
-            if (abs(dx) + abs(dy) in 1..radius) cells.add(dx to dy)
-        }
-        val free = cells.size - cap
-        val result = ArrayList<List<Pair<Int, Int>>>()
-        val pick = IntArray(free)
-        fun valid(): Boolean {
-            val non = pick.map { cells[it] }.toSet()
-            for (c in cells) {
-                if (c in non) continue
-                val ok = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (ox, oy) ->
-                    val n = (c.first + ox) to (c.second + oy)
-                    n in non || abs(n.first) + abs(n.second) > radius
-                }
-                if (!ok) return false
-            }
-            return true
-        }
-        fun rec(i: Int, start: Int) {
-            if (i == free) { if (valid()) result.add(pick.map { cells[it] }); return }
-            for (s in start until cells.size) { pick[i] = s; rec(i + 1, s + 1) }
-        }
-        rec(0, 0)
-        return result
-    }
 
     var bestBound = Int.MAX_VALUE; private set
 

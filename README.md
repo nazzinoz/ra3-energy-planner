@@ -294,6 +294,13 @@ refiner cho những vùng phải đầy. Bộ lọc coi ô nào trong vùng Ener
 tính ra không vượt quá lãng phí thật. Lập luận này chỉ dùng khi mọi refiner đều nằm trong cover, vì sweep bỏ các
 refiner ngoài cover ra khỏi bài toán.
 
+Mô hình CP-SAT của `fixedAmpsBound` cũng dùng thẳng kết quả của lập luận thứ ba, để solver khỏi phải tự suy ra từ
+ràng buộc năng lượng. Ô nằm chung hai vùng phải đầy thì không có refiner. Mỗi vùng phải đầy chọn đúng một mẫu ô không
+đặt refiner, giống `FullZoneFilter`: ở bố cục thật, refiner nào cũng kề một center, mà center là ô không đặt refiner
+trong vùng hoặc ô ngoài vùng, nên tập ô không đặt refiner trong một vùng đầy luôn là một mẫu. Trong các vùng phải đầy
+có ít nhất bấy nhiêu refiner cần từ hai loại và cần ba loại center như lập luận thứ ba suy ra. Ở cấu hình 6510, con số
+đó bằng toàn bộ 24 refiner nhiều loại, nên 20 refiner trong vùng Energy Amp chỉ có thể là refiner một loại.
+
 Với ba lập luận này, sweep chứng minh cấu hình 6510 cần ít nhất 30 center: với giới hạn từ 25 tới 29 center thì không
 có cách đặt amp nào khả thi (ở giới hạn 29 có 41.587 cách qua bộ lọc, và CP-SAT báo cả 41.587 cách đều không khả
 thi). Server tìm ra bố cục 32 center. Với giới hạn 30 thì có 292.981 cách qua bộ lọc, nên chưa chạy.

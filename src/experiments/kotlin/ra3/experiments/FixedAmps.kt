@@ -6,6 +6,9 @@
 // Amp khác hệ số thì phải có minGain và mọi amp đặt cố định: mỗi ô có hệ số f(c) là hệ số lớn nhất trong các amp phủ
 // nó, và tổng v x (f(c) - 1) trên các refiner trong pieces phải không nhỏ hơn minGain. Hệ số nhân với GAIN_SCALE, làm
 // tròn lên, còn vế phải làm tròn xuống rồi trừ 1, để bố cục thật luôn thoả ràng buộc dù số thực có sai số.
+//
+// zoneCapacity, fullTwo, fullThree lấy từ CoveredAtBound: vùng của amp cố định có loại trong zoneCapacity phải đầy,
+// không có chung refiner, và chứa ít nhất fullTwo refiner cần từ hai loại center, fullThree refiner cần ba loại.
 package ra3.experiments
 
 import com.google.ortools.sat.BoolVar
@@ -18,6 +21,7 @@ import ra3.Layout
 import ra3.Piece
 import ra3.PlacedCenter
 import ra3.PlacedPiece
+import ra3.fullZonePatterns
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -40,6 +44,8 @@ fun fixedAmpsBound(
     freeAmps: List<FreeAmp> = emptyList(),
     zoneCapacity: Map<Pair<String, Int>, Int>? = null,
     minGain: Double? = null,
+    fullTwo: Int = 0,
+    fullThree: Int = 0,
 ): FixedAmpsResult {
     val refiners = pieces.filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
     if (minGain == null) {
@@ -74,11 +80,55 @@ fun fixedAmpsBound(
 
     // Loại amp có trong zoneCapacity ((id, cấp) -> sức chứa) phải đầy: vùng của mỗi amp cố định loại đó chứa đúng sức
     // chứa của nó.
-    if (zoneCapacity != null) for (a in amps) {
-        val cap = zoneCapacity[a.piece.id to a.piece.level] ?: continue
+    val fullFixed = if (zoneCapacity == null) emptyList() else amps.filter { (it.piece.id to it.piece.level) in zoneCapacity }
+    for (a in fullFixed) {
         val inZone = LinearExpr.newBuilder()
         for (c in diamond(a.x, a.y, a.piece.radius)) for (k in refiners.indices) r[k][c]?.let(inZone::add)
-        model.addEquality(inZone.build(), cap.toLong())
+        model.addEquality(inZone.build(), zoneCapacity!!.getValue(a.piece.id to a.piece.level).toLong())
+    }
+    // Các ràng buộc sau là hệ quả của vùng đầy (CoveredAtBound), thêm vào để solver suy ra nhanh hơn.
+    fun occupancy(c: Pair<Int, Int>) = LinearExpr.newBuilder().also { e -> for (k in refiners.indices) r[k][c]?.let(e::add) }
+    // Không vùng đầy nào có chung refiner.
+    for (i in fullFixed.indices) for (j in i + 1 until fullFixed.size) {
+        val a = fullFixed[i]
+        val b = fullFixed[j]
+        for (c in diamond(a.x, a.y, a.piece.radius)) {
+            if (c !in zone || abs(b.x - c.first) + abs(b.y - c.second) > b.piece.radius) continue
+            model.addEquality(occupancy(c).build(), 0L)
+        }
+    }
+    // Tập ô không phải refiner trong mỗi vùng đầy là một mẫu (fullZonePatterns): mỗi vùng chọn đúng một mẫu, và số
+    // refiner ở ô c bằng tổng các biến chọn mẫu có c là ô refiner. Mẫu có ô refiner trùng ô amp thì bỏ ngay.
+    for (a in fullFixed) {
+        val radius = a.piece.radius
+        val patterns = fullZonePatterns(radius, zoneCapacity!!.getValue(a.piece.id to a.piece.level)).filter { p ->
+            diamond(0, 0, radius).all { (dx, dy) -> (dx == 0 && dy == 0) || (dx to dy) in p || ((a.x + dx) to (a.y + dy)) in zone }
+        }
+        val choose = patterns.map { model.newBoolVar("") }
+        model.addExactlyOne(choose)
+        for ((dx, dy) in diamond(0, 0, radius)) {
+            if (dx == 0 && dy == 0) continue
+            val c = (a.x + dx) to (a.y + dy)
+            if (c !in zone) continue
+            val sum = occupancy(c)
+            patterns.forEachIndexed { p, pattern -> if ((dx to dy) !in pattern) sum.addTerm(choose[p], -1) }
+            model.addEquality(sum.build(), 0L)
+        }
+    }
+    // Trong các vùng đầy có ít nhất fullTwo refiner cần từ hai loại center, fullThree refiner cần ba loại. Chỉ đếm được
+    // khi mọi amp phải đầy đều cố định.
+    val fullFree = freeAmps.any { (it.piece.id to it.piece.level) in (zoneCapacity ?: emptyMap()) }
+    if (fullFixed.isNotEmpty() && !fullFree && (fullTwo > 0 || fullThree > 0)) {
+        val fullCells = fullFixed.flatMap { a -> diamond(a.x, a.y, a.piece.radius) }.filter { it in zone }.toSet()
+        for ((least, minNeeds) in listOf(fullTwo to 2, fullThree to 3)) {
+            if (least <= 0) continue
+            val count = LinearExpr.newBuilder()
+            for (k in refiners.indices) {
+                if (Integer.bitCount(refiners[k].first.needMask) < minNeeds) continue
+                for (c in fullCells) r[k][c]?.let(count::add)
+            }
+            model.addGreaterOrEqual(count.build(), least.toLong())
+        }
     }
 
     // Refiner chỉ đặt được ở ô nằm trong vùng của một amp.
