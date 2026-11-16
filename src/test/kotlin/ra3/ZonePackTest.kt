@@ -122,7 +122,8 @@ class ZonePackTest {
     }
 
     // coveredAtBound: cấp 8 bỏ đúng 4 Wood Refiner và mọi vùng đầy, cấp 10 giữ mọi refiner; năng lượng bằng cận
-    // zone-capacity. Amp khác hệ số dưới mức trần thì không áp dụng; chạm mức trần thì chỉ giữ amp hệ số lớn nhất.
+    // zone-capacity. Amp khác hệ số dưới mức trần (6510) thì mọi refiner phải được phủ và giữ mọi amp; chạm mức trần thì
+    // chỉ giữ amp hệ số lớn nhất.
     @Test
     fun coveredAtBoundOfKnownCases() {
         fun counts(list: List<Piece>) = list.groupingBy { "${it.id}x${it.level}" }.eachCount()
@@ -147,12 +148,37 @@ class ZonePackTest {
 
         val mixed = listOf("wood" to 12, "stone" to 12, "iron" to 12, "woodStone" to 8, "stoneIron" to 8, "efficient" to 8)
             .map { (id, count) -> BuildingInput(id, count, 5) } + BuildingInput("amp", 3, 2) + BuildingInput("effAmp", 2, 5)
-        assertEquals(null, coveredAtBound(toPieces(Input(10, defaultStage(10), mixed))))
+        val mixedPieces = toPieces(Input(10, defaultStage(10), mixed))
+        val coverMixed = assertNotNull(coveredAtBound(mixedPieces))
+        assertEquals(6510.0, coverMixed.energy, 1e-9)
+        assertEquals(60, coverMixed.refiners.size)
+        assertEquals(5, coverMixed.amps.size)
+        assertTrue(!coverMixed.fullZones)
+        // 40 refiner giá trị cao nhất phải nằm trong hai vùng Efficient Energy Amp: 39 thì chỉ được 2038,75 < 2050.
+        assertEquals(listOf("effAmp", "effAmp"), coverMixed.fullAmps.map { it.id })
+        assertEquals(24, coverMixed.fullTwo)
+        assertEquals(8, coverMixed.fullThree)
+        assertEquals(4, cover8.fullAmps.size)
+        assertEquals(0, cover10.fullAmps.size)
         val ceiling = toPieces(Input(6, defaultStage(6), listOf(BuildingInput("wood", 3, 1), BuildingInput("amp", 1, 1), BuildingInput("amp", 1, 5))))
         val coverCeiling = assertNotNull(coveredAtBound(ceiling))
         assertEquals(ceilingOf(ceiling), coverCeiling.energy, 1e-9)
         assertEquals(3, coverCeiling.refiners.size)
         assertEquals(listOf(5), coverCeiling.amps.map { it.level })
+    }
+
+    // Cấu hình 6510: chỉ vùng Efficient Energy Amp phải đầy. Cách đặt amp của bố cục 32 center server tìm ra phải qua
+    // bộ lọc ở 32; hai vùng Efficient Energy Amp chồng lên nhau thì không thể cùng đầy.
+    @Test
+    fun fullZoneFilterWithSomeZonesFull() {
+        val radii = intArrayOf(3, 2)
+        val full = booleanArrayOf(true, false)
+        fun filter(limit: Int) = FullZoneFilter(radii, mapOf(3 to zoneCapacity(3)), 24, 8, 4 * limit - 92, full)
+        val known = arrayOf(AmpSpot(1, 23, 14), AmpSpot(0, 26, 11), AmpSpot(0, 22, 7), AmpSpot(1, 25, 3), AmpSpot(1, 28, 6))
+        assertTrue(filter(32).passes(known))
+        val overlapping = arrayOf(AmpSpot(0, 0, 0), AmpSpot(0, 2, 0), AmpSpot(1, 10, 0), AmpSpot(1, 15, 0), AmpSpot(1, 20, 0))
+        assertTrue(!filter(40).passes(overlapping))
+        println("6510 cận lãng phí ở cách đặt 32 center: ${filter(32).also { it.passes(known) }.bestBound / 6.0}")
     }
 
     // 7 Wood Refiner cấp 5 và 4 Stone Refiner cấp 3 cùng giá trị 30, một vùng chứa được 10: chỉ biết 10 trong 11

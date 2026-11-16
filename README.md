@@ -225,8 +225,9 @@ chia đạt cận. Refiner được phủ cũng luôn là những refiner giá t
 một refiner giá trị cao hơn thì năng lượng vượt cận. Bỏ những refiner không chắc được phủ ra khỏi bài toán thì số
 center chỉ có thể giảm, nên cận dưới tính trên phần còn lại vẫn đúng. Ở cấp 10 (6690 là mức trần) mọi refiner đều
 được phủ. Ở cấp 8 thì đúng 50 refiner được phủ, bằng tổng sức chứa các vùng, nên vùng nào cũng chứa đúng bằng sức
-chứa, và 4 refiner nằm ngoài là 4 Wood Refiner. Khi amp khác hệ số, cách này chỉ dùng được nếu năng lượng tối ưu là
-mức trần: khi đó mọi refiner phải nằm trong vùng của amp hệ số lớn nhất, và các amp còn lại bỏ ra được. Cận cũng
+chứa, và 4 refiner nằm ngoài là 4 Wood Refiner. Khi amp khác hệ số mà năng lượng tối ưu là mức trần thì mọi refiner
+phải nằm trong vùng của amp có hệ số lớn nhất, còn các amp kia có thể bỏ ra khỏi bài toán. Năng lượng tối ưu dưới
+mức trần thì dùng các lập luận ở cuối mục. Cận cũng
 yếu đi khi nhiều refiner nằm ngoài vùng, vì center của chúng không được đếm: ở cấp 6 chỉ 20 trong 36 refiner chắc
 chắn nằm trong vùng, và cách này chỉ chặn dưới được 12 center, trong khi `offsets` chứng minh được 14.
 
@@ -263,6 +264,39 @@ cấp căn cứ bằng đường dẫn file kết quả trong `.local/results/`;
 lọc và kết quả từng cách được ghi vào `.local/`, nên chạy lại sau khi bị dừng thì không phải giải lại từ đầu. Để
 chắc chắn quy trình không "chứng minh" bừa, chạy với giới hạn bằng đáp án (`sweep 8 27 ...`) thì phải ra cách khả
 thi.
+
+Khi amp khác hệ số và năng lượng tối ưu B thấp hơn mức trần thì `coveredAtBound` dùng ba lập luận khác. Ví dụ là
+cấu hình 6510: refiner tối đa ở căn cứ cấp 10, 3 Energy Amp cấp 2, 2 Efficient Energy Amp cấp 5.
+
+Lập luận thứ nhất xác định refiner nào chắc chắn được phủ. Gọi B' là cận sức chứa vùng khi bớt một refiner loại k,
+giá trị v. Giả sử một bố cục có một refiner loại k không nằm trong vùng amp nào. Bỏ refiner đó đi thì các refiner khác
+vẫn hoạt động như cũ, nên năng lượng của bố cục không quá B' + v. Nếu refiner đó đang tắt thì năng lượng không quá B'.
+Vì vậy khi B' + v < B, bố cục nào đạt năng lượng B thì mọi refiner loại k đều hoạt động và nằm trong vùng của một amp
+nào đó. Ở cấu hình 6510, cả 60 refiner đều như vậy. Tập refiner chắc chắn được phủ gọi là cover.
+
+Lập luận thứ hai là ràng buộc năng lượng. Khi amp đã cố định, mỗi ô c có một hệ số f(c), là hệ số lớn nhất trong số
+các amp phủ ô đó. Phần năng lượng mà amp cộng thêm bằng tổng của v x (f(c) - 1), lấy trên mọi refiner trong vùng. Mô
+hình CP-SAT của `fixedAmpsBound` buộc tổng này không được nhỏ hơn B trừ tổng giá trị gốc; gọi hiệu đó là mức cần đạt.
+Mô hình nhân hệ số với 10000 rồi làm tròn lên, còn vế phải của ràng buộc thì làm tròn xuống rồi trừ 1, nên bố cục
+thật luôn thoả ràng buộc. Thêm ràng buộc này vào thì ba cách đặt amp từng đạt 24 center ở cấp 10 cần tới 32, 34 và 38
+center.
+
+Lập luận thứ ba: vùng của các amp có hệ số lớn nhất phải đầy. Gọi f1 là hệ số lớn nhất, f2 là hệ số lớn thứ hai, C là
+tổng sức chứa vùng của các amp có hệ số f1, và S là các refiner nằm trong các vùng đó. Refiner ngoài S nhận hệ số
+không quá f2. Vì vậy nếu S chỉ có C - 1 refiner thì phần cộng thêm không quá
+(f1 - 1) x (tổng C - 1 giá trị cao nhất) + (f2 - 1) x (tổng các giá trị còn lại). Khi con số này nhỏ hơn mức cần đạt thì S có đúng C refiner. Mà mỗi vùng chỉ
+chứa tối đa bằng sức chứa của nó, nên vùng nào cũng đầy và không có hai vùng nào chung refiner. Tổng giá trị của S
+cũng phải đạt một mức tối thiểu, từ đó suy ra trong S có ít nhất bao nhiêu refiner cần từ hai loại center trở lên, và
+ít nhất bao nhiêu refiner cần cả ba loại. Ở cấu hình 6510, nếu chỉ có 39 refiner được nhân hệ số 1,5 thì phần cộng
+thêm chỉ đạt 2038,75, trong khi cần 2050. Do đó hai vùng Efficient Energy Amp đều đầy, và trong đó có 24 refiner cần
+từ hai loại center trở lên, 8 refiner cần cả ba loại. Khi đó `FullZoneFilter` chỉ duyệt các cách chọn ô không đặt
+refiner cho những vùng phải đầy. Bộ lọc coi ô nào trong vùng Energy Amp cũng có thể đặt refiner, nên phần lãng phí nó
+tính ra không vượt quá lãng phí thật. Lập luận này chỉ dùng khi mọi refiner đều nằm trong cover, vì sweep bỏ các
+refiner ngoài cover ra khỏi bài toán.
+
+Với ba lập luận này, sweep chứng minh cấu hình 6510 cần ít nhất 30 center: với giới hạn từ 25 tới 29 center thì không
+có cách đặt amp nào khả thi (ở giới hạn 29 có 41.587 cách qua bộ lọc, và CP-SAT báo cả 41.587 cách đều không khả
+thi). Server tìm ra bố cục 32 center. Với giới hạn 30 thì có 292.981 cách qua bộ lọc, nên chưa chạy.
 
 ## Kết quả lưu ra file
 

@@ -169,11 +169,22 @@ private fun countOnlyBound(amps: List<Piece>, refiners: List<Piece>): Double {
 
 // Phần bài toán mà mọi bố cục đạt cận sức chứa vùng phải chứa, dùng để chứng minh số center ít nhất (lệnh sweep và
 // fixed trong src/experiments). Ở mọi bố cục có năng lượng energy, mỗi refiner trong refiners nằm trong vùng của một
-// amp trong amps; khi fullZones thì vùng của mỗi amp chứa đúng sức chứa của nó trong số refiners.
-class CoveredAtBound(val energy: Double, val refiners: List<Piece>, val amps: List<Piece>, val fullZones: Boolean)
+// amp trong amps; khi fullZones thì vùng của mỗi amp chứa đúng sức chứa của nó trong số refiners. Rộng hơn, vùng của
+// mỗi amp trong fullAmps chứa đúng sức chứa của nó, không vùng nào trong số đó có chung refiner, và trong các vùng đó
+// có ít nhất fullTwo refiner cần từ hai loại center, fullThree refiner cần ba loại.
+class CoveredAtBound(
+    val energy: Double,
+    val refiners: List<Piece>,
+    val amps: List<Piece>,
+    val fullZones: Boolean,
+    val fullAmps: List<Piece> = if (fullZones) amps else emptyList(),
+    val fullTwo: Int = if (fullZones) refiners.count { popcount(it.needMask) >= 2 } else 0,
+    val fullThree: Int = if (fullZones) refiners.count { popcount(it.needMask) == 3 } else 0,
+)
 
-// Null nếu không áp dụng được: chỉ dùng khi mọi amp hệ số lớn hơn 1 cùng hệ số, hoặc khi các amp hệ số lớn nhất phủ
-// được mọi refiner (energy là mức trần, amp hệ số thấp hơn không góp gì vào năng lượng).
+// Null nếu không áp dụng được. Khi amp khác hệ số mà các amp hệ số lớn nhất không phủ được mọi refiner (energy dưới
+// mức trần) thì dùng coveredByRemoval; khi chúng phủ được mọi refiner (energy là mức trần) thì chỉ giữ các amp đó,
+// vì amp hệ số thấp hơn không góp gì vào năng lượng.
 //
 // Lập luận: khi chỉ có một hệ số f, năng lượng bằng tổng năng lượng gốc cộng (f - 1) x tổng giá trị các refiner được
 // phủ. Bố cục thật nào cũng cho ra một cách chia thoả ràng buộc của cận sức chứa vùng với cùng năng lượng, nên ở năng
@@ -235,7 +246,7 @@ fun coveredAtBound(pieces: List<Piece>): CoveredAtBound? {
         least[1] = min(least[1], u2)
         least[2] = min(least[2], u3)
     }
-    if (amps.size < boosting.size && (0..2).any { least[it] < groups[it].size }) return null
+    if (amps.size < boosting.size && (0..2).any { least[it] < groups[it].size }) return coveredByRemoval(pieces, boosting)
 
     val covered = ArrayList<Piece>()
     for (g in 0..2) {
@@ -251,6 +262,55 @@ fun coveredAtBound(pieces: List<Piece>): CoveredAtBound? {
         }
     }
     return CoveredAtBound(baseEnergyOf(pieces) + (factor - 1) * best, covered, amps, covered.size == totalCap)
+}
+
+// Amp khác hệ số, energy dưới mức trần. Gọi B là cận sức chứa vùng của pieces. Ở một bố cục có refiner loại k (giá
+// trị v) không nằm trong vùng amp nào, bỏ refiner đó đi thì các refiner khác vẫn hoạt động như cũ và là một bố cục
+// của bộ công trình bớt một refiner loại k, nên năng lượng không quá B' + v, với B' là cận của bộ đó; refiner đó bị
+// tắt thì không quá B'. Vì vậy khi B' + v < B, ở năng lượng B mọi refiner loại k đều hoạt động và nằm trong vùng của
+// một amp. Không biết refiner nằm trong vùng của amp nào, nên giữ mọi amp hệ số lớn hơn 1.
+//
+// Vùng của các amp hệ số lớn nhất f1 (tổng sức chứa C) có thể phải đầy. Ở năng lượng B mọi refiner hoạt động, nên
+// phần cộng thêm B - (tổng giá trị gốc) bằng (f1 - 1) x tổng S + phần của refiner ngoài S, với S là các refiner nằm
+// trong các vùng đó; refiner ngoài S nhận hệ số không quá f2, hệ số lớn thứ hai. S có tối đa C refiner. Nếu S chỉ có
+// C - 1 refiner thì phần cộng thêm không quá (f1 - 1) x (tổng C - 1 giá trị cao nhất) + (f2 - 1) x (phần còn lại);
+// nhỏ hơn mức cần thì S có đúng C refiner, nên mỗi vùng chứa đúng sức chứa và không vùng nào có chung refiner.
+// Khi đó tổng S ít nhất là X = (mức cần - (f2 - 1) x tổng mọi giá trị) / (f1 - f2). S có C refiner, tổng không dưới
+// X, nên số refiner cần từ hai loại center trong S ít nhất là t nhỏ nhất mà t refiner như vậy giá trị cao nhất cộng
+// C - t refiner còn lại giá trị cao nhất đạt X; tương tự với ba loại.
+private fun coveredByRemoval(pieces: List<Piece>, boosting: List<Piece>): CoveredAtBound? {
+    val bound = zoneCapacityBound(pieces) ?: return null
+    val refiners = pieces.filter { it.kind == Kind.REFINER }
+    val covered = ArrayList<Piece>()
+    for (same in refiners.groupBy { it.id to it.level }.values) {
+        val without = zoneCapacityBound(pieces - same[0]) ?: continue
+        if (without + same[0].value < bound - COVERED_EPS) covered.addAll(same)
+    }
+
+    val f1 = boosting.maxOf { it.value }
+    val f2 = boosting.filter { it.value < f1 }.maxOf { it.value }
+    val top = boosting.filter { it.value == f1 }
+    val capacity = top.sumOf { zoneCapacity(it.radius) }
+    val values = refiners.map { it.value }.sortedDescending()
+    val total = values.sum()
+    val need = bound - total
+    // Bài toán của sweep bỏ refiner ngoài covered, nên vùng chỉ còn đầy trong bài toán đó khi covered là mọi refiner.
+    if (covered.size < refiners.size || capacity > values.size) return CoveredAtBound(bound, covered, boosting, false)
+    val shortTop = values.take(capacity - 1).sum()
+    if ((f1 - 1) * shortTop + (f2 - 1) * (total - shortTop) >= need - COVERED_EPS) return CoveredAtBound(bound, covered, boosting, false)
+
+    val least = (need - (f2 - 1) * total) / (f1 - f2)
+    fun fewest(inGroup: (Piece) -> Boolean): Int {
+        val group = refiners.filter(inGroup).map { it.value }.sortedDescending()
+        val rest = refiners.filterNot(inGroup).map { it.value }.sortedDescending()
+        for (t in 0..minOf(capacity, group.size)) {
+            if (capacity - t > rest.size) continue
+            if (group.take(t).sum() + rest.take(capacity - t).sum() >= least - COVERED_EPS) return t
+        }
+        return 0
+    }
+    return CoveredAtBound(bound, covered, boosting, false, top,
+        fewest { popcount(it.needMask) >= 2 }, fewest { popcount(it.needMask) == 3 })
 }
 
 private const val COVERED_EPS = 1e-6
