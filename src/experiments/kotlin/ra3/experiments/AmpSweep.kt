@@ -193,7 +193,8 @@ fun sweepSolve(
     val progress = Progress()
     for (config in configs) pool.submit {
         val amps = config.spots.map { PlacedAmp(it.x, it.y, problem.ampPieces[it.type]) }
-        val result = fixedAmpsBound(problem.pieces, amps, seconds, workersEach, maxCenters, zoneCapacity = problem.capacity, minGain = problem.minGain)
+        val result = fixedAmpsBound(problem.pieces, amps, seconds, workersEach, maxCenters, zoneCapacity = problem.capacity,
+            minGain = problem.minGain, fullTwo = problem.cover.fullTwo, fullThree = problem.cover.fullThree)
         val spec = configSpec(config, problem)
         synchronized(writer) { writer.write("${result.status}\t$spec\n"); writer.flush() }
         when (result.status) {

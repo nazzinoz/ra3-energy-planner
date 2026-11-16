@@ -543,7 +543,7 @@ private fun fixedMain(args: List<String>) {
         FreeAmp(problem.ampPieces[problem.typeOf(id)], x0, y0, x1, y1)
     }
     val result = fixedAmpsBound(pieces, amps, seconds, workers = 16, maxCenters = maxCenters, freeAmps = freeAmps,
-        zoneCapacity = problem.capacity, minGain = problem.minGain)
+        zoneCapacity = problem.capacity, minGain = problem.minGain, fullTwo = problem.cover.fullTwo, fullThree = problem.cover.fullThree)
     println("${result.status}, tốt nhất ${result.objective}, cận dưới ${result.bound}, ${"%.1f".format(result.seconds)}s")
     val layout = result.layout ?: return
     // Dời bố cục vào lưới thật (cách mép 1 ô) nếu vừa, rồi kiểm tra lại bằng evaluateLayout.
