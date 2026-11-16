@@ -400,7 +400,8 @@ private fun ampReduceMain(args: List<String>) {
     // board: chạy trên bản đồ của cấp căn cứ, toạ độ amp là toạ độ tuyệt đối trên bản đồ.
     val onBoard = "board" in args
     val board = if (onBoard) boardFor(baseLevel) else RECTANGLE
-    val specs = args.drop(3).filter { ":" in it }.map { val (id, x, y) = it.split(":"); Triple(ampPieces.first { p -> p.id == id }, x.toInt(), y.toInt()) }
+    // Đối số dạng key=value (out=) có thể chứa `:`, ví dụ đường dẫn có ổ đĩa, nên không phải amp.
+    val specs = args.drop(3).filter { ":" in it && "=" !in it }.map { val (id, x, y) = it.split(":"); Triple(ampPieces.first { p -> p.id == id }, x.toInt(), y.toInt()) }
     val minX = if (onBoard) 0 else specs.minOf { it.second - it.first.radius - 1 }
     val minY = if (onBoard) 0 else specs.minOf { it.third - it.first.radius - 1 }
     val amps = specs.map { PlacedPiece(it.second - minX, it.third - minY, it.first.id, it.first.level) }
