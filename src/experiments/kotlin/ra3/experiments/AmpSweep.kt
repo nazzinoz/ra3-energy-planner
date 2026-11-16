@@ -48,7 +48,24 @@ private fun compareLists(a: List<Int>, b: List<Int>): Int {
 
 class SweepStats(val g0: Int, val covered: Int, val cells: Int, val g0Out: Int)
 
-// extraFactory: bộ lọc thêm (mỗi luồng một cái), chạy sau AmpFilter.
+// Báo khi đã qua PROGRESS_SECONDS giây kể từ lần báo trước; gọi được từ nhiều luồng, mỗi lần chỉ một luồng nhận true.
+private const val PROGRESS_SECONDS = 60L
+
+private class Progress {
+    val start = System.nanoTime()
+    private val last = AtomicLong(start)
+
+    fun due(): Boolean {
+        val now = System.nanoTime()
+        val before = last.get()
+        return now - before >= PROGRESS_SECONDS * 1_000_000_000L && last.compareAndSet(before, now)
+    }
+
+    fun seconds() = (System.nanoTime() - start) / 1_000_000_000
+}
+
+// extraFactory: bộ lọc thêm (mỗi luồng một cái), chạy sau AmpFilter. coverLimit: như AmpFilter; khi có bộ lọc thêm
+// đủ chặt thì -1 để bỏ bước phủ ô xấu tốn thời gian.
 fun sweepCandidates(
     radii: IntArray,
     counts: IntArray,
@@ -57,12 +74,13 @@ fun sweepCandidates(
     demand: Int,
     log: (String) -> Unit,
     extraFactory: (() -> (Array<AmpSpot>) -> Boolean)? = null,
+    coverLimit: Int = 8,
 ): List<AmpConfig> {
     val extraLocal = ThreadLocal.withInitial { extraFactory?.invoke() ?: { _: Array<AmpSpot> -> true } }
     val budget = 4 * maxCenters - demand
     val needG0 = maxCenters - budget
     val needCovered = refiners - 3 * budget
-    val filter = AmpFilter(radii, refiners, maxCenters, demand)
+    val filter = AmpFilter(radii, refiners, maxCenters, demand, coverLimit)
     val survivors = ConcurrentHashMap<String, AmpConfig>()
     val threads = Runtime.getRuntime().availableProcessors()
 
@@ -71,7 +89,7 @@ fun sweepCandidates(
     fun components(part: IntArray): List<Pair<List<AmpSpot>, SweepStats>> = componentCache.getOrPut(part.toList()) {
         val list = ConcurrentLinkedQueue<Pair<List<AmpSpot>, SweepStats>>()
         AmpConfigEnumerator(radii, part).forEach(threads) {
-            val local = AmpFilter(radii, refiners, maxCenters, demand)
+            val local = AmpFilter(radii, refiners, maxCenters, demand, coverLimit)
             val visit: (Array<AmpSpot>) -> Unit = { spots ->
                 local.passes(spots)
                 list.add(spots.map { AmpSpot(it.type, it.x, it.y) } to SweepStats(local.g0, local.covered, local.cells, local.g0Out))
@@ -87,11 +105,12 @@ fun sweepCandidates(
         if (partition.size == 1) {
             val total = AtomicLong()
             val start = System.nanoTime()
+            val progress = Progress()
             AmpConfigEnumerator(radii, counts).forEach(threads) {
-                val local = AmpFilter(radii, refiners, maxCenters, demand)
+                val local = AmpFilter(radii, refiners, maxCenters, demand, coverLimit)
                 val visit: (Array<AmpSpot>) -> Unit = { spots ->
                     val n = total.incrementAndGet()
-                    if (n % 100_000_000L == 0L) log("  $n cách đặt, còn ${survivors.size}, ${(System.nanoTime() - start) / 1_000_000_000}s")
+                    if ((n and 0xFFFFL) == 0L && progress.due()) log("  $n cách đặt, còn ${survivors.size}, ${progress.seconds()}s")
                     if (local.passes(spots) && extraLocal.get()(spots)) {
                         val list = spots.map { AmpSpot(it.type, it.x, it.y) }
                         survivors.putIfAbsent(canonicalKey(list), AmpConfig(list))
@@ -111,9 +130,12 @@ fun sweepCandidates(
         val maxRoom = lists.map { l -> l.maxOf { it.second.cells + it.second.g0Out } }
         val needRoom = refiners + maxCenters - budget
         var combos = 0L
+        var leaves = 0L
         val before = survivors.size
+        val progress = Progress()
         fun combine(i: Int, s: SweepStats, acc: List<List<AmpSpot>>) {
             if (i == lists.size) {
+                if ((++leaves and 0xFFFFL) == 0L && progress.due()) log("  nhóm $label: $leaves tổ hợp đã xét, $combos qua bộ lọc, ${progress.seconds()}s")
                 // Đặt các nhóm cách xa nhau theo trục x rồi kiểm tra đủ bộ lọc trên cả bố cục ghép.
                 val placed = acc.flatMapIndexed { k, group -> group.map { AmpSpot(it.type, it.x + 100 * k, it.y) } }
                 if (filter.accepts(s.g0, s.covered, s.cells, s.g0Out) && filter.passes(placed.toTypedArray()) &&
@@ -168,9 +190,10 @@ fun sweepSolve(
     val failures = ConcurrentLinkedQueue<String>()
     val pool = Executors.newFixedThreadPool(parallel)
     val start = System.nanoTime()
+    val progress = Progress()
     for (config in configs) pool.submit {
         val amps = config.spots.map { PlacedAmp(it.x, it.y, problem.ampPieces[it.type]) }
-        val result = fixedAmpsBound(problem.pieces, amps, seconds, workersEach, maxCenters, zoneCapacity = problem.capacity)
+        val result = fixedAmpsBound(problem.pieces, amps, seconds, workersEach, maxCenters, zoneCapacity = problem.capacity, minGain = problem.minGain)
         val spec = configSpec(config, problem)
         synchronized(writer) { writer.write("${result.status}\t$spec\n"); writer.flush() }
         when (result.status) {
@@ -179,7 +202,7 @@ fun sweepSolve(
             else -> { unknown.incrementAndGet(); failures.add("${result.status}: $spec"); log("  ${result.status}: $spec") }
         }
         val n = done.incrementAndGet()
-        if (n % 200 == 0) log("  $n/${configs.size}, khả thi ${feasible.get()}, chưa xong ${unknown.get()}, ${(System.nanoTime() - start) / 1_000_000_000}s")
+        if (n % 200 == 0 || progress.due()) log("  $n/${configs.size}, khả thi ${feasible.get()}, chưa xong ${unknown.get()}, ${(System.nanoTime() - start) / 1_000_000_000}s")
     }
     pool.shutdown()
     pool.awaitTermination(30, TimeUnit.DAYS)

@@ -7,6 +7,9 @@
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
 //   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
+//   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
+//
+// sweepprofile: đo thời gian và số cách qua từng bộ lọc của sweep.
 //
 // centersweep, ampreduce: thử bước giảm center của server (CenterSweep.kt) mà không qua server. sweeprank: cách đặt
 // amp khả thi đứng hạng mấy trong thứ tự thử của bước đó ở cấp 10.
@@ -81,28 +84,44 @@ fun main(args: Array<String>) {
         "ampreduce" -> ampReduceMain(args.drop(1))
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
+        "sweepprofile" -> sweepProfileMain(args.drop(1))
         else -> println("lệnh không có, xem đầu file Experiments.kt")
     }
 }
 
 // Bài toán của sweep và fixed: các refiner phải nằm trong vùng amp ở năng lượng tối ưu và các amp đặt vùng đó
 // (coveredAtBound). Refiner không chắc nằm trong vùng thì bỏ ra khỏi bài toán: số center chỉ có thể giảm, nên cận
-// dưới tính trên phần còn lại vẫn đúng. Amp cùng hệ số nên chỉ phân biệt theo bán kính: loại t có bán kính radii[t]
-// (giảm dần) và ghi trong file bằng tên names[t].
-class SweepProblem(val label: String, val cover: CoveredAtBound) {
+// dưới tính trên phần còn lại vẫn đúng. Loại amp t là một cặp (id, cấp), bán kính radii[t] (giảm dần), ghi trong
+// file bằng tên names[t]: id, thêm ".<cấp>" khi cùng id có nhiều cấp.
+//
+// minGain: khi amp khác hệ số, phần năng lượng amp cộng thêm mà các refiner trong cover phải mang lại. Ở năng lượng
+// B mọi refiner hoạt động (bớt một refiner thì cận giảm ít nhất bằng giá trị của nó), nên phần cộng thêm của mọi
+// refiner là B - (tổng giá trị gốc); refiner ngoài cover góp tối đa v x (hệ số lớn nhất - 1).
+class SweepProblem(val label: String, val cover: CoveredAtBound, allPieces: List<Piece>) {
     val pieces = cover.refiners + cover.amps
-    val radii = cover.amps.map { it.radius }.distinct().sortedDescending().toIntArray()
-    val counts = IntArray(radii.size) { t -> cover.amps.count { it.radius == radii[t] } }
-    val names = radii.map { r -> cover.amps.first { it.radius == r }.id }
-    val ampPieces = radii.map { r -> cover.amps.first { it.radius == r } }
+    val ampPieces = cover.amps.groupBy { it.id to it.level }.values.map { it[0] }
+        .sortedWith(compareByDescending<Piece> { it.radius }.thenByDescending { it.value })
+    val radii = ampPieces.map { it.radius }.toIntArray()
+    val counts = IntArray(radii.size) { t -> cover.amps.count { it.id == ampPieces[t].id && it.level == ampPieces[t].level } }
+    val names = ampPieces.map { a -> if (ampPieces.count { it.id == a.id } == 1) a.id else "${a.id}.${a.level}" }
     val refiners = cover.refiners.size
     val demand = cover.refiners.sumOf { Integer.bitCount(it.needMask) }
-    // Bán kính -> sức chứa khi mọi vùng phải đầy, null nếu không.
-    val capacity: Map<Int, Int>? = if (cover.fullZones) radii.associateWith { zoneCapacity(it) } else null
+    // full[t]: vùng của amp loại t phải đầy (cover.fullAmps). capacity: (id, cấp) -> sức chứa của các loại đó, null nếu
+    // không loại nào phải đầy; radiusCapacity: bán kính -> sức chứa của các loại đó, cho FullZoneFilter.
+    val full = BooleanArray(radii.size) { t -> cover.fullAmps.any { it.id == ampPieces[t].id && it.level == ampPieces[t].level } }
+    val capacity: Map<Pair<String, Int>, Int>? = if (full.none { it }) null else
+        ampPieces.filterIndexed { t, _ -> full[t] }.associate { (it.id to it.level) to zoneCapacity(it.radius) }
+    val radiusCapacity: Map<Int, Int> = ampPieces.filterIndexed { t, _ -> full[t] }.associate { it.radius to zoneCapacity(it.radius) }
+    val minGain: Double? = if (cover.amps.map { it.value }.distinct().size == 1) null else {
+        val all = allPieces.filter { it.kind == Kind.REFINER }
+        val outside = all.filter { p -> cover.refiners.none { it === p } }
+        cover.energy - all.sumOf { it.value } - outside.sumOf { it.value } * (cover.amps.maxOf { it.value } - 1)
+    }
 
-    fun typeOf(id: String): Int {
-        val radius = cover.amps.firstOrNull { it.id == id }?.radius ?: error("amp $id không có trong bài toán, chỉ có $names")
-        return radii.indexOf(radius)
+    fun typeOf(name: String): Int {
+        val t = names.indexOf(name)
+        require(t >= 0) { "amp $name không có trong bài toán, chỉ có $names" }
+        return t
     }
 }
 
@@ -112,25 +131,28 @@ fun sweepProblem(spec: String): SweepProblem {
     val level = spec.toIntOrNull()
     val json = if (level == null) compactJson.parseToJsonElement(java.io.File(spec).readText()).jsonObject else null
     val input = if (json == null) defaultInput(level!!) else parseInput(json)
-    val cover = coveredAtBound(toPieces(input))
-        ?: error("coveredAtBound không áp dụng được: cần mọi amp cùng hệ số, hoặc năng lượng tối ưu bằng mức trần")
+    val pieces = toPieces(input)
+    val cover = coveredAtBound(pieces) ?: error("coveredAtBound không áp dụng được với cấu hình này")
     val saved = json?.double("energy")
     if (saved != null && abs(saved - cover.energy) > 1e-6) {
         error("năng lượng trong file ($saved) khác cận ${cover.energy}: cận chưa chứng minh được năng lượng tối ưu")
     }
-    return SweepProblem(level?.toString() ?: inputKey(input), cover)
+    return SweepProblem(level?.toString() ?: inputKey(input), cover, pieces)
 }
 
 fun fullZoneFactory(problem: SweepProblem, maxCenters: Int): (() -> (Array<AmpSpot>) -> Boolean)? {
-    val capacity = problem.capacity ?: return null
-    val two = problem.cover.refiners.count { Integer.bitCount(it.needMask) >= 2 }
-    val three = problem.cover.refiners.count { Integer.bitCount(it.needMask) == 3 }
+    if (problem.capacity == null) return null
     return {
-        val filter = FullZoneFilter(problem.radii, capacity, two, three, 4 * maxCenters - problem.demand)
+        val filter = FullZoneFilter(problem.radii, problem.radiusCapacity, problem.cover.fullTwo, problem.cover.fullThree,
+            4 * maxCenters - problem.demand, problem.full)
         val check: (Array<AmpSpot>) -> Boolean = { filter.passes(it) }
         check
     }
 }
+
+// Bước phủ ô xấu của AmpFilter tăng theo cấp số mũ; khi chỉ một phần các vùng phải đầy thì FullZoneFilter loại được
+// gần hết và nhanh hơn, nên bỏ bước đó. Khi mọi vùng đầy (cấp 8) thì giữ như cũ.
+fun coverLimit(problem: SweepProblem) = if (problem.full.any { it } && !problem.full.all { it }) -1 else 8
 
 // sweep <cấu hình> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]: kiểm tra mọi cách đặt
 // amp (AmpSweep.kt) xem có bố cục nào đạt năng lượng tối ưu với không quá <số center> center. count thì chỉ đếm số
@@ -145,7 +167,11 @@ private fun sweepMain(args: List<String>) {
     val radii = problem.radii
     val log: (String) -> Unit = { synchronized(System.out) { println(it) } }
     log("$label: năng lượng ${problem.cover.energy}, ${refiners} refiner trong vùng, nhu cầu $demand, " +
-        "${if (problem.capacity != null) "mọi vùng đầy" else "vùng không cần đầy"}, " +
+        "${when {
+            problem.full.all { it } -> "mọi vùng đầy"
+            problem.full.any { it } -> "vùng ${problem.names.filterIndexed { t, _ -> problem.full[t] }} đầy (${problem.cover.fullTwo} refiner cần từ hai loại, ${problem.cover.fullThree} cần ba loại)"
+            else -> "vùng không cần đầy"
+        }}, " +
         "amp ${problem.names.indices.joinToString { "${problem.counts[it]} ${problem.names[it]} bán kính ${radii[it]}" }}, tối đa $maxCenters center")
     if (label == "10") {
         // Kiểm tra bộ lọc với cách đặt amp của bố cục 25 center đã biết: phải qua ở 25 và bị loại ở 24.
@@ -156,7 +182,7 @@ private fun sweepMain(args: List<String>) {
     if (label == "8") {
         // Cách đặt amp của bố cục 27 center đã biết phải qua bộ lọc ở 27.
         val known = arrayOf(AmpSpot(0, 7, 7), AmpSpot(1, 11, 4), AmpSpot(1, 11, 10), AmpSpot(1, 14, 13))
-        val full = FullZoneFilter(radii, problem.capacity!!, pieces.count { Integer.bitCount(it.needMask) >= 2 },
+        val full = FullZoneFilter(radii, problem.radiusCapacity, pieces.count { Integer.bitCount(it.needMask) >= 2 },
             pieces.count { Integer.bitCount(it.needMask) == 3 }, 4 * 27 - demand)
         log("mẫu vùng đầy: bán kính 2 có ${full.patternCount(2)}, bán kính 3 có ${full.patternCount(3)}")
         log("bố cục 27 center đã biết: qua bộ lọc 27 = ${AmpFilter(radii, refiners, 27, demand).passes(known) && full.passes(known)}, " +
@@ -165,7 +191,7 @@ private fun sweepMain(args: List<String>) {
     // Danh sách cách đặt qua bộ lọc ghi ra .local để lần sau khỏi liệt kê lại; kết quả từng cách ghi vào file riêng.
     val configFile = java.io.File(".local/sweep-$label-$maxCenters-configs.txt")
     val configs = if (configFile.exists()) configFile.readLines().filter { it.isNotBlank() }.map { parseConfigSpec(it, problem) }
-    else sweepCandidates(radii, problem.counts, refiners, maxCenters, demand, log, fullZoneFactory(problem, maxCenters)).also { list ->
+    else sweepCandidates(radii, problem.counts, refiners, maxCenters, demand, log, fullZoneFactory(problem, maxCenters), coverLimit(problem)).also { list ->
         configFile.writeText(list.joinToString("\n", postfix = "\n") { configSpec(it, problem) })
     }
     log("${configs.size} cách đặt amp cần giải (${configFile.path})")
@@ -174,6 +200,57 @@ private fun sweepMain(args: List<String>) {
     val (feasible, unknown) = sweepSolve(problem, configs, maxCenters, args[2].toDouble(), args[3].toInt(), args[4].toInt(), resultFile, log)
     log("khả thi $feasible, chưa giải xong $unknown")
     if (feasible == 0 && unknown == 0) log("mọi bố cục đạt năng lượng tối ưu cần hơn $maxCenters center")
+}
+
+// sweepprofile <cấu hình> <số center> <số cách> [bước]: đo <số cách> cách đặt amp liền một nhóm như sweep, cứ <bước>
+// cách lấy một (mặc định 1) để mẫu rải khắp thứ tự liệt kê; đo thời gian của AmpFilter và FullZoneFilter (chỉ chạy
+// trên cách qua AmpFilter) và đếm số cách qua từng bộ lọc. Thêm FullZoneFilter chạy riêng trên mọi cách (không qua
+// AmpFilter trước) để biết nó loại được bao nhiêu nếu chạy trước.
+private fun sweepProfileMain(args: List<String>) {
+    val problem = sweepProblem(args[0])
+    val maxCenters = args[1].toInt()
+    val step = args.getOrNull(3)?.toLong() ?: 1L
+    val limit = args[2].toLong()
+    val factory = fullZoneFactory(problem, maxCenters)
+    val enumerator = ra3.AmpConfigEnumerator(problem.radii, problem.counts)
+    val seen = java.util.concurrent.atomic.AtomicLong()
+    val passA = java.util.concurrent.atomic.AtomicLong()
+    val passB = java.util.concurrent.atomic.AtomicLong()
+    val passBAlone = java.util.concurrent.atomic.AtomicLong()
+    val timeA = java.util.concurrent.atomic.AtomicLong()
+    val timeB = java.util.concurrent.atomic.AtomicLong()
+    val timeBAlone = java.util.concurrent.atomic.AtomicLong()
+    val start = System.nanoTime()
+    enumerator.forEach(Runtime.getRuntime().availableProcessors()) {
+        val ampFilter = AmpFilter(problem.radii, problem.refiners, maxCenters, problem.demand, coverLimit(problem))
+        val full = factory?.invoke()
+        val visit: (Array<AmpSpot>) -> Unit = visit@{ spots ->
+            val all = seen.incrementAndGet()
+            if (all % step != 0L) return@visit
+            val n = all / step
+            if (n > limit) { enumerator.stopped = true; return@visit }
+            if ((n and 0xFFFFL) == 0L) println("  $n cách, ${(System.nanoTime() - start) / 1_000_000_000}s")
+            val t0 = System.nanoTime()
+            val okA = ampFilter.passes(spots)
+            val t1 = System.nanoTime()
+            timeA.addAndGet(t1 - t0)
+            if (full != null) {
+                val okB = full(spots)
+                val t2 = System.nanoTime()
+                timeBAlone.addAndGet(t2 - t1)
+                if (okB) passBAlone.incrementAndGet()
+                if (okA) { timeB.addAndGet(t2 - t1); if (okB) passB.incrementAndGet() }
+            }
+            if (okA) passA.incrementAndGet()
+        }
+        visit
+    }
+    val n = minOf(seen.get() / step, limit)
+    fun ms(t: Long) = "%.1f".format(t / 1e6)
+    println("$n cách, ${(System.nanoTime() - start) / 1_000_000_000}s")
+    println("AmpFilter: qua ${passA.get()}, tổng ${ms(timeA.get())} ms CPU, ${"%.2f".format(timeA.get() / 1e3 / n)} us mỗi cách")
+    println("FullZoneFilter sau AmpFilter: qua ${passB.get()} trên ${passA.get()}, tổng ${ms(timeB.get())} ms CPU")
+    println("FullZoneFilter chạy riêng: qua ${passBAlone.get()} trên $n, ${"%.2f".format(timeBAlone.get() / 1e3 / n)} us mỗi cách")
 }
 
 // centersweep <cấp> [noreduce]: cấu hình mặc định, packZones rồi reduceCenters rồi sweepCenters trên bản đồ của cấp căn cứ
@@ -356,20 +433,19 @@ private fun fixedMain(args: List<String>) {
     val problem = sweepProblem(args[0])
     val pieces = problem.pieces
     val seconds = args[1].toDouble()
-    val ampPieces = pieces.filter { it.kind == Kind.AMP }
     val maxCenters = args.firstOrNull { it.startsWith("max=") }?.substringAfter("=")?.toInt()
     val amps = args.drop(2).filter { ":" in it && "@" !in it }.map { spec ->
         val (id, x, y) = spec.split(":")
-        PlacedAmp(x.toInt(), y.toInt(), ampPieces.first { it.id == id })
+        PlacedAmp(x.toInt(), y.toInt(), problem.ampPieces[problem.typeOf(id)])
     }
     // id@x0:y0:x1:y1 là amp tự do trong khung.
     val freeAmps = args.drop(2).filter { "@" in it }.map { spec ->
         val (id, box) = spec.split("@")
         val (x0, y0, x1, y1) = box.split(":").map { it.toInt() }
-        FreeAmp(ampPieces.first { it.id == id }, x0, y0, x1, y1)
+        FreeAmp(problem.ampPieces[problem.typeOf(id)], x0, y0, x1, y1)
     }
     val result = fixedAmpsBound(pieces, amps, seconds, workers = 16, maxCenters = maxCenters, freeAmps = freeAmps,
-        zoneCapacity = problem.capacity)
+        zoneCapacity = problem.capacity, minGain = problem.minGain)
     println("${result.status}, tốt nhất ${result.objective}, cận dưới ${result.bound}, ${"%.1f".format(result.seconds)}s")
     val layout = result.layout ?: return
     // Dời bố cục vào lưới thật (cách mép 1 ô) nếu vừa, rồi kiểm tra lại bằng evaluateLayout.

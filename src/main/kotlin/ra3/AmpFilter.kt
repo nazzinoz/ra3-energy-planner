@@ -12,10 +12,17 @@
 // - ô "xấu" là ô dùng được, không thuộc G0, không kề ô G0 nào. Ô xấu chỉ có thể để trống, là center có g >= 1, hoặc
 //   là refiner kề một center có g >= 1. Số ô trống không quá (số ô dùng được) - (số refiner) - N + g0Out + (số
 //   center có g >= 1 nằm ngoài vùng). Bộ lọc tìm xem có chọn được các center có g >= 1, tổng g không quá budget,
-//   cùng các ô trống trong giới hạn đó, phủ hết ô xấu hay không.
+//   cùng các ô trống trong giới hạn đó, phủ hết ô xấu hay không. Bước này tăng theo cấp số mũ, nên chỉ chạy khi
+//   budget không quá coverLimit; coverLimit = -1 thì không bao giờ chạy.
 package ra3
 
-class AmpFilter(private val radii: IntArray, private val refiners: Int, private val maxCenters: Int, private val demand: Int) {
+class AmpFilter(
+    private val radii: IntArray,
+    private val refiners: Int,
+    private val maxCenters: Int,
+    private val demand: Int,
+    private val coverLimit: Int = 8,
+) {
     // Đủ chỗ cho các nhóm amp đặt cách nhau 100 ô theo trục x (AmpSweep.kt).
     private val size = 640
     private val offset = 100
@@ -133,7 +140,7 @@ class AmpFilter(private val radii: IntArray, private val refiners: Int, private 
                 cells + g0Out >= refiners + n - budget)) return false
         if (shareBound > 6 * budget) return false
         // Budget lớn thì bước phủ ô xấu chạy quá lâu mà cũng không loại được gì; bỏ qua.
-        if (budget > 8) return true
+        if (budget > coverLimit) return true
         val emptyBase = cells - refiners - n + g0Out
         return cover(0, 0, 0, 0, 0, budget, emptyBase)
     }

@@ -1,7 +1,11 @@
 // Số center ít nhất khi năng lượng bằng mức trần, tức là mọi refiner nằm trong vùng amp có hệ số lớn nhất, với
 // một số amp đặt cố định và các amp còn lại đặt tự do trong một cửa sổ. Mô hình trên mặt phẳng vô hạn: refiner
 // chỉ ở trong vùng amp, center ở trong vùng hoặc ở vòng ô sát bên ngoài; bố cục thật nào với amp ở đúng các vị
-// trí đó cũng là một lời giải. Mô hình chỉ dùng khi mọi amp cùng hệ số.
+// trí đó cũng là một lời giải.
+//
+// Amp khác hệ số thì phải có minGain và mọi amp đặt cố định: mỗi ô có hệ số f(c) là hệ số lớn nhất trong các amp phủ
+// nó, và tổng v x (f(c) - 1) trên các refiner trong pieces phải không nhỏ hơn minGain. Hệ số nhân với GAIN_SCALE, làm
+// tròn lên, còn vế phải làm tròn xuống rồi trừ 1, để bố cục thật luôn thoả ràng buộc dù số thực có sai số.
 package ra3.experiments
 
 import com.google.ortools.sat.BoolVar
@@ -15,6 +19,10 @@ import ra3.Piece
 import ra3.PlacedCenter
 import ra3.PlacedPiece
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+
+private const val GAIN_SCALE = 10_000.0
 
 class PlacedAmp(val x: Int, val y: Int, val piece: Piece)
 
@@ -30,10 +38,15 @@ fun fixedAmpsBound(
     workers: Int,
     maxCenters: Int? = null,
     freeAmps: List<FreeAmp> = emptyList(),
-    zoneCapacity: Map<Int, Int>? = null,
+    zoneCapacity: Map<Pair<String, Int>, Int>? = null,
+    minGain: Double? = null,
 ): FixedAmpsResult {
     val refiners = pieces.filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
-    require((amps.map { it.piece } + freeAmps.map { it.piece }).map { it.value }.distinct().size == 1) { "mọi amp phải cùng hệ số" }
+    if (minGain == null) {
+        require((amps.map { it.piece } + freeAmps.map { it.piece }).map { it.value }.distinct().size == 1) { "mọi amp phải cùng hệ số" }
+    } else {
+        require(freeAmps.isEmpty()) { "ràng buộc năng lượng chỉ dùng khi mọi amp đặt cố định" }
+    }
     val sides = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
     fun diamond(x: Int, y: Int, radius: Int) =
         (-radius..radius).flatMap { dx -> (-radius..radius).filter { dy -> abs(dx) + abs(dy) <= radius }.map { dy -> (x + dx) to (y + dy) } }
@@ -59,11 +72,13 @@ fun fixedAmpsBound(
     }
     for (k in refiners.indices) model.addEquality(LinearExpr.sum(r[k].values.toTypedArray()), refiners[k].second.toLong())
 
-    // Khi mọi vùng phải đầy (zoneCapacity: bán kính -> sức chứa), vùng của mỗi amp cố định chứa đúng sức chứa của nó.
+    // Loại amp có trong zoneCapacity ((id, cấp) -> sức chứa) phải đầy: vùng của mỗi amp cố định loại đó chứa đúng sức
+    // chứa của nó.
     if (zoneCapacity != null) for (a in amps) {
+        val cap = zoneCapacity[a.piece.id to a.piece.level] ?: continue
         val inZone = LinearExpr.newBuilder()
         for (c in diamond(a.x, a.y, a.piece.radius)) for (k in refiners.indices) r[k][c]?.let(inZone::add)
-        model.addEquality(inZone.build(), zoneCapacity.getValue(a.piece.radius).toLong())
+        model.addEquality(inZone.build(), cap.toLong())
     }
 
     // Refiner chỉ đặt được ở ô nằm trong vùng của một amp.
@@ -74,6 +89,18 @@ fun fixedAmpsBound(
             for (p in diamond(c.first, c.second, f.piece.radius)) amp[i][p]?.let(sources::add)
         }
         for (k in refiners.indices) model.addBoolOr(sources).onlyEnforceIf(r[k].getValue(c))
+    }
+
+    if (minGain != null) {
+        val gain = LinearExpr.newBuilder()
+        for (c in zone) {
+            val factor = amps.filter { abs(it.x - c.first) + abs(it.y - c.second) <= it.piece.radius }.maxOfOrNull { it.piece.value } ?: continue
+            for (k in refiners.indices) {
+                val coefficient = ceil(refiners[k].first.value * (factor - 1) * GAIN_SCALE).toLong()
+                if (coefficient > 0) gain.addTerm(r[k].getValue(c), coefficient)
+            }
+        }
+        model.addGreaterOrEqual(gain.build(), floor(minGain * GAIN_SCALE).toLong() - 1)
     }
 
     // Bỏ hoán vị giữa các amp tự do giống nhau: xếp theo thứ tự ô.
