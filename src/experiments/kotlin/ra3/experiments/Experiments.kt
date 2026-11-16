@@ -8,6 +8,9 @@
 //   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
+//   .\gradlew.bat experiment --args="evolve <cấp> <số thế hệ> <số thay đổi,...> <số seed> [local|centerlocal]"
+//
+// evolve: thuật toán tiến hoá chỉ có đột biến, so với anneal (Evolve.kt).
 //
 // sweepprofile: đo thời gian và số cách qua từng bộ lọc của sweep.
 //
@@ -85,6 +88,7 @@ fun main(args: Array<String>) {
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
+        "evolve" -> evolveMain(args.drop(1))
         else -> println("lệnh không có, xem đầu file Experiments.kt")
     }
 }
