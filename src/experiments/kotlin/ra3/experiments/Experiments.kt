@@ -6,6 +6,7 @@
 //   .\gradlew.bat experiment --args="sweep <cấu hình> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]"
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
 //   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
@@ -82,6 +83,7 @@ fun main(args: Array<String>) {
         "fixed" -> fixedMain(args.drop(1))
         "sweep" -> sweepMain(args.drop(1))
         "ampreduce" -> ampReduceMain(args.drop(1))
+        "placesweep" -> placeSweepMain(args.drop(1))
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
@@ -427,6 +429,99 @@ private fun ampReduceMain(args: List<String>) {
             println("đã ghi ${arg.substringAfter("=")}")
         }
     }
+}
+
+// placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [top=<số chỗ>] <id:x:y>...: đặt một cách đặt amp
+// (toạ độ tương đối, như dòng kết quả của sweep) lên bản đồ của cấp căn cứ ở mọi chỗ hợp lệ, xếp theo số ô đặt được
+// giảm dần như placeOnBoard, rồi chạy reduceCentersAtAmps như ampreduce ở từng chỗ, mỗi seed một lượt. Kết quả từng
+// chỗ ghi dần vào .local/placesweep-<cấp>-<cách đặt>.txt (số ô, chỗ đặt, số center của từng seed, x nếu không ra bố cục
+// đạt mốc); chạy lại thì bỏ qua những chỗ đã có trong file. top=: chỉ xét chừng ấy chỗ đầu. stop=: chỗ nào ra không
+// quá số center này thì ghi bố cục ra file .json cùng tên, dạng bố cục mồi cho .local/seeds/, rồi dừng.
+private fun placeSweepMain(args: List<String>) {
+    val baseLevel = args[0].toInt()
+    val target = args[1].toDouble()
+    val iterations = args[2].toInt()
+    val pieces = defaultPieces(baseLevel)
+    val ampPieces = pieces.filter { it.kind == Kind.AMP }
+    fun opt(name: String) = args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")?.toInt()
+    val seeds = opt("s") ?: 1
+    val stop = opt("stop")
+    val top = opt("top") ?: Int.MAX_VALUE
+    val board = boardFor(baseLevel)
+    val specs = args.drop(3).filter { ":" in it && "=" !in it }.map {
+        val (id, x, y) = it.split(":")
+        Triple(ampPieces.first { p -> p.id == id }, x.toInt(), y.toInt())
+    }
+    val placements = allPlacementsOnBoard(specs, board)
+    val name = specs.joinToString("-") { "${it.first.id}_${it.second}_${it.third}" }
+    val resultFile = java.io.File(".local/placesweep-$baseLevel-$name.txt")
+    val done = if (resultFile.exists()) resultFile.readLines().mapNotNull { it.split("\t").getOrNull(1) }.toSet() else emptySet()
+    println("${placements.size} chỗ đặt hợp lệ, đã chạy ${done.size} chỗ, ghi vào ${resultFile.path}")
+    for ((index, placement) in placements.take(top).withIndex()) {
+        val (amps, open) = placement
+        val spec = amps.joinToString(" ") { "${it.id}:${it.x}:${it.y}" }
+        if (spec in done) continue
+        val start = System.nanoTime()
+        val layouts = (0 until seeds).map { seed ->
+            ra3.reduceCentersAtAmps(pieces, board, amps, ra3.denseCenters(amps, board), target, restarts = 16, rounds = 3,
+                iterations = iterations, timeLimitMs = 600_000, seed = seed)
+                ?.takeIf { val e = evaluateLayout(it); e.inactive == 0 && e.energy >= target - 1e-6 }
+        }
+        val counts = layouts.joinToString(" ") { it?.centers?.size?.toString() ?: "x" }
+        resultFile.appendText("$open\t$spec\t$counts\n")
+        println("${index + 1}/${placements.size}: $open ô, $spec: $counts, %.1fs".format((System.nanoTime() - start) / 1e9))
+        val best = layouts.filterNotNull().minByOrNull { it.centers.size } ?: continue
+        if (stop != null && best.centers.size <= stop) {
+            val json = buildString {
+                append("{\"layout\":{\"pieces\":[")
+                append(best.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" })
+                append("],\"centers\":[")
+                append(best.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" })
+                append("]}}")
+            }
+            val file = java.io.File(resultFile.path.removeSuffix(".txt") + ".json")
+            file.writeText(json)
+            println("ra ${best.centers.size} center, đã ghi ${file.path}")
+            return
+        }
+    }
+}
+
+// Mọi chỗ đặt một cách đặt amp lên bản đồ theo cách của placeOnBoard (CenterSweep.kt): 8 phép xoay, lật cùng mọi phép
+// tịnh tiến mà amp nằm trên ô đặt được, kèm số ô đặt được trong vùng và vành ngoài. Chỗ trùng nhau (cùng tập amp) chỉ giữ
+// một. Xếp theo số ô giảm dần, bằng nhau thì theo thứ tự placeOnBoard thử, nên chỗ đầu là chỗ placeOnBoard chọn.
+private fun allPlacementsOnBoard(specs: List<Triple<Piece, Int, Int>>, board: ra3.Board): List<Pair<List<PlacedPiece>, Int>> {
+    val found = LinkedHashMap<Set<Triple<String, Int, Int>>, Pair<List<PlacedPiece>, Int>>()
+    for (s in 0 until 8) {
+        val moved = specs.map { (piece, x0, y0) ->
+            var x = x0
+            var y = y0
+            if (s and 1 == 1) x = -x
+            if (s and 2 == 2) y = -y
+            if (s and 4 == 4) { val t = x; x = y; y = t }
+            Triple(piece, x, y)
+        }
+        val minX = moved.minOf { it.second }
+        val maxX = moved.maxOf { it.second }
+        val minY = moved.minOf { it.third }
+        val maxY = moved.maxOf { it.third }
+        for (oy in -minY..ra3.GRID_HEIGHT - 1 - maxY) for (ox in -minX..ra3.GRID_WIDTH - 1 - maxX) {
+            if (moved.any { !board.isOpen(it.second + ox, it.third + oy) }) continue
+            val cells = HashSet<Int>()
+            for ((piece, ax, ay) in moved) {
+                val reach = piece.radius + 1
+                for (dy in -reach..reach) for (dx in -reach..reach) {
+                    if (abs(dx) + abs(dy) > reach) continue
+                    val x = ax + ox + dx
+                    val y = ay + oy + dy
+                    if (board.isOpen(x, y)) cells.add(y * ra3.GRID_WIDTH + x)
+                }
+            }
+            val amps = moved.map { PlacedPiece(it.second + ox, it.third + oy, it.first.id, it.first.level) }
+            found.putIfAbsent(amps.map { Triple(it.id, it.x, it.y) }.toSet(), amps to cells.size)
+        }
+    }
+    return found.values.sortedByDescending { it.second }
 }
 
 // fixed <cấu hình> <giây> <id:x:y>...: số center ít nhất ở năng lượng tối ưu (sweepProblem) với amp đặt cố định.
