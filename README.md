@@ -301,9 +301,10 @@ trong vùng hoặc ô ngoài vùng, nên tập ô không đặt refiner trong m�
 có ít nhất bấy nhiêu refiner cần từ hai loại và cần ba loại center như lập luận thứ ba suy ra. Ở cấu hình 6510, con số
 đó bằng toàn bộ 24 refiner nhiều loại, nên 20 refiner trong vùng Energy Amp chỉ có thể là refiner một loại.
 
-Với ba lập luận này, sweep chứng minh cấu hình 6510 cần ít nhất 30 center: với giới hạn từ 25 tới 29 center thì không
-có cách đặt amp nào khả thi (ở giới hạn 29 có 41.587 cách qua bộ lọc, và CP-SAT báo cả 41.587 cách đều không khả
-thi). Server tìm ra bố cục 32 center. Với giới hạn 30 thì có 292.981 cách qua bộ lọc, nên chưa chạy.
+Với ba lập luận này, sweep chứng minh cấu hình 6510 cần ít nhất 31 center: với giới hạn từ 25 tới 30 center thì không
+có cách đặt amp nào khả thi (ở giới hạn 29 có 41.587 cách qua bộ lọc, ở giới hạn 30 có 292.981 cách, và CP-SAT báo
+mọi cách đều không khả thi). Server từng tìm ra một bố cục 31 center trên lưới chữ nhật, và bố cục đó dời được lên
+bản đồ thật của căn cứ cấp 10, nên cấu hình 6510 cần đúng 31 center.
 
 ## Kết quả lưu ra file
 

@@ -56,8 +56,8 @@ class CentersTest {
         }
     }
 
-    // Cận đã chứng minh riêng cho cấp 6, 7, 8, 10 mặc định chỉ áp dụng khi năng lượng đạt mốc tối ưu; dưới mốc đó
-    // là cận đơn giản.
+    // Cận đã chứng minh riêng cho cấp 6, 7, 8, 10 mặc định và cấu hình 6510 chỉ áp dụng khi năng lượng đạt mốc tối ưu;
+    // dưới mốc đó là cận đơn giản.
     @Test
     fun provenCenterBounds() {
         fun input(level: Int): Input {
@@ -72,6 +72,11 @@ class CentersTest {
         assertEquals(27, centerLowerBound(input(8), 4212.0))
         assertEquals(20, centerLowerBound(input(8), 4200.0))
         assertEquals(24, centerLowerBound(input(10), 6690.0))
+        val mixed = Input(10, defaultStage(10), listOf("wood" to 12, "stone" to 12, "iron" to 12, "woodStone" to 8,
+            "stoneIron" to 8, "efficient" to 8).map { (id, count) -> BuildingInput(id, count, 5) } +
+            BuildingInput("amp", 3, 2) + BuildingInput("effAmp", 2, 5))
+        assertEquals(31, centerLowerBound(mixed, 6510.0))
+        assertEquals(centerLowerBound(toPieces(mixed)), centerLowerBound(mixed, 6500.0))
     }
 
     // Dời refiner, amp và center để dùng chung center: bố cục dựng theo vùng amp ở cấp 6, 7, 8, 10 giữ nguyên năng
