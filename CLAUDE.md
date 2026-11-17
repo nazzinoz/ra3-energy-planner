@@ -122,7 +122,9 @@ có thể treo.
 
 ## Vận hành
 
-`.local/results/` là kết quả user đã chạy trên máy này, không track trong git: không xoá hay sửa tay file trong đó. Server ghi file theo kiểu
+`.local/results/` là kết quả user đã chạy trên máy này, không track trong git: không xoá hay sửa tay file trong đó.
+`layouts/` (có track) là bản chép bố cục của cấu hình mặc định cấp 2 tới 12 từ đó, sinh bằng
+`.\gradlew.bat experiment --args="layouts"`: kết quả cấu hình mặc định đổi, hay số liệu công trình hoặc bản đồ đổi, thì chạy lại lệnh này. Server ghi file theo kiểu
 nguyên tử (atomic) và không bao giờ ghi đè kết quả có năng lượng cao hơn. Bố cục tốt hơn tìm được ngoài server
 (ví dụ bằng `src/experiments`) thì đưa vào qua `.local/seeds/<khoá>.json` rồi chạy cấu hình đó, để server tự ghi;
 bố cục mồi ở toạ độ nào cũng được, server tự dời, xoay, lật cho nằm gọn trên bản đồ (`fitToBoard`). Server mà user còn dùng thì mở

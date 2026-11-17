@@ -6,6 +6,9 @@ data game: lưới 31 x 19, trong đó chỉ một phần ô đặt được cô
 liên tục và đẩy tiến độ lên trang web theo thời gian thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành file
 JSON trên máy chạy server.
 
+Không cần chạy server mà chỉ muốn xem bố cục tốt nhất cho cấu hình mặc định của từng cấp căn cứ thì mở
+[`layouts/`](layouts/README.md).
+
 ## Chạy
 
 Cần JDK 17 trở lên, vì Gradle 9 cần tối thiểu JDK 17; hạ version Gradle thì JDK thấp hơn cũng chạy được.

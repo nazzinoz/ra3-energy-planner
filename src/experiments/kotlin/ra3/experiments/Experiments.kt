@@ -9,6 +9,9 @@
 //   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
+//   .\gradlew.bat experiment --args="layouts"
+//
+// layouts: sinh layouts/ từ kết quả đã lưu của cấu hình mặc định mọi cấp căn cứ (Layouts.kt).
 //
 // sweepprofile: đo thời gian và số cách qua từng bộ lọc của sweep.
 //
@@ -87,6 +90,7 @@ fun main(args: Array<String>) {
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
+        "layouts" -> layoutsMain()
         else -> println("lệnh không có, xem đầu file Experiments.kt")
     }
 }
