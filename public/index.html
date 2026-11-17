@@ -37,12 +37,14 @@ td.locked { color: var(--muted); }
 .badge.ok { color: var(--ok); }
 .badge.warn { color: var(--warn); }
 .board-wrap { overflow-x: auto; }
-.board { display: grid; gap: 1px; width: max-content; }
+.board { display: grid; gap: 1px; width: max-content; padding: 0 1px 1px 0; }
 .cell { width: 30px; height: 30px; border-radius: 3px; border: 1px solid var(--line); display: flex; flex-direction: column;
   align-items: center; justify-content: center; font-size: 9px; line-height: 1.1; text-align: center; }
-.cell.covered { background: var(--cover); }
 .blocked { background: repeating-linear-gradient(45deg, var(--muted) 0 1.5px, transparent 1.5px 6px); opacity: .45; }
-.cell.blocked { border-color: transparent; }
+/* Ô blocked phủ cả khe 1px của lưới và dùng chung một pattern cỡ cả bản đồ, dịch theo toạ độ ô (bước 31px),
+   nên các đường gạch nối liền từ ô này sang ô kia. */
+.cell.blocked { border: none; border-radius: 0; width: 31px; height: 31px; margin: 0 -1px -1px 0;
+  background-size: 961px 589px; background-position: calc(var(--x) * -31px) calc(var(--y) * -31px); }
 .cell.hl { box-shadow: inset 0 0 0 2px var(--warn); background: var(--hl); }
 .cell.piece, .cell.center { color: #fff; border: none; font-weight: 600; }
 .cell.center { border-radius: 50%; width: 22px; height: 22px; margin: 4px; opacity: .85; font-size: 10px; }
@@ -351,15 +353,17 @@ function renderBoard(layout, evaluation, baseLevel) {
     for (const p of layout.pieces) at.set(`${p.x},${p.y}`, { kind: 'piece', id: p.id, level: p.level, detail: details.get(`${p.x},${p.y}`) });
     for (const c of layout.centers) at.set(`${c.x},${c.y}`, { kind: 'center', centerType: c.type });
   }
-  const amps = layout ? layout.pieces.filter(p => BUILDING_BY_ID[p.id].kind === 'amp') : [];
   const cells = [];
   for (let y = 0; y < GRID_HEIGHT; y++) for (let x = 0; x < GRID_WIDTH; x++) {
     const item = at.get(`${x},${y}`);
     const div = document.createElement('div');
     div.className = 'cell';
     div.dataset.x = x; div.dataset.y = y;
-    if (rows[y][x] !== '.') { div.classList.add('blocked'); div.title = 'Không đặt được công trình'; }
-    else if (amps.some(a => Math.abs(a.x - x) + Math.abs(a.y - y) <= BUILDING_BY_ID[a.id].radius)) div.classList.add('covered');
+    if (rows[y][x] !== '.') {
+      div.classList.add('blocked');
+      div.style.setProperty('--x', x); div.style.setProperty('--y', y);
+      div.title = 'Không đặt được công trình';
+    }
     if (item?.kind === 'center') {
       div.classList.add('center');
       div.style.background = CENTER_COLORS[item.centerType];
@@ -391,7 +395,7 @@ function renderBoard(layout, evaluation, baseLevel) {
 $('legend').innerHTML = [
   ...CENTER_NAMES.map((name, t) => `<span><span class="swatch" style="background:${CENTER_COLORS[t]};border-radius:50%"></span>${CENTER_LABELS[t]}: ${name}</span>`),
   ...BUILDINGS.map(b => `<span><span class="swatch" style="background:${b.color}"></span>${b.label}: ${b.name}</span>`),
-  '<span>Ô tô nhạt: nằm trong vùng amp. Rê chuột vào amp để xem vùng của nó.</span>',
+  '<span>Rê chuột vào amp để xem vùng của nó.</span>',
   '<span><span class="swatch blocked"></span>Ô gạch chéo: không đặt được công trình</span>',
 ].join('');
 
