@@ -3,7 +3,7 @@
 //   .\gradlew.bat experiment --args="free <cấp> <mốc> <rộng> <cao> <giây>"
 //   .\gradlew.bat experiment --args="offsets <cấp> <mốc> <depth> <giây mỗi trường hợp> [dx dy]"
 //   .\gradlew.bat experiment --args="fixed <cấu hình> <giây> [max=<số center>] [out=<file>] <id:x:y>... [id@x0:y0:x1:y1]..."
-//   .\gradlew.bat experiment --args="sweep <cấu hình> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]"
+//   .\gradlew.bat experiment --args="sweep <cấu hình> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count] [sample=<số cách>] [out=<file>]"
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
 //   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [top=<số chỗ>] <id:x:y>..."
@@ -158,7 +158,8 @@ fun coverLimit(problem: SweepProblem) = if (problem.full.any { it } && !problem.
 
 // sweep <cấu hình> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count]: kiểm tra mọi cách đặt
 // amp (AmpSweep.kt) xem có bố cục nào đạt năng lượng tối ưu với không quá <số center> center. count thì chỉ đếm số
-// cách qua bộ lọc.
+// cách qua bộ lọc. sample=<n>: chỉ giải n cách rải đều trong danh sách, để thử mô hình trên một mẫu nhỏ. out=<file>: ghi
+// kết quả vào file này thay cho file mặc định, để không lẫn với kết quả của mô hình khác.
 private fun sweepMain(args: List<String>) {
     val problem = sweepProblem(args[0])
     val label = problem.label
@@ -197,11 +198,16 @@ private fun sweepMain(args: List<String>) {
         configFile.writeText(list.joinToString("\n", postfix = "\n") { configSpec(it, problem) })
     }
     log("${configs.size} cách đặt amp cần giải (${configFile.path})")
-    if (args.getOrNull(5) == "count") return
-    val resultFile = java.io.File(".local/sweep-$label-$maxCenters-results.txt")
-    val (feasible, unknown) = sweepSolve(problem, configs, maxCenters, args[2].toDouble(), args[3].toInt(), args[4].toInt(), resultFile, log)
+    val options = args.drop(5)
+    if ("count" in options) return
+    val sample = options.firstOrNull { it.startsWith("sample=") }?.substringAfter("=")?.toInt()
+    val chosen = if (sample == null || sample >= configs.size) configs
+    else List(sample) { i -> configs[(i.toLong() * configs.size / sample).toInt()] }.also { log("lấy mẫu ${it.size} cách") }
+    val resultFile = java.io.File(options.firstOrNull { it.startsWith("out=") }?.substringAfter("=")
+        ?: ".local/sweep-$label-$maxCenters-results.txt")
+    val (feasible, unknown) = sweepSolve(problem, chosen, maxCenters, args[2].toDouble(), args[3].toInt(), args[4].toInt(), resultFile, log)
     log("khả thi $feasible, chưa giải xong $unknown")
-    if (feasible == 0 && unknown == 0) log("mọi bố cục đạt năng lượng tối ưu cần hơn $maxCenters center")
+    if (feasible == 0 && unknown == 0 && chosen.size == configs.size) log("mọi bố cục đạt năng lượng tối ưu cần hơn $maxCenters center")
 }
 
 // sweepprofile <cấu hình> <số center> <số cách> [bước]: đo <số cách> cách đặt amp liền một nhóm như sweep, cứ <bước>
