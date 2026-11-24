@@ -1,7 +1,7 @@
 // Bản TS của src/main/kotlin/ra3/ZonePack.kt: cận trên "sức chứa vùng" và bước dựng bố cục bằng cách xếp các vùng amp
 // rời nhau. Lập luận ghi ở đầu ZonePack.kt và trong README.md; comment ở đây chỉ tóm tắt.
-import { popcount } from './Anneal'
-import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, baseEnergyOf, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model'
+import { popcount } from './Anneal.ts'
+import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, baseEnergyOf, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model.ts'
 
 const STEPS = [
   [1, 0],
@@ -435,14 +435,16 @@ class GroupSearch {
   private best = 0
   private stopAtFirst = false
   solution: [Int32Array, Int32Array] | null = null // (role, loại center hoặc -1)
+  private readonly types: PackType[]
+  private readonly left: number[]
+  private readonly nodeLimit: number
+  private readonly checkpoint: () => void
 
-  constructor(
-    boxes: ZoneBox[],
-    private readonly types: PackType[],
-    private readonly left: number[],
-    private readonly nodeLimit: number,
-    private readonly checkpoint: () => void,
-  ) {
+  constructor(boxes: ZoneBox[], types: PackType[], left: number[], nodeLimit: number, checkpoint: () => void) {
+    this.types = types
+    this.left = left
+    this.nodeLimit = nodeLimit
+    this.checkpoint = checkpoint
     boxes.forEach((box, z) => {
       const r = box.amp.radius
       for (let dy = -r - 1; dy <= r + 1; dy++) {
@@ -691,11 +693,13 @@ function zoneShape(radius: number): ZoneShape {
 // Đếm nút cho bước xếp theo cách chia kho; quá giới hạn thì ném PackStop.
 class NodeBudget {
   nodes = 0
+  private readonly limit: number
+  private readonly checkpoint: () => void
 
-  constructor(
-    private readonly limit: number,
-    private readonly checkpoint: () => void,
-  ) {}
+  constructor(limit: number, checkpoint: () => void) {
+    this.limit = limit
+    this.checkpoint = checkpoint
+  }
 
   tick() {
     if ((++this.nodes & 4095) === 0) {

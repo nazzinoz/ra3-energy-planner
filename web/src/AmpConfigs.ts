@@ -59,11 +59,12 @@ export class AmpConfigEnumerator {
 
   // Đặt thành true (từ visitor) thì dừng liệt kê sớm.
   stopped = false
+  readonly radii: number[]
+  readonly counts: number[]
 
-  constructor(
-    readonly radii: number[],
-    readonly counts: number[],
-  ) {
+  constructor(radii: number[], counts: number[]) {
+    this.radii = radii
+    this.counts = counts
     this.total = counts.reduce((a, b) => a + b, 0)
     this.offsets = radii.map((ra) =>
       radii.map((rb) => {
@@ -152,11 +153,12 @@ class State {
   private readonly counts: number[]
   private readonly total: number
   private readonly offsets: Int32Array[][]
+  private readonly owner: AmpConfigEnumerator
+  private readonly rootType: number
 
-  constructor(
-    private readonly owner: AmpConfigEnumerator,
-    private readonly rootType: number,
-  ) {
+  constructor(owner: AmpConfigEnumerator, rootType: number) {
+    this.owner = owner
+    this.rootType = rootType
     this.radii = owner.radii
     this.counts = owner.counts
     this.total = owner.total

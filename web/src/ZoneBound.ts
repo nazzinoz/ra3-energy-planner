@@ -1,7 +1,7 @@
 // Bản TS của src/main/kotlin/ra3/ZoneBound.kt: cận trên "chia kho cho các vùng", dùng khi mọi amp giống hệt nhau
 // (cùng loại, cùng cấp). Lập luận ghi ở đầu ZoneBound.kt và trong README.md.
-import { popcount } from './Anneal'
-import type { Piece } from './Model'
+import { popcount } from './Anneal.ts'
+import type { Piece } from './Model.ts'
 
 export class BoundTimeout extends Error {
   constructor() {

@@ -1,7 +1,7 @@
 // Bản TS của src/main/kotlin/ra3/AmpFilter.kt: điều kiện cần, tính nhanh, để một cách đặt amp có bố cục với mọi refiner
 // nằm trong vùng amp và dùng không quá maxCenters center. Lập luận (ô dùng được, g(c), budget, ô G0, ô xấu) ghi ở
 // AmpFilter.kt.
-import type { AmpSpot } from './AmpConfigs'
+import type { AmpSpot } from './AmpConfigs.ts'
 
 // Đủ chỗ cho các nhóm amp đặt cách nhau 100 ô theo trục x (AmpSweep.kt).
 const SIZE = 640
@@ -28,14 +28,18 @@ export class AmpFilter {
   passedAt = 0
   // Cận dưới cho tổng lãng phí, đơn vị 1/6 (xem shareBound trong AmpFilter.kt).
   shareBound = 0
+  private readonly radii: number[]
+  private readonly refiners: number
+  private readonly maxCenters: number
+  private readonly demand: number
+  private readonly coverLimit: number
 
-  constructor(
-    private readonly radii: number[],
-    private readonly refiners: number,
-    private readonly maxCenters: number,
-    private readonly demand: number,
-    private readonly coverLimit = 8,
-  ) {
+  constructor(radii: number[], refiners: number, maxCenters: number, demand: number, coverLimit = 8) {
+    this.radii = radii
+    this.refiners = refiners
+    this.maxCenters = maxCenters
+    this.demand = demand
+    this.coverLimit = coverLimit
     this.minCenters = Math.floor((demand + 3) / 4)
   }
 

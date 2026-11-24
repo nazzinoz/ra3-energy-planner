@@ -1,8 +1,8 @@
 // Bản TS của src/main/kotlin/ra3/Search.kt: bộ duyệt theo phương pháp sinh, có cắt nhánh, trên bản đồ căn cứ. Cách
 // duyệt, cách cắt nhánh và cách tính k/N ghi ở đầu Search.kt. Bản này duyệt tuần tự trên luồng gọi run(); chia nhánh
 // cho nhóm Web Worker là việc của giai đoạn sau.
-import { popcount } from './Anneal'
-import { GRID_HEIGHT, GRID_WIDTH, isOpen, type Board, type Kind, type Layout, type Piece } from './Model'
+import { popcount } from './Anneal.ts'
+import { GRID_HEIGHT, GRID_WIDTH, isOpen, type Board, type Kind, type Layout, type Piece } from './Model.ts'
 
 const EPS = 1e-9
 const W = GRID_WIDTH

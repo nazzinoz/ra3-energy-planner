@@ -5,9 +5,9 @@
 // Mỗi lượt là một lời gọi reduceCentersRun hoặc reduceAtAmpsOnce độc lập, để nhóm Web Worker chia lượt cho nhau;
 // reduceCenters và reduceCentersAtAmps chạy các lượt lần lượt trên luồng đang gọi. Math.pow và Math.exp của V8 có thể
 // lệch JVM ở bit cuối, nên cùng hạt mà hai bản vẫn có thể ra số center khác nhau.
-import { Mulberry32 } from './Anneal'
-import { minimizeCenters } from './Centers'
-import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model'
+import { Mulberry32 } from './Anneal.ts'
+import { minimizeCenters } from './Centers.ts'
+import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model.ts'
 
 const CELLS = GRID_WIDTH * GRID_HEIGHT
 const NO_CENTER = -1
@@ -68,12 +68,11 @@ class MinCostFlow {
   private readonly inQueue: Uint8Array
   private readonly queue: Int32Array
   totalCost = 0
+  private readonly n: number
 
-  constructor(
-    private readonly n: number,
-    maxEdges: number,
-  ) {
-    this.to = new Int32Array(2 * maxEdges)
+  constructor(n: number, maxEdges: number) {
+    this.n = n
+    this.to =new Int32Array(2 * maxEdges)
     this.cap = new Int32Array(2 * maxEdges)
     this.cost = new Float64Array(2 * maxEdges)
     this.next = new Int32Array(2 * maxEdges)
@@ -172,13 +171,15 @@ class ReduceState {
   private readonly factorAt = new Int32Array(CELLS)
   private readonly flow: MinCostFlow
   private readonly typeClassEdge: Int32Array[]
+  readonly types: RefinerType[]
+  readonly amps: AmpPiece[]
+  readonly board: Board
 
-  constructor(
-    readonly types: RefinerType[],
-    readonly amps: AmpPiece[],
-    readonly board: Board,
-  ) {
-    this.ampPos = new Int32Array(amps.length)
+  constructor(types: RefinerType[], amps: AmpPiece[], board: Board) {
+    this.types = types
+    this.amps = amps
+    this.board = board
+    this.ampPos =new Int32Array(amps.length)
     this.factorLevels = Float64Array.from(new Set([...amps.map((a) => a.value), 1.0])).sort()
     this.totalRefiners = types.reduce((sum, t) => sum + t.count, 0)
     this.classCount = new Int32Array(8 * this.factorLevels.length)

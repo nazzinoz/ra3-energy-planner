@@ -3,11 +3,15 @@
 //
 // Trạng thái dùng typed array và vòng lặp không cấp phát bộ nhớ. Math.pow và Math.exp của V8 có thể lệch JVM ở bit
 // cuối, nên cùng hạt mà hai bản vẫn có thể đi khác nhau; chỉ năng lượng cuối cùng được so.
-import { GRID_HEIGHT, GRID_WIDTH, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model'
+import { GRID_HEIGHT, GRID_WIDTH, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model.ts'
 
 // Bộ sinh số ngẫu nhiên Mulberry32, gieo hạt cố định để mỗi lượt chạy lại cho ra cùng kết quả.
 export class Mulberry32 {
-  constructor(private seed: number) {}
+  private seed: number
+
+  constructor(seed: number) {
+    this.seed = seed
+  }
 
   next(): number {
     this.seed = (this.seed + 0x6d2b79f5) | 0
