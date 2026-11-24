@@ -525,7 +525,8 @@ export function reduceAtAmpsSeed(seed: number, round: number, run: number): numb
 
 // Bố cục ít center nhất tìm được với amp đứng yên ở amps, xuất phát từ startCenters. Mỗi vòng giao restarts lượt cho
 // runner cùng lúc, từ bố cục tốt nhất của vòng trước. Trả về null nếu không lượt nào xếp được mọi refiner của pieces
-// với năng lượng không thấp hơn target.
+// với năng lượng không thấp hơn target. stop() trả về true thì không chạy các vòng còn lại (bản Kotlin không có tham số
+// này; sweepCenters dùng nó để không chạy lố thời gian tối đa).
 export async function reduceCentersAtAmps(
   runner: Runner,
   pieces: Piece[],
@@ -538,10 +539,12 @@ export async function reduceCentersAtAmps(
   iterations = 300_000,
   timeLimitMs = 15_000,
   seed = 0,
+  stop: () => boolean = () => false,
 ): Promise<Layout | null> {
   let best: Layout | null = null
   let startFrom = startCenters
   for (let round = 0; round < rounds; round++) {
+    if (round > 0 && stop()) break
     const from = startFrom
     const results = await Promise.all(
       Array.from({ length: restarts }, (_, run) =>
