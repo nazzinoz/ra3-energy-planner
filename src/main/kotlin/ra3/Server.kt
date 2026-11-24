@@ -99,7 +99,7 @@ fun Application.plannerModule(planner: Planner, publicDir: File, port: Int) {
 fun main() {
     val root = File(System.getProperty("user.dir"))
     val port = System.getenv("PORT")?.toIntOrNull()?.takeIf { it > 0 } ?: 4317
-    val planner = Planner(File(root, ".local/results"), File(root, ".local/seeds"))
+    val planner = Planner(File(root, ".local/results"), File(root, ".local/seeds"), File(root, "layouts"))
     // Lưu kết quả trước khi thoát bằng Ctrl+C.
     Runtime.getRuntime().addShutdownHook(Thread { planner.stopRun("stopped") })
     embeddedServer(CIO, port = port, host = "127.0.0.1") {

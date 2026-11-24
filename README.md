@@ -119,7 +119,9 @@ Muốn đưa vào server một bố cục tìm được ở chỗ khác, ví d�
 thì đặt nó vào `.local/seeds/<khoá>.json` dưới dạng `{"layout": ...}` rồi chạy cấu hình đó. Bố cục mồi đặt ở toạ độ
 nào cũng được: server thử dời, xoay và lật để nó nằm gọn trên các ô đặt được của bản đồ, không cách nào nằm gọn thì
 bỏ. Server nhận bố cục mồi trước kết quả đã lưu, cho nó qua bước giảm center như mọi nguồn khác, rồi ghi kết quả
-theo quy tắc ở đoạn trên.
+theo quy tắc ở đoạn trên. Cấu hình nào không có file trong `.local/seeds/` mà có bố cục mẫu trong `layouts/` (cấu
+hình mặc định của mỗi cấp căn cứ) thì server lấy bố cục mẫu đó làm bố cục mồi, nên máy chưa chạy lần nào cũng ra
+ngay bố cục tốt nhất đã biết.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở

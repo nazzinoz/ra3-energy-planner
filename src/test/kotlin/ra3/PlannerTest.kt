@@ -88,6 +88,33 @@ class PlannerTest {
         assertEquals(999.0, readSaved(smallKey).double("energy")!!, 1e-9)
     }
 
+    // Không có kết quả đã lưu hay bố cục mồi thì lấy bố cục mẫu trong layouts/ của repo: cấp 10 mặc định ra ngay 24
+    // center ở 6690, điều mà bước thử cách đặt amp tự chạy không làm được.
+    @Test
+    fun sampleLayoutIsUsedAsSeed() {
+        val withLayouts = Planner(resultsDir, File(dir, "seeds"), File("layouts"))
+        val raw = defaultRaw(10)
+        val key = resultKey(parseInput(raw))
+        val events = withLayouts.subscribe()
+        try {
+            withLayouts.startRun(raw)
+            val done = awaitDone(events, 300_000)
+            assertEquals(true, done.boolean("proven"))
+        } finally {
+            withLayouts.stopRun()
+        }
+        val saved = readSaved(key)
+        assertEquals(6690.0, saved.double("energy")!!, 1e-9)
+        assertEquals(24.0, saved.double("centers")!!, 1e-9)
+        assertEquals(true, saved.boolean("centersProven"))
+    }
+
+    private fun defaultRaw(baseLevel: Int): JsonObject {
+        val stage = defaultStage(baseLevel)
+        val buildings = BUILDINGS.filter { isUnlocked(it, baseLevel, stage) }.map { it.id to deployLimit(it, baseLevel) }
+        return rawInput(baseLevel, *buildings.toTypedArray(), levels = BUILDINGS.associate { it.id to maxBuildingLevel(it, baseLevel) })
+    }
+
     // Vòng đời một lượt dài (cấp 10 mặc định): cấu hình lỗi không làm dừng lượt đang chạy, tạm dừng thì ghi bố cục tốt
     // nhất, tiếp tục, rồi dừng ngay cả khi đang tạm dừng.
     @Test
