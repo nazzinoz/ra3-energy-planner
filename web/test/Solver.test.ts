@@ -2,8 +2,12 @@
 // fixtures/solver.json, dùng chung với src/test/kotlin/ra3/FixtureTest.kt.
 import { describe, expect, it } from 'vitest'
 import fixture from '../../fixtures/solver.json'
+import { AmpConfigEnumerator, canonicalKey } from '../src/AmpConfigs'
+import { AmpFilter } from '../src/AmpFilter'
 import { annealLayout } from '../src/Anneal'
-import { parseInput } from '../src/JsonCodec'
+import { centerLowerBound, centerLowerBoundAt, minimizeCenters } from '../src/Centers'
+import { FullZoneFilter } from '../src/FullZoneFilter'
+import { parseInput, parseLayout } from '../src/JsonCodec'
 import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, toPieces, type Input, type Piece } from '../src/Model'
 import { Search } from '../src/Search'
 import { zoneSplitBound } from '../src/ZoneBound'
@@ -61,6 +65,42 @@ describe('fixture dùng chung', () => {
     if (c.fullTwo !== undefined) expect(cover.fullTwo).toBe(c.fullTwo)
     if (c.fullThree !== undefined) expect(cover.fullThree).toBe(c.fullThree)
     if (c.refinerCounts !== undefined) expect(countBy(cover.refiners)).toEqual(c.refinerCounts)
+  })
+
+  it.each(fixture.centerLowerBound as (FixtureCase & Record<string, any>)[])('centerLowerBound: $note', (c) => {
+    expect(centerLowerBound(casePieces(c))).toBe(c.simple)
+    for (const [energy, bound] of c.atEnergy ?? []) expect(centerLowerBoundAt(caseInput(c), energy)).toBe(bound)
+  })
+
+  it.each(fixture.minimizeCenters)('minimizeCenters: $note', (c) => {
+    const layout = parseLayout(c.layout)
+    const minimized = minimizeCenters(layout, boardFor(c.baseLevel))
+    expect(minimized.centers).toEqual(c.centers)
+    expect(evaluateLayout(minimized).energy).toBeCloseTo(evaluateLayout(layout).energy, 9)
+  })
+
+  it.each(fixture.ampConfigs as Record<string, any>[])('AmpConfigEnumerator: $note', (c) => {
+    let configs = 0
+    const keys = new Set<string>()
+    new AmpConfigEnumerator(c.radii, c.counts).forEach((spots) => {
+      configs++
+      if (c.canonical !== undefined) keys.add(canonicalKey(spots))
+    })
+    expect(configs).toBe(c.configs)
+    if (c.canonical !== undefined) expect(keys.size).toBe(c.canonical)
+  }, 60_000)
+
+  it('canonicalKey', () => {
+    for (const c of fixture.canonicalKey) expect(canonicalKey(c.spots)).toBe(c.key)
+  })
+
+  it.each(fixture.ampFilter)('AmpFilter: $note', (c) => {
+    expect(new AmpFilter(c.radii, c.refiners, c.limit, c.demand).passes(c.spots)).toBe(c.passes)
+  })
+
+  it.each(fixture.fullZoneFilter as Record<string, any>[])('FullZoneFilter: $note', (c) => {
+    const capacity = new Map(Object.entries(c.capacity as Record<string, number>).map(([r, cap]) => [Number(r), cap]))
+    expect(new FullZoneFilter(c.radii, capacity, c.needTwo, c.needThree, c.wasteBudget, c.full ?? null).passes(c.spots)).toBe(c.passes)
   })
 })
 

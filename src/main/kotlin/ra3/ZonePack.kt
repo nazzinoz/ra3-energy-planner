@@ -893,9 +893,10 @@ fun packZones(pieces: List<Piece>, board: Board, nodeLimit: Long = 2_000_000, ch
         if (!done) return null
     }
 
-    // Bỏ center không kề refiner nào.
+    // Bỏ center không kề refiner nào. Piece và center trả về theo thứ tự ô (hàng rồi cột), giống bản TS: các bước giảm
+    // center sau đó phụ thuộc thứ tự piece.
     val isRefiner = { cell: Int -> pieceAt[cell]?.let { BUILDING_BY_ID.getValue(it.id).kind == Kind.REFINER } == true }
-    val centers = centerAt.entries.filter { (cell, _) ->
+    val centers = centerAt.toSortedMap().entries.filter { (cell, _) ->
         val x = cell % width
         val y = cell / width
         STEPS.any { (dx, dy) ->
@@ -904,5 +905,5 @@ fun packZones(pieces: List<Piece>, board: Board, nodeLimit: Long = 2_000_000, ch
             nx in 0 until GRID_WIDTH && ny in 0 until GRID_HEIGHT && isRefiner(ny * width + nx)
         }
     }.map { (cell, type) -> PlacedCenter(cell % width, cell / width, type) }
-    return Layout(pieceAt.values.toList(), centers)
+    return Layout(pieceAt.toSortedMap().values.toList(), centers)
 }
