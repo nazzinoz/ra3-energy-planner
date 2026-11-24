@@ -10,8 +10,11 @@ Số liệu công trình và bản đồ nằm ở `data/buildings.json` và `da
 App đang được chuyển thành web tĩnh viết bằng TypeScript ở `web/` (npm, Vite, vitest), chưa dùng được. Mỗi file
 trong `web/src/` là bản port cùng tên của một file trong `src/main/kotlin/ra3/`, cùng thứ tự hàm (đã có `Model`,
 `JsonCodec`, `Anneal`, `ZoneBound`, `ZonePack`, `Search`, `Centers`, `CenterReduce`, `AmpConfigs`, `AmpFilter`, `FullZoneFilter`,
-`CenterSweep`); sửa một bên thì sửa cả bên kia, và `fixtures/*.json` cùng
-`layouts/` phải qua ở cả `FixtureTest` lẫn `npm --prefix web test`.
+`CenterSweep`, `Solver`); sửa một bên thì sửa cả bên kia, và `fixtures/*.json` cùng
+`layouts/` phải qua ở cả `FixtureTest` lẫn `npm --prefix web test`. Riêng `Jobs.ts` và `worker.ts` không có bản Kotlin:
+chỗ nào bản Kotlin chạy song song bằng coroutine thì bản TS giao từng lượt thành một việc trong `Jobs.ts` cho nhóm worker
+(`workerpool`), qua `Runner`. Worker và test chạy thẳng file `.ts` trên Node, nên import tương đối ghi đuôi `.ts` (`tsc`
+với `NodeNext` báo khi thiếu) và không dùng cú pháp TS mà Node không xoá được (`erasableSyntaxOnly`).
 
 Mọi tính toán đi qua một mô hình duy nhất trong `src/main/kotlin/ra3/Model.kt`; trang web lấy cách tính năng
 lượng từng refiner qua API, không tự tính. Trang chỉ tự kiểm tra cấu hình và vẽ bản đồ, nên `public/index.html` có bản chép
@@ -99,7 +102,8 @@ danh sách dưới. Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca n
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
 - `BOARDS` phải có 139, 255, 370, 478 ô đặt được và lồng nhau; `fitToBoard` phải dời được bố cục lên ô đặt được mà giữ năng lượng.
 - Fixture dùng chung (`FixtureTest` và `web/test/*.test.ts`, chạy bằng `npm --prefix web test`): bản Kotlin và bản TS phải cho cùng kết quả ở mọi ca của `fixtures/model.json` (chuẩn hoá và kiểm tra đầu vào kể cả câu báo lỗi, đánh giá bố cục, bản vẽ chữ, `fitToBoard`) và `fixtures/solver.json` (sức chứa vùng, cận `zone-capacity` và `packZones` ở các ca có ghi ở danh sách này, `coveredAtBound`, `centerLowerBound`, `minimizeCenters`, số cách đặt amp mà `AmpConfigEnumerator` liệt kê và số dạng chuẩn của chúng, `canonicalKey`, `AmpFilter` và `FullZoneFilter` với cách đặt amp của các bố cục đã biết). Mỗi file trong `layouts/` phải khớp bộ công trình của cấu hình mặc định, đánh giá lại ra đúng năng lượng và số center đã ghi, không refiner nào tắt.
-- Bản TS (`web/test/Solver.test.ts`, `web/test/Centers.test.ts`) chạy lại các ca anneal, cận chia kho theo vùng, bộ duyệt và `minimizeCenters` ở danh sách này, trừ phần chạy song song. Các ca `reduceCenters` và `reduceCentersAtAmps` đã viết nhưng đang bỏ qua (`describe.skip`): chạy tuần tự mất cỡ 1 tiếng rưỡi, chờ nhóm worker.
+- Bản TS (`web/test/Solver.test.ts`, `web/test/Centers.test.ts`) chạy lại các ca anneal, cận chia kho theo vùng, bộ duyệt, `minimizeCenters`, `reduceCenters` và `reduceCentersAtAmps` ở danh sách này, trừ phần bộ duyệt chạy song song. Các lượt anneal và giảm center chạy trên nhóm `worker_threads` (`web/test/pool.ts`, cỡ bằng số luồng CPU).
+- `runSolver` bản TS (`web/test/Solver.test.ts`): ca nhỏ 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1 phải kết thúc với `done`, `provenBy: "ceiling"`, năng lượng 54. Với cấp 6 mặc định, tạm dừng phải huỷ mọi việc đang chạy, không gửi message mới và giữ đồng hồ `now()` đứng yên; tiếp tục thì giao việc lại; dừng thì `runSolver` ném `Cancelled`, không còn việc nào chạy và không gửi `done` hay `error`.
 - `packZones` phải dựng được bố cục hợp lệ, nằm gọn trên bản đồ của cấp căn cứ, ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
 - Cùng loại mà khác cấp (8 Wood Refiner cấp 2, 6 Wood Refiner cấp 5, 4 Stone Refiner cấp 3, một Energy Amp cấp 1 và một Energy Amp cấp 5): cận `zone-capacity` và `packZones` phải ra 622,8, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. `normalizeInput` phải gộp các dòng cùng loại, cùng cấp và giữ nguyên key của cấu hình mỗi loại một cấp. Thiếu màn RA thì lấy `defaultStage`.
 - `validateInput` phải nhận cấu hình trang tự điền ở mọi cấp căn cứ 2 tới 12, và chặn màn RA thấp hơn `defaultStage` (chỉ báo đúng lỗi đó), công trình chưa mở bán, tổng số lượng một loại vượt giới hạn (tính chung mọi cấp), cấp vượt cấp tối đa của căn cứ.
