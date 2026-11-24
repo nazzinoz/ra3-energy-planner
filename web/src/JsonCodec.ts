@@ -1,7 +1,7 @@
 // Bản TS của src/main/kotlin/ra3/JsonCodec.kt. Kiểu của Model.ts đã là object dữ liệu cùng hình dạng với JSON, và
 // JSON.stringify tự in số nguyên không có phần ".0", số vô hạn thành null, nên bên này không cần các hàm toJson; chỉ
 // còn đọc JSON từ ngoài vào.
-import { normalizeInput, type Input, type Layout, type RawBuilding } from './Model'
+import { normalizeInput, type Input, type Layout, type RawBuilding } from './Model.ts'
 
 type JsonObject = Record<string, unknown>
 

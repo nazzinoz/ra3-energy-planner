@@ -5,12 +5,12 @@
 // Bản này chạy tuần tự trên luồng đang gọi, thử từng cách đặt một; bản Kotlin thử một nhóm cách song song rồi mới xét
 // kết quả theo thứ tự, nên hai bản chỉ khác nhau ở chỗ dừng giữa nhóm. Thời gian tạm dừng do checkpoint báo về không
 // tính vào timeLimitMs ở mọi bước, kể cả trong các lượt anneal.
-import { AmpConfigEnumerator, canonicalKey, type AmpSpot } from './AmpConfigs'
-import { AmpFilter } from './AmpFilter'
-import { denseCenters, reduceAtAmpsOnce, reduceCentersAtAmps } from './CenterReduce'
-import { FullZoneFilter } from './FullZoneFilter'
-import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedPiece } from './Model'
-import { zoneCapacity } from './ZonePack'
+import { AmpConfigEnumerator, canonicalKey, type AmpSpot } from './AmpConfigs.ts'
+import { AmpFilter } from './AmpFilter.ts'
+import { denseCenters, reduceAtAmpsOnce, reduceCentersAtAmps } from './CenterReduce.ts'
+import { FullZoneFilter } from './FullZoneFilter.ts'
+import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedPiece } from './Model.ts'
+import { zoneCapacity } from './ZonePack.ts'
 
 const SCREEN_ITERATIONS = 1_000_000
 const SCREEN_SEEDS = 2

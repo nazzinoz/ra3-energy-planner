@@ -3,8 +3,8 @@
 // Kotlin; fixtures/model.json kiểm tra hai bản cho cùng kết quả.
 //
 // Mọi kiểu ở đây là object dữ liệu thuần, không có class hay method, để gửi qua postMessage tới Web Worker được.
-import boardData from '../../data/boards.json'
-import buildingData from '../../data/buildings.json'
+import boardData from '../../data/boards.json' with { type: 'json' }
+import buildingData from '../../data/buildings.json' with { type: 'json' }
 
 export const GRID_WIDTH = 31
 export const GRID_HEIGHT = 19

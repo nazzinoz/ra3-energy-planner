@@ -1,6 +1,6 @@
 // Bản TS của src/main/kotlin/ra3/Centers.kt, cùng thứ tự hàm: giảm số process center của một bố cục mà không đổi
 // năng lượng, giữ nguyên chỗ của refiner và amp, và các cận dưới cho số center. Lập luận ghi ở Centers.kt.
-import { BUILDING_BY_ID, CENTER_LABELS, GRID_WIDTH, evaluateLayout, inputKey, isOpen, toPieces, type Board, type Input, type Layout, type Piece } from './Model'
+import { BUILDING_BY_ID, CENTER_LABELS, GRID_WIDTH, evaluateLayout, inputKey, isOpen, toPieces, type Board, type Input, type Layout, type Piece } from './Model.ts'
 
 const NODE_LIMIT_PER_CLUSTER = 200_000
 const NEIGHBORS = [
@@ -157,15 +157,16 @@ class CoverSearch {
   private stamp = 0
   private nodes = 0
   private readonly byFewestOptions: Int32Array
+  private readonly covers: Int32Array[]
+  private readonly options: Int32Array[]
+  private readonly cellIndex: Int32Array
+  private readonly nodeLimit: number
 
-  constructor(
-    private readonly covers: Int32Array[],
-    private readonly options: Int32Array[],
-    private readonly cellIndex: Int32Array,
-    cells: number,
-    initial: Int32Array,
-    private readonly nodeLimit: number,
-  ) {
+  constructor(covers: Int32Array[], options: Int32Array[], cellIndex: Int32Array, cells: number, initial: Int32Array, nodeLimit: number) {
+    this.covers = covers
+    this.options = options
+    this.cellIndex = cellIndex
+    this.nodeLimit = nodeLimit
     this.best = initial
     this.coverCount = new Int32Array(options.length)
     this.uncovered = options.length

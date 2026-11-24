@@ -1,7 +1,7 @@
 // Bản TS của src/main/kotlin/ra3/FullZoneFilter.kt: điều kiện cần cho cấu hình mà các vùng amp phải đầy. Mỗi tổ hợp
 // mẫu (tập ô không phải refiner của từng vùng đầy) cho một cận dưới lãng phí; cách đặt amp qua bộ lọc khi cận nhỏ nhất
 // không lớn hơn wasteBudget. Lập luận ghi ở FullZoneFilter.kt.
-import type { AmpSpot } from './AmpConfigs'
+import type { AmpSpot } from './AmpConfigs.ts'
 
 // Lớn hơn mọi giới hạn lãng phí (đơn vị 1/6) có thể gặp.
 const INF = 1_000_000
@@ -70,16 +70,26 @@ export class FullZoneFilter {
   private refiner = new Uint8Array(0)
   private second = new Int32Array(0)
   private third = new Int32Array(0)
+  private readonly radii: number[]
+  private readonly needTwoOrMore: number
+  private readonly needThree: number
+  private readonly wasteBudget: number
+  private readonly full: boolean[] | null
 
   // capacity: bán kính -> sức chứa; full[t] cho biết loại amp t phải đầy (null: mọi loại).
   constructor(
-    private readonly radii: number[],
+    radii: number[],
     capacity: Map<number, number>,
-    private readonly needTwoOrMore: number,
-    private readonly needThree: number,
-    private readonly wasteBudget: number,
-    private readonly full: boolean[] | null = null,
+    needTwoOrMore: number,
+    needThree: number,
+    wasteBudget: number,
+    full: boolean[] | null = null,
   ) {
+    this.radii = radii
+    this.needTwoOrMore = needTwoOrMore
+    this.needThree = needThree
+    this.wasteBudget = wasteBudget
+    this.full = full
     for (const [r, cap] of capacity) {
       this.patterns.set(
         r,
