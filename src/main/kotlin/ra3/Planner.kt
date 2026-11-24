@@ -10,7 +10,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
 import java.nio.file.Files
@@ -76,7 +78,9 @@ class Run(
 }
 
 // seedsDir: thư mục chứa bố cục mồi <khoá>.json (dạng {"layout": ...}), ví dụ bố cục do src/experiments tìm ra.
-class Planner(private val resultsDir: File, private val seedsDir: File? = null) {
+// layoutsDir: bố cục mẫu có track trong git (layouts/, sinh bằng lệnh layouts của src/experiments), dùng làm bố cục mồi
+// khi seedsDir không có bố cục của khoá đó, để máy chưa có kết quả đã lưu cũng ra ngay bố cục tốt nhất đã biết.
+class Planner(private val resultsDir: File, private val seedsDir: File? = null, private val layoutsDir: File? = null) {
     private val lock = Any()          // giữ trạng thái run và danh sách client
     private val controlLock = Any()   // xếp hàng các lệnh chạy, tạm dừng, tiếp tục, dừng
     private val saveLock = Any()      // xếp hàng các lần ghi file
@@ -106,6 +110,18 @@ class Planner(private val resultsDir: File, private val seedsDir: File? = null) 
         synchronized(lock) { clients.remove(channel) }
         channel.close()
     }
+
+    // Bố cục trong layoutsDir có khoá kết quả bằng key. Mỗi file ghi các cấp căn cứ (levels) và bộ công trình, nên khoá
+    // tính lại từ cấp đầu tiên và bộ công trình đó.
+    private fun sampleLayout(key: String): Layout? =
+        layoutsDir?.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }.firstNotNullOfOrNull { file ->
+            runCatching {
+                val json = compactJson.parseToJsonElement(file.readText()).jsonObject
+                val level = (json["levels"] as JsonArray).first().jsonPrimitive.int
+                val input = parseInput(buildJsonObject { put("baseLevel", level); put("buildings", json["buildings"]!!) })
+                if (resultKey(input) == key) parseLayout(json["layout"]!!) else null
+            }.getOrNull()
+        }
 
     fun readResult(key: String): JsonObject? = try {
         val file = File(resultsDir, "$key.json")
@@ -256,7 +272,7 @@ class Planner(private val resultsDir: File, private val seedsDir: File? = null) 
         val savedProven = saved?.boolean("proven") == true
         val seedLayout = seedsDir?.let { File(it, "$key.json") }?.takeIf { it.isFile }?.let { file ->
             runCatching { compactJson.parseToJsonElement(file.readText()).jsonObject["layout"]?.let(::parseLayout) }.getOrNull()
-        }
+        } ?: sampleLayout(key)
         val ceiling = ceilingOf(pieces)
         val control = SolverControl()
         val current = Run(
