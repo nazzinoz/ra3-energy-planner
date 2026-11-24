@@ -1,0 +1,180 @@
+// Planner.ts và Storage.ts: quy tắc ghi kết quả như PlannerTest bên Kotlin, giới hạn dung lượng, nhập kết quả, và các
+// lượt chạy thật trên nhóm worker. IndexedDB thay bằng một kho trong bộ nhớ cùng interface.
+import { afterAll, describe, expect, it } from 'vitest'
+import { localExec, poolExec } from '../src/Jobs.ts'
+import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, isOpen, resultKey, type Layout } from '../src/Model.ts'
+import { mergeResult, newRunState, Planner, sampleLayout, type SavedResult } from '../src/Planner.ts'
+import { pickEvictions, sizeOf, Storage, STORAGE_LIMIT_BYTES, StorageFull, type KeyValueStore } from '../src/Storage.ts'
+import { defaultInput } from './helpers.ts'
+import { createPool, WORKERS } from './pool.ts'
+
+// Kho trong bộ nhớ; usage là offset cộng dung lượng ước tính của mọi giá trị, null nếu offset là null.
+function memoryStore(offset: number | null = null): KeyValueStore {
+  const data = new Map<string, unknown>()
+  return {
+    keys: async () => [...data.keys()],
+    getMany: async (keys) => keys.map((k) => structuredClone(data.get(k))),
+    setMany: async (entries) => {
+      for (const [k, v] of entries) data.set(k, structuredClone(v))
+    },
+    delMany: async (keys) => {
+      for (const k of keys) data.delete(k)
+    },
+    usage: async () =>
+      offset === null ? null : offset + [...data.entries()].filter(([k]) => k.startsWith('data:')).reduce((sum, [, v]) => sum + sizeOf(v), 0),
+  }
+}
+
+function counter() {
+  let t = 0
+  return () => ++t
+}
+
+const level6 = defaultInput(6)
+const level6Layout = sampleLayout(resultKey(level6))!
+
+// Bố cục level6Layout thêm một center ở ô trống đầu tiên: cùng năng lượng, nhiều center hơn.
+function withExtraCenter(layout: Layout): Layout {
+  const board = boardFor(6)
+  const used = new Set([...layout.pieces, ...layout.centers].map((c) => `${c.x},${c.y}`))
+  for (let y = 0; y < GRID_HEIGHT; y++) {
+    for (let x = 0; x < GRID_WIDTH; x++) {
+      if (isOpen(board, x, y) && !used.has(`${x},${y}`)) return { ...layout, centers: [...layout.centers, { x, y, type: 0 }] }
+    }
+  }
+  throw new Error('Không còn ô trống')
+}
+
+function runWith(layout: Layout, proven = false) {
+  const evaluation = evaluateLayout(layout)
+  return { ...newRunState(level6, null), proven, provenBy: proven ? 'zone-capacity' : null, best: { energy: evaluation.energy, layout, source: 'test', evaluation } }
+}
+
+describe('mergeResult', () => {
+  const saved = mergeResult(null, runWith(level6Layout, true))!
+
+  it('ghi kết quả đầu tiên kèm số center và cận dưới', () => {
+    expect(saved.energy).toBeCloseTo(1672, 6)
+    expect(saved.centers).toBe(14)
+    expect(saved.centersLowerBound).toBe(14)
+    expect(saved.centersProven).toBe(true)
+    expect(saved.provenBy).toBe('zone-capacity')
+  })
+
+  it('không ghi đè kết quả có năng lượng cao hơn', () => {
+    expect(mergeResult({ ...saved, energy: 2000 }, runWith(level6Layout))).toBeNull()
+  })
+
+  it('cùng năng lượng thì giữ bố cục ít center hơn và giữ cờ proven', () => {
+    const merged = mergeResult(saved, runWith(withExtraCenter(level6Layout)))!
+    expect(merged.centers).toBe(14)
+    expect(merged.layout).toEqual(level6Layout)
+    expect(merged.proven).toBe(true)
+    expect(merged.provenBy).toBe('zone-capacity')
+  })
+})
+
+describe('Storage', () => {
+  it('pickEvictions chỉ chọn lượt chạy dở, ghi lâu nhất trước', () => {
+    const items = [
+      { id: 'sweep:b', kind: 'sweep' as const, key: 'b', bytes: 10, usedAt: 2 },
+      { id: 'result:r', kind: 'result' as const, key: 'r', bytes: 100, usedAt: 0 },
+      { id: 'sweep:a', kind: 'sweep' as const, key: 'a', bytes: 10, usedAt: 1 },
+    ]
+    expect(pickEvictions(items, 5)).toEqual(['sweep:a'])
+    expect(pickEvictions(items, 15)).toEqual(['sweep:a', 'sweep:b'])
+    expect(pickEvictions(items, 25)).toBeNull()
+  })
+
+  it('vượt giới hạn thì xoá lượt chạy dở cũ nhất, không đủ thì ném StorageFull mà không xoá gì', async () => {
+    const storage = new Storage(memoryStore(STORAGE_LIMIT_BYTES - 3000), counter())
+    await storage.load()
+    await storage.write('sweep', 'a', new Uint8Array(1000))
+    await storage.write('sweep', 'b', new Uint8Array(1000))
+    await storage.write('result', 'r', new Uint8Array(1500))
+    expect(storage.items.value.map((i) => i.id).sort()).toEqual(['result:r', 'sweep:b'])
+    const error = await storage.write('result', 'q', new Uint8Array(3000)).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(StorageFull)
+    expect((error as StorageFull).need).toBe(2500)
+    expect(storage.items.value.map((i) => i.id).sort()).toEqual(['result:r', 'sweep:b'])
+  })
+
+  it('ghi đè một mục không tính dung lượng cũ của nó', async () => {
+    const storage = new Storage(memoryStore(STORAGE_LIMIT_BYTES - 1500), counter())
+    await storage.write('result', 'r', new Uint8Array(1000))
+    await storage.write('result', 'r', new Uint8Array(1400))
+    expect(storage.items.value).toHaveLength(1)
+    expect(storage.items.value[0].bytes).toBe(1400)
+  })
+})
+
+describe('Planner.importResults', () => {
+  const exported = mergeResult(null, runWith(level6Layout, true))!
+
+  it('tính lại năng lượng, chỉ giữ proven khi năng lượng trong file khớp', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    const tampered: SavedResult = { ...exported, energy: 9999, centers: 1 }
+    expect(await planner.importResults(JSON.stringify(tampered))).toEqual({ imported: 1, skipped: 0 })
+    const [r] = planner.results.value
+    expect(r.energy).toBeCloseTo(1672, 6)
+    expect(r.centers).toBe(14)
+    expect(r.proven).toBe(false)
+    expect(await planner.importResults(JSON.stringify([exported]))).toEqual({ imported: 1, skipped: 0 })
+    expect(planner.results.value[0].proven).toBe(true)
+  })
+
+  it('bỏ qua bố cục sai bộ công trình hoặc nằm ngoài bản đồ', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    const missing = { ...exported, layout: { ...level6Layout, pieces: level6Layout.pieces.slice(1) } }
+    const outside = { ...exported, layout: { ...level6Layout, pieces: level6Layout.pieces.map((p) => ({ ...p, x: p.x + 40 })) } }
+    expect(await planner.importResults(JSON.stringify([missing, outside]))).toEqual({ imported: 0, skipped: 2 })
+    expect(planner.results.value).toHaveLength(0)
+  })
+})
+
+describe('Planner chạy trên nhóm worker', () => {
+  const pool = createPool()
+  afterAll(() => pool.terminate())
+
+  const waitFor = async (check: () => boolean, timeoutMs: number) => {
+    const deadline = Date.now() + timeoutMs
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error('Hết giờ chờ')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+
+  it('cấp 10 mặc định không có kết quả đã lưu thì lấy bố cục trong layouts/ và ghi 24 center ở 6690', async () => {
+    const planner = new Planner(new Storage(memoryStore()), poolExec(pool), WORKERS)
+    await planner.load()
+    await planner.start(defaultInput(10), 60_000)
+    await waitFor(() => planner.run.value?.status === 'done', 120_000)
+    await planner.flush()
+    const [r] = planner.results.value
+    expect(r.energy).toBeCloseTo(6690, 6)
+    expect(r.centers).toBe(24)
+    expect(r.centersProven).toBe(true)
+    expect(r.proven).toBe(true)
+  }, 180_000)
+
+  it('tạm dừng thì ghi bố cục tốt nhất, dừng xong ngay cả khi đang tạm dừng, lượt khác cấu hình sai thì không chạy', async () => {
+    const planner = new Planner(new Storage(memoryStore()), poolExec(pool), WORKERS)
+    await planner.load()
+    // Tạm dừng ngay khi có bố cục tốt nhất đầu tiên, trước khi lượt kịp chạm cận và xong.
+    const unsubscribe = planner.run.subscribe((run) => {
+      if (run?.best != null && run.status === 'running') planner.pause()
+    })
+    await planner.start(level6, 60_000)
+    await waitFor(() => planner.run.value?.status === 'paused', 120_000)
+    unsubscribe()
+    await planner.flush()
+    expect(planner.run.value?.status).toBe('paused')
+    expect(planner.results.value).toHaveLength(1)
+    await expect(planner.start({ ...level6, stage: 0 }, 60_000)).rejects.toThrow('cần đã qua')
+    expect(planner.run.value?.status).toBe('paused')
+    await planner.stop()
+    expect(planner.run.value?.status).toBe('stopped')
+  }, 180_000)
+})

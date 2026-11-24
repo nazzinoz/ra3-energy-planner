@@ -1,0 +1,439 @@
+// Bản TS của src/main/kotlin/ra3/Planner.kt: quản lý lượt chạy (chạy, tạm dừng, tiếp tục, dừng) và lưu bố cục tốt nhất
+// của mỗi cấu hình, khoá theo resultKey, cùng quy tắc ghi như saveResult. Khác bản Kotlin: lưu vào IndexedDB qua
+// Storage.ts thay cho .local/results/, đưa trạng thái cho giao diện qua signal thay cho SSE, nhận bố cục mồi từ trang
+// thay cho .local/seeds/, và lưu thêm trạng thái chạy dở của bước thử cách đặt amp để lần sau chạy tiếp từ đó.
+import { signal } from '@preact/signals'
+import { centerLowerBoundAt } from './Centers.ts'
+import type { SweepState } from './CenterSweep.ts'
+import type { Exec } from './Jobs.ts'
+import { parseInput, parseLayout } from './JsonCodec.ts'
+import {
+  ASSUMPTIONS,
+  BUILDING_BY_ID,
+  baseEnergyOf,
+  boardFor,
+  ceilingOf,
+  evaluateLayout,
+  fits,
+  layoutToText,
+  resultKey,
+  toPieces,
+  validateInput,
+  type BuildingInput,
+  type Evaluation,
+  type Input,
+  type Layout,
+} from './Model.ts'
+import { Cancelled, runSolver, SolverControl, type SolverMessage } from './Solver.ts'
+import { itemId, StorageFull, type Storage } from './Storage.ts'
+
+const EPS = 1e-9
+const DATA_SOURCE =
+  'Arknights CN gamedata (Kengxxiao/ArknightsGameData), topic sandbox_2; English names from ArknightsAssets/ArknightsGamedata'
+// Tăng khi đổi thuật toán của CenterSweep.ts làm trạng thái cũ không dùng lại được nữa.
+const SWEEP_STATE_VERSION = 1
+const SWEEP_SAVE_MS = 10_000
+
+const round6 = (x: number) => Math.round(x * 1e6) / 1e6
+
+export type RunStatus = 'running' | 'paused' | 'done' | 'stopped' | 'error'
+
+export interface BestLayout {
+  energy: number
+  layout: Layout
+  source: string
+  evaluation: Evaluation
+}
+
+export interface RunState {
+  key: string
+  input: Input
+  status: RunStatus
+  phase: string
+  progress: Record<string, number | boolean> | null
+  best: BestLayout | null
+  ceiling: number
+  baseEnergy: number
+  proven: boolean
+  provenBy: string | null
+  upperBound: number
+  upperBoundSource: string
+  boundTimedOut?: boolean
+  error?: string
+}
+
+// Cùng hình dạng với file trong .local/results/ của bản Kotlin, nên nhập được cả file đó.
+export interface SavedResult {
+  key: string
+  buildings: (BuildingInput & { name: string })[]
+  baseLevel: number
+  energy: number
+  baseEnergy: number
+  ceiling: number
+  upperBound: number
+  upperBoundSource: string
+  gap: number
+  proven: boolean
+  provenBy: string | null
+  centers: number
+  centersLowerBound: number
+  centersProven: boolean
+  layout: Layout
+  layoutText: string[]
+  search: { nodes: number; doneLog10: number | null; totalLog10: number | null }
+  assumptions: string[]
+  dataSource: string
+  updatedAt: string
+}
+
+interface StoredSweep {
+  version: number
+  state: SweepState
+}
+
+interface Current {
+  key: string
+  control: SolverControl
+  state: RunState
+  detached: boolean
+  task: Promise<void>
+  sweep: SweepState | null
+  sweepSaved: SweepState | null
+  sweepSavedAt: number
+  sweepTimer: ReturnType<typeof setTimeout> | null
+}
+
+// Bố cục của cấu hình mặc định trong layouts/, dùng làm bố cục mồi khi trang không có bố cục mồi user dán vào.
+const LAYOUT_FILES = import.meta.glob<{ levels: number[]; buildings: unknown; layout: unknown }>('../../layouts/*.json', {
+  eager: true,
+  import: 'default',
+})
+
+export function sampleLayout(key: string): Layout | null {
+  for (const name of Object.keys(LAYOUT_FILES).sort()) {
+    const file = LAYOUT_FILES[name]
+    try {
+      if (resultKey(parseInput({ baseLevel: file.levels[0], buildings: file.buildings })) === key) return parseLayout(file.layout)
+    } catch {
+      // File hỏng thì bỏ qua, như bản Kotlin.
+    }
+  }
+  return null
+}
+
+// Bố cục có đúng bộ công trình (loại và cấp) của cấu hình.
+export function samePieces(layout: Layout, input: Input): boolean {
+  const ofLayout = layout.pieces.map((p) => `${p.id}@${p.level}`).sort()
+  const ofInput = toPieces(input).map((p) => `${p.id}@${p.level}`).sort()
+  return ofLayout.length === ofInput.length && ofLayout.every((x, i) => x === ofInput[i])
+}
+
+function parseLayoutOrNull(element: unknown): Layout | null {
+  try {
+    return parseLayout(element)
+  } catch {
+    return null
+  }
+}
+
+export function newRunState(input: Input, saved: SavedResult | null): RunState {
+  const pieces = toPieces(input)
+  const ceiling = ceilingOf(pieces)
+  const savedProven = saved?.proven === true
+  return {
+    key: resultKey(input),
+    input,
+    status: 'running',
+    phase: 'seed',
+    progress: null,
+    best: null,
+    ceiling,
+    baseEnergy: baseEnergyOf(pieces),
+    proven: savedProven,
+    provenBy: savedProven ? saved.provenBy : null,
+    upperBound: savedProven ? saved.upperBound : ceiling,
+    upperBoundSource: savedProven ? saved.upperBoundSource : 'ceiling',
+  }
+}
+
+// Kết quả cần ghi khi lượt có trạng thái run, theo quy tắc của saveResult trong Planner.kt: không ghi đè kết quả đã lưu
+// có năng lượng cao hơn (trả về null), cùng năng lượng mà bố cục đã lưu ít center hơn thì giữ bố cục đã lưu, giữ cờ
+// proven nếu kết quả đã lưu đã chứng minh cùng mức năng lượng.
+export function mergeResult(previous: SavedResult | null, run: RunState, now: Date = new Date()): SavedResult | null {
+  const best = run.best
+  if (best === null) return null
+  const previousEnergy = previous?.energy ?? null
+  if (previousEnergy !== null && previousEnergy > best.energy + EPS) return null
+  let previousLayout = previous ? parseLayoutOrNull(previous.layout) : null
+  if (previousLayout !== null && !fits(previousLayout, boardFor(run.input.baseLevel))) previousLayout = null
+  const sameEnergy = previousEnergy !== null && Math.abs(previousEnergy - best.energy) < EPS
+  const layout = sameEnergy && previousLayout !== null && previousLayout.centers.length < best.layout.centers.length ? previousLayout : best.layout
+  const proven = run.proven || (previous?.proven === true && sameEnergy)
+  const provenBy = proven ? (run.provenBy ?? previous?.provenBy ?? null) : null
+  const centersLowerBound = centerLowerBoundAt(run.input, best.energy)
+  const progress = run.progress ?? {}
+  return {
+    key: run.key,
+    buildings: run.input.buildings.map((b) => ({ ...b, name: BUILDING_BY_ID.get(b.id)!.name })),
+    baseLevel: run.input.baseLevel,
+    energy: round6(best.energy),
+    baseEnergy: round6(run.baseEnergy),
+    ceiling: round6(run.ceiling),
+    upperBound: round6(run.upperBound),
+    upperBoundSource: run.upperBoundSource,
+    gap: round6(run.upperBound - best.energy),
+    proven,
+    provenBy,
+    centers: layout.centers.length,
+    centersLowerBound,
+    centersProven: evaluateLayout(layout).inactive === 0 && layout.centers.length === centersLowerBound,
+    layout,
+    layoutText: layoutToText(layout),
+    search: {
+      nodes: typeof progress.nodes === 'number' ? progress.nodes : 0,
+      doneLog10: typeof progress.doneLog === 'number' ? progress.doneLog : null,
+      totalLog10: typeof progress.totalLog === 'number' ? progress.totalLog : null,
+    },
+    assumptions: ASSUMPTIONS,
+    dataSource: DATA_SOURCE,
+    updatedAt: now.toISOString(),
+  }
+}
+
+const byLevelThenKey = (a: SavedResult, b: SavedResult) => a.baseLevel - b.baseLevel || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+
+export class Planner {
+  // Lượt đang chạy hoặc vừa xong; null khi chưa chạy lượt nào.
+  readonly run = signal<RunState | null>(null)
+  readonly results = signal<SavedResult[]>([])
+  // Số byte cần giải phóng khi lần ghi gần nhất vượt giới hạn mà không tự xoá đủ; null khi không vướng.
+  readonly storageFull = signal<number | null>(null)
+  private readonly storage: Storage
+  private readonly exec: Exec
+  private readonly parallelism: number
+  private current: Current | null = null
+  private queue: Promise<void> = Promise.resolve()
+
+  constructor(storage: Storage, exec: Exec, parallelism: number) {
+    this.storage = storage
+    this.exec = exec
+    this.parallelism = parallelism
+  }
+
+  async load() {
+    await this.storage.load()
+    this.results.value = (await this.storage.readAll<SavedResult>('result')).sort(byLevelThenKey)
+  }
+
+  // Chờ mọi lần ghi đã xếp hàng xong.
+  flush(): Promise<void> {
+    return this.queue
+  }
+
+  // Cấu hình không hợp lệ hoặc bố cục mồi không khớp bộ công trình thì ném lỗi, lượt đang chạy vẫn chạy tiếp.
+  async start(input: Input, sweepTimeLimitMs: number, seedLayout: Layout | null = null) {
+    const errors = validateInput(input)
+    if (errors.length > 0) throw new Error(errors.join('; '))
+    if (seedLayout !== null && !samePieces(seedLayout, input)) throw new Error('Bố cục mồi không có đúng bộ công trình của cấu hình')
+    await this.stop()
+    const key = resultKey(input)
+    const saved = (await this.storage.read<SavedResult>('result', key)) ?? null
+    const stored = await this.storage.read<StoredSweep>('sweep', key)
+    const current: Current = {
+      key,
+      control: new SolverControl(this.exec, this.parallelism),
+      state: newRunState(input, saved),
+      detached: false,
+      task: Promise.resolve(),
+      sweep: null,
+      sweepSaved: null,
+      sweepSavedAt: Date.now(),
+      sweepTimer: null,
+    }
+    this.current = current
+    this.run.value = current.state
+    current.task = runSolver(
+      input,
+      saved ? parseLayoutOrNull(saved.layout) : null,
+      current.control,
+      {
+        seedLayout: seedLayout ?? sampleLayout(key),
+        centerSweep: true,
+        sweepTimeLimitMs,
+        sweepState: stored?.version === SWEEP_STATE_VERSION ? stored.state : undefined,
+        onSweepState: (state) => this.onSweepState(current, state),
+      },
+      (message) => this.onMessage(current, message),
+    ).catch((error) => {
+      if (!(error instanceof Cancelled)) throw error
+    })
+  }
+
+  pause() {
+    const current = this.current
+    if (current === null || current.state.status !== 'running') return
+    current.control.pause()
+    this.update(current, { status: 'paused' })
+    this.saveSweep(current)
+    this.saveResult(current)
+  }
+
+  resume() {
+    const current = this.current
+    if (current === null || current.state.status !== 'paused') return
+    this.update(current, { status: 'running' })
+    current.control.resume()
+  }
+
+  async stop() {
+    const current = this.current
+    if (current === null || current.detached || (current.state.status !== 'running' && current.state.status !== 'paused')) return
+    current.detached = true
+    current.control.cancel()
+    await current.task
+    this.update(current, { status: 'stopped' })
+    this.saveSweep(current)
+    this.saveResult(current)
+    await this.flush()
+  }
+
+  // Xoá các mục user chọn, rồi ghi lại những gì lần trước không ghi được vì vượt giới hạn.
+  async removeItems(ids: string[]) {
+    await this.storage.remove(ids)
+    this.results.value = this.results.value.filter((r) => !ids.includes(itemId('result', r.key)))
+    if (this.storageFull.value === null) return
+    this.storageFull.value = null
+    const current = this.current
+    if (current === null) return
+    current.sweepSaved = null
+    this.saveSweep(current)
+    this.saveResult(current)
+  }
+
+  exportResults(): string {
+    return JSON.stringify(this.results.value, null, 2)
+  }
+
+  // Nhập một kết quả hoặc một mảng kết quả cùng dạng file xuất ra. Chỉ tin cấu hình và bố cục: năng lượng và khoá tính
+  // lại, cờ proven chỉ giữ khi năng lượng ghi trong file khớp năng lượng tính lại. Bỏ qua kết quả có cấu hình không hợp
+  // lệ hay bố cục không nằm gọn trên bản đồ, không khớp bộ công trình hoặc có refiner tắt.
+  async importResults(text: string): Promise<{ imported: number; skipped: number }> {
+    const json: unknown = JSON.parse(text)
+    let imported = 0
+    let skipped = 0
+    for (const raw of Array.isArray(json) ? json : [json]) {
+      const item = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+      const input = parseInput({ baseLevel: item.baseLevel, buildings: item.buildings })
+      const layout = parseLayoutOrNull(item.layout)
+      const evaluation = layout === null ? null : evaluateLayout(layout)
+      if (
+        layout === null ||
+        evaluation === null ||
+        validateInput(input).length > 0 ||
+        !samePieces(layout, input) ||
+        !fits(layout, boardFor(input.baseLevel)) ||
+        evaluation.inactive > 0
+      ) {
+        skipped++
+        continue
+      }
+      const claimed = typeof item.energy === 'number' && Math.abs(item.energy - evaluation.energy) < 1e-6 && item.proven === true
+      const state: RunState = {
+        ...newRunState(input, null),
+        status: 'done',
+        best: { energy: evaluation.energy, layout, source: 'import', evaluation },
+      }
+      if (claimed) {
+        state.proven = true
+        state.provenBy = typeof item.provenBy === 'string' ? item.provenBy : null
+        if (typeof item.upperBound === 'number') state.upperBound = item.upperBound
+        if (typeof item.upperBoundSource === 'string') state.upperBoundSource = item.upperBoundSource
+      }
+      const merged = mergeResult((await this.storage.read<SavedResult>('result', state.key)) ?? null, state)
+      if (merged !== null) await this.writeResult(merged)
+      imported++
+    }
+    return { imported, skipped }
+  }
+
+  private update(current: Current, patch: Partial<RunState>) {
+    current.state = { ...current.state, ...patch }
+    if (this.current === current) this.run.value = current.state
+  }
+
+  private onMessage(current: Current, message: SolverMessage) {
+    if (this.current !== current || current.detached) return
+    switch (message.type) {
+      case 'progress':
+        this.update(current, { phase: message.phase, progress: message.data })
+        break
+      case 'best':
+        this.update(current, {
+          best: { energy: message.energy, layout: message.layout, source: message.source, evaluation: evaluateLayout(message.layout) },
+        })
+        this.saveResult(current)
+        break
+      case 'bound':
+        this.update(current, { upperBound: message.upperBound, upperBoundSource: message.source, boundTimedOut: message.timedOut })
+        break
+      case 'done':
+        this.update(current, { status: 'done', proven: message.proven, provenBy: message.provenBy, upperBound: message.upperBound })
+        this.saveSweep(current)
+        this.saveResult(current)
+        this.enqueue(() => this.dropFinishedSweep(current))
+        break
+      case 'error':
+        this.update(current, { status: 'error', error: message.message })
+        break
+    }
+  }
+
+  // Ghi trạng thái chạy dở tối đa mỗi SWEEP_SAVE_MS một lần; trạng thái tới sớm hơn thì hẹn ghi bù khi đủ thời gian.
+  private onSweepState(current: Current, state: SweepState) {
+    current.sweep = state
+    const wait = current.sweepSavedAt + SWEEP_SAVE_MS - Date.now()
+    if (wait <= 0) this.saveSweep(current)
+    else if (current.sweepTimer === null) {
+      current.sweepTimer = setTimeout(() => {
+        current.sweepTimer = null
+        if (!current.detached) this.saveSweep(current)
+      }, wait)
+    }
+  }
+
+  private saveSweep(current: Current) {
+    const state = current.sweep
+    if (state === null || state === current.sweepSaved) return
+    current.sweepSaved = state
+    current.sweepSavedAt = Date.now()
+    this.enqueue(() => this.storage.write('sweep', current.key, { version: SWEEP_STATE_VERSION, state } satisfies StoredSweep))
+  }
+
+  // Lượt xong mà bố cục đã chạm cận dưới số center thì trạng thái chạy dở không còn dùng tới.
+  private async dropFinishedSweep(current: Current) {
+    const best = current.state.best
+    if (best === null || best.layout.centers.length > centerLowerBoundAt(current.state.input, best.energy)) return
+    await this.storage.remove([itemId('sweep', current.key)])
+  }
+
+  private saveResult(current: Current) {
+    this.enqueue(async () => {
+      const previous = (await this.storage.read<SavedResult>('result', current.key)) ?? null
+      const merged = mergeResult(previous, current.state)
+      if (merged !== null) await this.writeResult(merged)
+    })
+  }
+
+  private async writeResult(result: SavedResult) {
+    await this.storage.write('result', result.key, result)
+    this.results.value = [...this.results.value.filter((r) => r.key !== result.key), result].sort(byLevelThenKey)
+  }
+
+  // Các lần ghi chạy tuần tự. Vượt giới hạn thì báo qua storageFull; lỗi khác in ra console, lượt vẫn chạy tiếp.
+  private enqueue(write: () => Promise<void>) {
+    this.queue = this.queue.then(write).catch((error) => {
+      if (error instanceof StorageFull) this.storageFull.value = error.need
+      else console.error(error)
+    })
+  }
+}
