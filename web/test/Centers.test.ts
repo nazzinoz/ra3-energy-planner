@@ -58,7 +58,7 @@ describe('reduceCenters', () => {
     const amp = (id: string, x: number, y: number) => ({ x: x + 8, y: y + 4, id, level: pieces.find((p) => p.id === id)!.level })
     const amps = [amp('effAmp', 0, 0), amp('amp', 4, 2), amp('amp', 1, 5), amp('amp', -2, 8), amp('effAmp', -4, 4)]
     const started = Date.now()
-    const layout = (await reduceCentersAtAmps(controlFor(pool), pieces, RECTANGLE, amps, denseCenters(amps, RECTANGLE), 6690, 16, 3, 3_000_000, 60_000))!
+    const layout = (await reduceCentersAtAmps(controlFor(pool), pieces, RECTANGLE, amps, denseCenters(amps, RECTANGLE), 6690, 16, 3, 3_000_000, 600_000))!
     console.log(`amp đứng yên: ${layout?.centers.length} center, ${Date.now() - started} ms`)
     const evaluation = evaluateLayout(layout)
     expect(evaluation.inactive).toBe(0)

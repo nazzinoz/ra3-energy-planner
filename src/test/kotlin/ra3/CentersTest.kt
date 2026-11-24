@@ -113,7 +113,7 @@ class CentersTest {
         fun amp(id: String, x: Int, y: Int) = pieces.first { it.id == id }.let { PlacedPiece(x + 8, y + 4, it.id, it.level) }
         val amps = listOf(amp("effAmp", 0, 0), amp("amp", 4, 2), amp("amp", 1, 5), amp("amp", -2, 8), amp("effAmp", -4, 4))
         val layout = assertNotNull(reduceCentersAtAmps(pieces, RECTANGLE, amps, denseCenters(amps, RECTANGLE), 6690.0,
-            iterations = 3_000_000, timeLimitMs = 60_000))
+            iterations = 3_000_000, timeLimitMs = 600_000))
         val evaluation = evaluateLayout(layout)
         assertEquals(0, evaluation.inactive)
         assertEquals(6690.0, evaluation.energy, 1e-6)

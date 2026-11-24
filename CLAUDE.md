@@ -146,8 +146,10 @@ mồi" rồi chạy cấu hình đó; bố cục mồi ở toạ độ nào cũn
 (`fitToBoard`). Thư mục `.local/results/` trên máy này chứa kết quả do server Kotlin cũ ghi ra và không track trong
 git. Không xoá hay sửa tay file trong đó; muốn dùng thì nhập vào trang bằng nút "Nhập từ file".
 
-Chạy test nặng (`.\gradlew.bat test`, `Centers.test.ts`) trong môi trường của agent thì Claude Code có thể bị tắt vì máy
-thiếu RAM; mở cửa sổ riêng bằng `Start-Process pwsh -UseNewEnvironment` rồi ghi log ra file.
+Trước khi chạy việc nặng (`.\gradlew.bat test`, `npm --prefix web test`, `Centers.test.ts`, lệnh thí nghiệm dài), báo
+user tắt các app khác và chờ user xác nhận: máy bận thì các lượt anneal chạm giới hạn thời gian và test ra sai số center.
+Chạy test nặng trong môi trường của agent thì Claude Code có thể bị tắt vì máy thiếu RAM; mở cửa sổ riêng bằng
+`Start-Process pwsh -UseNewEnvironment` rồi ghi log ra file.
 
 Thời gian chạy và tốc độ đo được tuỳ vào máy, nên ghi ở `.local/measurements.md` của máy đó (kèm máy, ngày
 đo, commit), không ghi vào tài liệu có track trong git.
