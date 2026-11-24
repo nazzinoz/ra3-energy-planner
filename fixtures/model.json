@@ -1,0 +1,102 @@
+{
+  "boards": {
+    "openCounts": { "base2": 139, "base4": 255, "base6": 370, "base8": 478 },
+    "boardFor": { "2": "base2", "3": "base2", "4": "base4", "5": "base4", "6": "base6", "7": "base6", "8": "base8", "9": "base8", "10": "base8", "11": "base8", "12": "base8" }
+  },
+  "inputs": [
+    {
+      "note": "Dòng cùng loại, cùng cấp cộng lại; dòng số lượng 0 và id lạ bị bỏ; sắp theo thứ tự công trình rồi tới cấp; tổng các cấp tính chung khi so giới hạn.",
+      "raw": { "baseLevel": 10, "stage": 19, "buildings": [
+        { "id": "amp", "count": 1, "level": 5 }, { "id": "wood", "count": 3, "level": 5 }, { "id": "wood", "count": 8, "level": 2 },
+        { "id": "unknown", "count": 4, "level": 1 }, { "id": "wood", "count": 3, "level": 5 }, { "id": "stone", "count": 4, "level": 3 },
+        { "id": "amp", "count": 1, "level": 1 }, { "id": "iron", "count": 0, "level": 3 } ] },
+      "stage": 19,
+      "inputKey": "wood-8x2_wood-6x5_stone-4x3_amp-1x1_amp-1x5",
+      "resultKey": "wood-8x2_wood-6x5_stone-4x3_amp-1x1_amp-1x5_base8",
+      "errors": ["Wood Refiner: 14 cái, vượt giới hạn 12 của căn cứ cấp 10"]
+    },
+    {
+      "note": "Cấu hình mỗi loại một cấp.",
+      "raw": { "baseLevel": 6, "stage": 10, "buildings": [{ "id": "amp", "count": 1, "level": 1 }, { "id": "wood", "count": 3, "level": 1 }] },
+      "stage": 10, "inputKey": "wood-3x1_amp-1x1", "resultKey": "wood-3x1_amp-1x1_base6", "errors": []
+    },
+    {
+      "note": "Màn RA thiếu thì lấy màn bắt buộc của cấp căn cứ.",
+      "raw": { "baseLevel": 8, "buildings": [] },
+      "stage": 15, "inputKey": "empty", "resultKey": "empty_base8", "errors": []
+    },
+    {
+      "note": "Màn ghi rõ thì giữ nguyên, kể cả màn 0; màn thấp hơn màn bắt buộc chỉ báo đúng lỗi đó.",
+      "raw": { "baseLevel": 10, "stage": 0, "buildings": [{ "id": "wood", "count": 1, "level": 1 }] },
+      "stage": 0, "inputKey": "wood-1x1", "resultKey": "wood-1x1_base8", "errors": ["Căn cứ cấp 10 cần đã qua RA-19"]
+    },
+    {
+      "note": "Efficient Energy Amp mở khi qua RA-15; căn cứ cấp 6 mặc định mới qua RA-10.",
+      "raw": { "baseLevel": 6, "buildings": [{ "id": "effAmp", "count": 1, "level": 1 }] },
+      "stage": 10, "inputKey": "effAmp-1x1", "resultKey": "effAmp-1x1_base6", "errors": ["Efficient Energy Amp chưa mở bán (cần qua RA-15)"]
+    },
+    {
+      "note": "Iron Ore Refiner mở ở căn cứ cấp 5.",
+      "raw": { "baseLevel": 4, "buildings": [{ "id": "iron", "count": 1, "level": 1 }] },
+      "stage": 5, "inputKey": "iron-1x1", "resultKey": "iron-1x1_base4", "errors": ["Iron Ore Refiner chưa mở bán (cần căn cứ cấp 5)"]
+    },
+    {
+      "note": "Căn cứ cấp 8 chỉ nâng Wood Refiner tới cấp 4.",
+      "raw": { "baseLevel": 8, "buildings": [{ "id": "wood", "count": 1, "level": 5 }] },
+      "stage": 15, "inputKey": "wood-1x5", "resultKey": "wood-1x5_base8", "errors": ["Wood Refiner: căn cứ cấp 8 chỉ nâng được tới cấp 4"]
+    },
+    {
+      "note": "Giá trị vượt khoảng bị kẹp: căn cứ 1..12, màn 0..19, số lượng 0..99, cấp 1..5.",
+      "raw": { "baseLevel": 99, "stage": 25, "buildings": [{ "id": "wood", "count": 150, "level": 9 }] },
+      "stage": 19, "inputKey": "wood-99x5", "resultKey": "wood-99x5_base8", "errors": ["Wood Refiner: 99 cái, vượt giới hạn 12 của căn cứ cấp 12"]
+    },
+    {
+      "note": "JSON lạ: số ghi bằng chuỗi được đọc, số lẻ bị cắt phần thập phân, id không phải chuỗi, phần tử không phải object và số lượng không phải số bị bỏ.",
+      "raw": { "baseLevel": "7", "buildings": [
+        { "id": "stone", "count": " 3 ", "level": 2.9 }, { "id": 5, "count": 1, "level": 1 }, "wood", { "id": "iron", "count": true, "level": 1 } ] },
+      "stage": 10, "inputKey": "stone-3x2", "resultKey": "stone-3x2_base6", "errors": []
+    }
+  ],
+  "evaluations": [
+    {
+      "note": "Refiner được amp phủ, refiner thiếu center, refiner được amp hệ số lớn hơn phủ, refiner không amp nào phủ, refiner cần hai loại mà chỉ có một.",
+      "layout": {
+        "pieces": [
+          { "x": 1, "y": 1, "id": "wood", "level": 1 }, { "x": 2, "y": 1, "id": "amp", "level": 1 },
+          { "x": 5, "y": 5, "id": "stone", "level": 1 }, { "x": 10, "y": 10, "id": "wood", "level": 2 },
+          { "x": 12, "y": 10, "id": "effAmp", "level": 5 }, { "x": 20, "y": 15, "id": "wood", "level": 1 },
+          { "x": 20, "y": 5, "id": "woodStone", "level": 1 }
+        ],
+        "centers": [{ "x": 1, "y": 0, "type": 0 }, { "x": 10, "y": 11, "type": 0 }, { "x": 20, "y": 14, "type": 0 }, { "x": 20, "y": 4, "type": 0 }]
+      },
+      "energy": 60, "inactive": 2, "uncovered": 1,
+      "details": [
+        { "x": 1, "y": 1, "active": true, "factor": 1.2, "energy": 18 },
+        { "x": 5, "y": 5, "active": false, "factor": 1, "energy": 0 },
+        { "x": 10, "y": 10, "active": true, "factor": 1.5, "energy": 27 },
+        { "x": 20, "y": 15, "active": true, "factor": 1, "energy": 15 },
+        { "x": 20, "y": 5, "active": false, "factor": 1, "energy": 0 }
+      ]
+    }
+  ],
+  "layoutText": [
+    {
+      "layout": { "pieces": [{ "x": 1, "y": 1, "id": "wood", "level": 1 }, { "x": 2, "y": 1, "id": "amp", "level": 1 }], "centers": [{ "x": 1, "y": 0, "type": 0 }] },
+      "text": ["w  .", "W  A"]
+    }
+  ],
+  "fitToBoard": [
+    {
+      "note": "Bố cục nằm trên ô bị chặn được dời sang chỗ đặt được đầu tiên theo thứ tự duyệt.",
+      "baseLevel": 10,
+      "layout": { "pieces": [{ "x": 1, "y": 1, "id": "wood", "level": 1 }, { "x": 2, "y": 1, "id": "amp", "level": 1 }], "centers": [{ "x": 1, "y": 0, "type": 0 }] },
+      "fitted": { "pieces": [{ "x": 6, "y": 1, "id": "wood", "level": 1 }, { "x": 7, "y": 1, "id": "amp", "level": 1 }], "centers": [{ "x": 6, "y": 0, "type": 0 }] }
+    },
+    {
+      "note": "Khối 31 x 4 không nằm gọn: chỉ hàng 3 tới 5 trống hết cả hàng.",
+      "baseLevel": 10,
+      "fullRows": 4,
+      "fitted": null
+    }
+  ]
+}

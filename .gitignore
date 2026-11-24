@@ -5,3 +5,5 @@ build/
 *.iml
 out/
 .local/
+node_modules/
+web/dist/

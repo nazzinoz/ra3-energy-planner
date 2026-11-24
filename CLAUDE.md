@@ -6,6 +6,11 @@ Cách chạy, cấu trúc và lập luận chi tiết nằm ở `README.md`; fil
 
 ## Mô hình
 
+Số liệu công trình và bản đồ nằm ở `data/buildings.json` và `data/boards.json`; Gradle đưa `data/` vào classpath.
+App đang được chuyển thành web tĩnh viết bằng TypeScript ở `web/` (npm, Vite, vitest), chưa dùng được. `web/src/Model.ts`
+là bản port của `Model.kt`, cùng thứ tự hàm; sửa mô hình thì sửa cả hai, và `fixtures/model.json` cùng `layouts/`
+phải qua ở cả `FixtureTest` lẫn `npm --prefix web test`.
+
 Mọi tính toán đi qua một mô hình duy nhất trong `src/main/kotlin/ra3/Model.kt`; trang web lấy cách tính năng
 lượng từng refiner qua API, không tự tính. Trang chỉ tự kiểm tra cấu hình và vẽ bản đồ, nên `public/index.html` có bản chép
 số liệu công trình, bản đồ và các hàm kiểm tra (danh sách ở đầu `Model.kt`): sửa số liệu hay quy tắc kiểm tra bên nào
@@ -91,6 +96,7 @@ danh sách dưới. Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca n
 - Cấp 10 mặc định: anneal phải chạm mức trần 6690.
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54, 1672, 4212, 6690 ở ca nhỏ, cấp 6, cấp 8, cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
 - `BOARDS` phải có 139, 255, 370, 478 ô đặt được và lồng nhau; `fitToBoard` phải dời được bố cục lên ô đặt được mà giữ năng lượng.
+- Fixture dùng chung (`FixtureTest` và `web/test/Model.test.ts`, chạy bằng `npm --prefix web test`): bản Kotlin và bản TS phải cho cùng kết quả ở mọi ca của `fixtures/model.json` (chuẩn hoá và kiểm tra đầu vào kể cả câu báo lỗi, đánh giá bố cục, bản vẽ chữ, `fitToBoard`). Mỗi file trong `layouts/` phải khớp bộ công trình của cấu hình mặc định, đánh giá lại ra đúng năng lượng và số center đã ghi, không refiner nào tắt.
 - `packZones` phải dựng được bố cục hợp lệ, nằm gọn trên bản đồ của cấp căn cứ, ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
 - Cùng loại mà khác cấp (8 Wood Refiner cấp 2, 6 Wood Refiner cấp 5, 4 Stone Refiner cấp 3, một Energy Amp cấp 1 và một Energy Amp cấp 5): cận `zone-capacity` và `packZones` phải ra 622,8, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. `normalizeInput` phải gộp các dòng cùng loại, cùng cấp và giữ nguyên key của cấu hình mỗi loại một cấp. Thiếu màn RA thì lấy `defaultStage`.
 - `validateInput` phải nhận cấu hình trang tự điền ở mọi cấp căn cứ 2 tới 12, và chặn màn RA thấp hơn `defaultStage` (chỉ báo đúng lỗi đó), công trình chưa mở bán, tổng số lượng một loại vượt giới hạn (tính chung mọi cấp), cấp vượt cấp tối đa của căn cứ.

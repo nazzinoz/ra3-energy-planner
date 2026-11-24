@@ -1,15 +1,22 @@
 // Mô hình dùng chung cho server và solver: dữ liệu công trình năng lượng của New R.I (RA3), giá trị mặc định
 // theo cấp căn cứ và cách tính năng lượng của một bố cục.
 //
-// Số liệu lấy từ data bản CN của Arknights, chủ đề sandbox_2 (Relaunch Anchor): sandbox_perm_table.json
-// (giá, giới hạn đặt, điều kiện nâng cấp), skill_table.json (năng lượng, hệ số amp), range_table.json
-// (phạm vi). Tên công trình theo bản Global.
+// Số liệu công trình và bản đồ nằm ở data/buildings.json và data/boards.json, dùng chung với web/src/Model.ts;
+// Gradle đưa data/ vào classpath. Số liệu lấy từ data bản CN của Arknights, chủ đề sandbox_2 (Relaunch Anchor):
+// sandbox_perm_table.json (giá, giới hạn đặt, điều kiện nâng cấp), skill_table.json (năng lượng, hệ số amp),
+// range_table.json (phạm vi). Tên công trình theo bản Global.
 //
-// Trang web (public/index.html) có bản chép của BUILDINGS, STAGE_REQUIRED_FOR_LEVEL, kích thước lưới, BOARDS, các
-// hàm defaultStage, deployLimit, maxBuildingLevel, isUnlocked, boardFor và validateInput: sửa bên nào thì sửa cả
-// bên kia.
+// web/src/Model.ts là bản TS của file này, cùng thứ tự hàm; fixtures/model.json kiểm tra hai bản cho cùng kết quả.
+// Trang web cũ (public/index.html) có bản chép của số liệu công trình, kích thước lưới, bản đồ, các hàm defaultStage,
+// deployLimit, maxBuildingLevel, isUnlocked, boardFor và validateInput: sửa bên nào thì sửa cả bên kia.
 package ra3
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -34,92 +41,13 @@ class Board(val name: String, rows: List<String>) {
     fun isOpen(x: Int, y: Int): Boolean = x in 0 until GRID_WIDTH && y in 0 until GRID_HEIGHT && open[y * GRID_WIDTH + x]
 }
 
-val BOARDS = listOf(
-    Board("base2", listOf(
-        "###############.............###",
-        "###############.............###",
-        "###############.............###",
-        "###############................",
-        "###############................",
-        "###############................",
-        "###############.###............",
-        "###############.###............",
-        "###################............",
-        "#################..............",
-        "###############################",
-        "###############################",
-        "###############################",
-        "###############################",
-        "###############################",
-        "###############################",
-        "###############################",
-        "###############################",
-        "###############################",
-    )),
-    Board("base4", listOf(
-        "###############.............###",
-        "###############.............###",
-        "###############.............###",
-        "###############................",
-        "###############................",
-        "###############................",
-        "###############.###............",
-        "###############.###............",
-        "###################............",
-        "#################..............",
-        "###################............",
-        "###############.###............",
-        "###############.###............",
-        "###############................",
-        "###############................",
-        "###############................",
-        "###############..........######",
-        "###############..........######",
-        "###############..........######",
-    )),
-    Board("base6", listOf(
-        "###############.............###",
-        "###############.............###",
-        "###############.............###",
-        "###############................",
-        "###############................",
-        "###############................",
-        "###############.###............",
-        "###############.###............",
-        "###################............",
-        "..............###..............",
-        "............#######............",
-        "............###.###............",
-        "............###.###............",
-        "...............................",
-        "#####..........................",
-        "#####..........................",
-        "#####....................######",
-        "#####....................######",
-        "#####....................######",
-    )),
-    Board("base8", listOf(
-        "######......................###",
-        "######......................###",
-        "######......................###",
-        "...............................",
-        "...............................",
-        "...............................",
-        "............###.###............",
-        "............###.###............",
-        "............#######............",
-        "..............###..............",
-        "............#######............",
-        "............###.###............",
-        "............###.###............",
-        "...............................",
-        "#####..........................",
-        "#####..........................",
-        "#####....................######",
-        "#####....................######",
-        "#####....................######",
-    )),
-)
+private fun loadData(name: String): JsonElement =
+    compactJson.parseToJsonElement(Board::class.java.getResource("/$name")!!.readText())
+
+val BOARDS: List<Board> = loadData("boards.json").jsonArray.map { element ->
+    val b = element.jsonObject
+    Board(b.string("name")!!, b["rows"]!!.jsonArray.map { it.jsonPrimitive.content })
+}
 
 // Lưới chữ nhật đặt được mọi ô. Không phải bản đồ trong game: src/experiments dùng nó làm relaxation, vì bố cục
 // trên bản đồ thật nào cũng là bố cục trên lưới này, nên cận dưới chứng minh trên lưới này đúng với mọi bản đồ.
@@ -160,26 +88,27 @@ class Building(
     val needMask: Int = needs.fold(0) { mask, type -> mask or (1 shl type) }
 }
 
-private fun values(vararg v: Number) = v.map { it.toDouble() }
+private val BUILDING_DATA = loadData("buildings.json").jsonObject
 
-val BUILDINGS = listOf(
-    Building("wood", Kind.REFINER, "Wood Refiner", "W ", listOf(0),
-        values(15, 18, 21, 24, 30), Unlock(stage = 3), listOf(4, 6, 8, 10), listOf(2 to 4, 4 to 8, 6 to 12)),
-    Building("stone", Kind.REFINER, "Stone Refiner", "S ", listOf(1),
-        values(22, 27, 30, 38, 45), Unlock(level = 4), listOf(4, 6, 8, 10), listOf(4 to 4, 6 to 8, 8 to 12)),
-    Building("iron", Kind.REFINER, "Iron Ore Refiner", "I ", listOf(2),
-        values(30, 36, 42, 48, 60), Unlock(level = 5), listOf(5, 6, 8, 10), listOf(5 to 4, 6 to 8, 8 to 12)),
-    Building("woodStone", Kind.REFINER, "Wood-Stone Refiner", "WS", listOf(0, 1),
-        values(38, 45, 54, 68, 85), Unlock(level = 6), listOf(6, 6, 8, 10), listOf(6 to 4, 8 to 6, 10 to 8)),
-    Building("stoneIron", Kind.REFINER, "Stone-Iron Refiner", "SI", listOf(1, 2),
-        values(60, 68, 82, 98, 120), Unlock(level = 6), listOf(6, 6, 8, 10), listOf(6 to 4, 8 to 6, 10 to 8)),
-    Building("efficient", Kind.REFINER, "Efficient Refiner", "E ", listOf(0, 1, 2),
-        values(75, 90, 105, 120, 150), Unlock(level = 7), listOf(7, 7, 8, 10), listOf(7 to 4, 8 to 6, 10 to 8)),
-    Building("amp", Kind.AMP, "Energy Amp", "A ", emptyList(),
-        values(1.2, 1.25, 1.3, 1.4, 1.5), Unlock(stage = 8), listOf(5, 6, 8, 10), listOf(2 to 1, 6 to 2, 8 to 3), radius = 2),
-    Building("effAmp", Kind.AMP, "Efficient Energy Amp", "A+", emptyList(),
-        values(1.2, 1.25, 1.3, 1.4, 1.5), Unlock(stage = 15), listOf(8, 8, 8, 10), listOf(2 to 1, 10 to 2), radius = 3),
-)
+private fun JsonElement.pairs(): List<Pair<Int, Int>> =
+    jsonArray.map { val p = it.jsonArray; p[0].jsonPrimitive.int to p[1].jsonPrimitive.int }
+
+val BUILDINGS: List<Building> = BUILDING_DATA["buildings"]!!.jsonArray.map { element ->
+    val b = element.jsonObject
+    val buy = b["buy"]!!.jsonObject
+    Building(
+        id = b.string("id")!!,
+        kind = Kind.valueOf(b.string("kind")!!.uppercase()),
+        name = b.string("name")!!,
+        token = b.string("token")!!,
+        needs = b["needs"]!!.jsonArray.map { it.jsonPrimitive.int },
+        values = b["values"]!!.jsonArray.map { it.jsonPrimitive.double },
+        buy = Unlock(buy.double("level")?.toInt(), buy.double("stage")?.toInt()),
+        upgradeAt = b["upgradeAt"]!!.jsonArray.map { it.jsonPrimitive.int },
+        limits = b["limits"]!!.pairs(),
+        radius = b.double("radius")?.toInt() ?: 0,
+    )
+}
 val BUILDING_BY_ID: Map<String, Building> = BUILDINGS.associateBy { it.id }
 
 // Các giả định của mô hình, ghi kèm mọi kết quả lưu ra file.
@@ -192,7 +121,7 @@ val ASSUMPTIONS = listOf(
 )
 
 // Màn RA bắt buộc phải qua để lên các cấp căn cứ này (basementUpdateDatas).
-private val STAGE_REQUIRED_FOR_LEVEL = listOf(4 to 5, 6 to 10, 8 to 15, 10 to 19)
+private val STAGE_REQUIRED_FOR_LEVEL = BUILDING_DATA["stageRequiredForLevel"]!!.pairs()
 
 fun defaultStage(baseLevel: Int): Int {
     var stage = 3
