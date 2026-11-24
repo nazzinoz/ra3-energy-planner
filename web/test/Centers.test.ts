@@ -1,10 +1,10 @@
 // Các ca về số center của mục Kiểm tra sau khi sửa solver trong CLAUDE.md, cho bản TS; giống CentersTest.kt.
 import { describe, expect, it } from 'vitest'
-import { minimizeCenters } from '../src/Centers'
-import { denseCenters, reduceCenters, reduceCentersAtAmps } from '../src/CenterReduce'
-import { RECTANGLE, boardFor, evaluateLayout, fits, toPieces, type Layout } from '../src/Model'
-import { packZones } from '../src/ZonePack'
-import { defaultInput } from './helpers'
+import { minimizeCenters } from '../src/Centers.ts'
+import { denseCenters, reduceCenters, reduceCentersAtAmps } from '../src/CenterReduce.ts'
+import { RECTANGLE, boardFor, evaluateLayout, fits, toPieces, type Layout } from '../src/Model.ts'
+import { packZones } from '../src/ZonePack.ts'
+import { defaultInput } from './helpers.ts'
 
 const distinctCells = (layout: Layout) => {
   const cells = [...layout.pieces, ...layout.centers].map((p) => `${p.x},${p.y}`)

@@ -1,18 +1,18 @@
 // Các ca của mục Kiểm tra sau khi sửa solver trong CLAUDE.md, cho bản TS. Phần cận và packZones lấy từ
 // fixtures/solver.json, dùng chung với src/test/kotlin/ra3/FixtureTest.kt.
 import { describe, expect, it } from 'vitest'
-import fixture from '../../fixtures/solver.json'
-import { AmpConfigEnumerator, canonicalKey } from '../src/AmpConfigs'
-import { AmpFilter } from '../src/AmpFilter'
-import { annealLayout } from '../src/Anneal'
-import { centerLowerBound, centerLowerBoundAt, minimizeCenters } from '../src/Centers'
-import { FullZoneFilter } from '../src/FullZoneFilter'
-import { parseInput, parseLayout } from '../src/JsonCodec'
-import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, toPieces, type Input, type Piece } from '../src/Model'
-import { Search } from '../src/Search'
-import { zoneSplitBound } from '../src/ZoneBound'
-import { coveredAtBound, packZones, zoneCapacity, zoneCapacityBound } from '../src/ZonePack'
-import { defaultInput } from './helpers'
+import fixture from '../../fixtures/solver.json' with { type: 'json' }
+import { AmpConfigEnumerator, canonicalKey } from '../src/AmpConfigs.ts'
+import { AmpFilter } from '../src/AmpFilter.ts'
+import { annealLayout } from '../src/Anneal.ts'
+import { centerLowerBound, centerLowerBoundAt, minimizeCenters } from '../src/Centers.ts'
+import { FullZoneFilter } from '../src/FullZoneFilter.ts'
+import { parseInput, parseLayout } from '../src/JsonCodec.ts'
+import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, toPieces, type Input, type Piece } from '../src/Model.ts'
+import { Search } from '../src/Search.ts'
+import { zoneSplitBound } from '../src/ZoneBound.ts'
+import { coveredAtBound, packZones, zoneCapacity, zoneCapacityBound } from '../src/ZonePack.ts'
+import { defaultInput } from './helpers.ts'
 
 interface FixtureCase {
   note: string
