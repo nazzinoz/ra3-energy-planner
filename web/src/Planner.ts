@@ -1,7 +1,6 @@
-// Bản TS của src/main/kotlin/ra3/Planner.kt: quản lý lượt chạy (chạy, tạm dừng, tiếp tục, dừng) và lưu bố cục tốt nhất
-// của mỗi cấu hình, khoá theo resultKey, cùng quy tắc ghi như saveResult. Khác bản Kotlin: lưu vào IndexedDB qua
-// Storage.ts thay cho .local/results/, đưa trạng thái cho giao diện qua signal thay cho SSE, nhận bố cục mồi từ trang
-// thay cho .local/seeds/, và lưu thêm trạng thái chạy dở của bước thử cách đặt amp để lần sau chạy tiếp từ đó.
+// Quản lý lượt chạy (chạy, tạm dừng, tiếp tục, dừng) và lưu bố cục tốt nhất của mỗi cấu hình vào IndexedDB qua
+// Storage.ts, khoá theo resultKey. Quy tắc ghi nằm ở mergeResult. Trạng thái đưa cho giao diện qua signal, bố cục mồi
+// nhận từ trang, và trạng thái chạy dở của bước thử cách đặt amp được lưu để lần sau chạy tiếp từ đó.
 import { signal } from '@preact/signals'
 import { centerLowerBoundAt } from './Centers.ts'
 import type { SweepState } from './CenterSweep.ts'
@@ -62,7 +61,7 @@ export interface RunState {
   error?: string
 }
 
-// Cùng hình dạng với file trong .local/results/ của bản Kotlin, nên nhập được cả file đó.
+// Cùng hình dạng với file kết quả trong .local/results/ mà server Kotlin cũ ghi ra, nên nhập được cả file đó.
 export interface SavedResult {
   key: string
   buildings: (BuildingInput & { name: string })[]
@@ -115,7 +114,7 @@ export function sampleLayout(key: string): Layout | null {
     try {
       if (resultKey(parseInput({ baseLevel: file.levels[0], buildings: file.buildings })) === key) return parseLayout(file.layout)
     } catch {
-      // File hỏng thì bỏ qua, như bản Kotlin.
+      // File hỏng thì bỏ qua.
     }
   }
   return null
@@ -156,7 +155,7 @@ export function newRunState(input: Input, saved: SavedResult | null): RunState {
   }
 }
 
-// Kết quả cần ghi khi lượt có trạng thái run, theo quy tắc của saveResult trong Planner.kt: không ghi đè kết quả đã lưu
+// Kết quả cần ghi khi lượt có trạng thái run: không ghi đè kết quả đã lưu
 // có năng lượng cao hơn (trả về null), cùng năng lượng mà bố cục đã lưu ít center hơn thì giữ bố cục đã lưu, giữ cờ
 // proven nếu kết quả đã lưu đã chứng minh cùng mức năng lượng.
 export function mergeResult(previous: SavedResult | null, run: RunState, now: Date = new Date()): SavedResult | null {

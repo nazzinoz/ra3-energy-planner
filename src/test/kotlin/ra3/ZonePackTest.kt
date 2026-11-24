@@ -86,13 +86,6 @@ class ZonePackTest {
         assertEquals(pieces.size, layout.pieces.size)
         assertEquals(0, evaluation.inactive)
         assertEquals(622.8, evaluation.energy, 1e-9)
-
-        val messages = ArrayList<SolverMessage>()
-        runSolver(input, null, SolverControl()) { messages.add(it) }
-        val done = messages.filterIsInstance<SolverMessage.Done>().single()
-        assertTrue(done.proven)
-        assertEquals("zone-capacity", done.provenBy)
-        assertEquals(622.8, messages.filterIsInstance<SolverMessage.Best>().last().energy, 1e-9)
     }
 
     // Hai Energy Amp khác hệ số (cấp 1 và cấp 3) ở căn cứ cấp 6, Wood Refiner trộn cấp 2 và cấp 3. Chỉ xét sức
@@ -113,12 +106,6 @@ class ZonePackTest {
         val evaluation = evaluateLayout(layout)
         assertEquals(0, evaluation.inactive)
         assertEquals(1608.4, evaluation.energy, 1e-9)
-
-        val messages = ArrayList<SolverMessage>()
-        runSolver(input, null, SolverControl()) { messages.add(it) }
-        val done = messages.filterIsInstance<SolverMessage.Done>().single()
-        assertTrue(done.proven)
-        assertEquals("zone-capacity", done.provenBy)
     }
 
     // coveredAtBound: cấp 8 bỏ đúng 4 Wood Refiner và mọi vùng đầy, cấp 10 giữ mọi refiner; năng lượng bằng cận
@@ -167,7 +154,7 @@ class ZonePackTest {
         assertEquals(listOf(5), coverCeiling.amps.map { it.level })
     }
 
-    // Cấu hình 6510: chỉ vùng Efficient Energy Amp phải đầy. Cách đặt amp của bố cục 32 center server tìm ra phải qua
+    // Cấu hình 6510: chỉ vùng Efficient Energy Amp phải đầy. Cách đặt amp của bố cục 32 center đã tìm ra phải qua
     // bộ lọc ở 32; hai vùng Efficient Energy Amp chồng lên nhau thì không thể cùng đầy.
     @Test
     fun fullZoneFilterWithSomeZonesFull() {
@@ -191,22 +178,5 @@ class ZonePackTest {
         val cover = assertNotNull(coveredAtBound(pieces))
         assertEquals(mapOf("wood" to 6, "stone" to 3), cover.refiners.groupingBy { it.id }.eachCount())
         assertTrue(!cover.fullZones)
-    }
-
-    // Cả lượt chạy cấp 8 không có kết quả đã lưu: phải kết thúc ngay ở bước dựng bố cục, chứng minh 4212.
-    @Test
-    fun level8RunIsProvenByZoneCapacity() {
-        val stage = defaultStage(8)
-        val buildings = BUILDINGS.filter { isUnlocked(it, 8, stage) }
-            .map { BuildingInput(it.id, deployLimit(it, 8), maxBuildingLevel(it, 8)) }
-        val messages = ArrayList<SolverMessage>()
-        runSolver(Input(8, stage, buildings), null, SolverControl()) { messages.add(it) }
-        val done = messages.filterIsInstance<SolverMessage.Done>().single()
-        val best = messages.filterIsInstance<SolverMessage.Best>().last()
-        assertTrue(done.proven)
-        assertEquals("zone-capacity", done.provenBy)
-        assertEquals(4212.0, done.upperBound, 1e-9)
-        assertEquals(4212.0, best.energy, 1e-9)
-        assertEquals("zone-pack", best.source)
     }
 }

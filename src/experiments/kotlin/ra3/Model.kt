@@ -1,4 +1,4 @@
-// Mô hình dùng chung cho server và solver: dữ liệu công trình năng lượng của New R.I (RA3), giá trị mặc định
+// Mô hình dùng chung cho mọi tính toán: dữ liệu công trình năng lượng của New R.I (RA3), giá trị mặc định
 // theo cấp căn cứ và cách tính năng lượng của một bố cục.
 //
 // Số liệu công trình và bản đồ nằm ở data/buildings.json và data/boards.json, dùng chung với web/src/Model.ts;
@@ -7,8 +7,6 @@
 // range_table.json (phạm vi). Tên công trình theo bản Global.
 //
 // web/src/Model.ts là bản TS của file này, cùng thứ tự hàm; fixtures/model.json kiểm tra hai bản cho cùng kết quả.
-// Trang web cũ (public/index.html) có bản chép của số liệu công trình, kích thước lưới, bản đồ, các hàm defaultStage,
-// deployLimit, maxBuildingLevel, isUnlocked, boardFor và validateInput: sửa bên nào thì sửa cả bên kia.
 package ra3
 
 import kotlinx.serialization.json.JsonElement
@@ -178,8 +176,7 @@ class InvalidInputException(message: String) : Exception(message)
 // Lỗi khiến cấu hình không đặt được trong game: màn RA thấp hơn màn bắt buộc của cấp căn cứ, công trình chưa
 // mở bán, tổng số lượng một loại vượt giới hạn đặt, hoặc cấp vượt cấp tối đa của căn cứ. Danh sách rỗng là hợp
 // lệ. Màn RA sai thì chỉ báo lỗi đó, vì điều kiện mở bán tính theo màn. normalizeInput không gọi hàm này, vì
-// test cần cả cấu hình vượt giới hạn. Trang có bản chép bằng JS (validate trong public/index.html), kể cả câu
-// báo lỗi: sửa quy tắc ở bên nào thì sửa cả bên kia.
+// test cần cả cấu hình vượt giới hạn.
 fun validateInput(input: Input): List<String> {
     val requiredStage = defaultStage(input.baseLevel)
     if (input.stage < requiredStage) return listOf("Căn cứ cấp ${input.baseLevel} cần đã qua RA-$requiredStage")

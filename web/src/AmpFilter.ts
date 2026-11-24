@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/AmpFilter.kt: điều kiện cần, tính nhanh, để một cách đặt amp có bố cục với mọi refiner
+// Bản TS của src/experiments/kotlin/ra3/AmpFilter.kt: điều kiện cần, tính nhanh, để một cách đặt amp có bố cục với mọi refiner
 // nằm trong vùng amp và dùng không quá maxCenters center. Lập luận (ô dùng được, g(c), budget, ô G0, ô xấu) ghi ở
 // AmpFilter.kt.
 import type { AmpSpot } from './AmpConfigs.ts'

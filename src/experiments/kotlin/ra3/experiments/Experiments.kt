@@ -9,19 +9,16 @@
 //   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
-//   .\gradlew.bat experiment --args="layouts"
-//
-// layouts: sinh layouts/ từ kết quả đã lưu của cấu hình mặc định mọi cấp căn cứ (Layouts.kt).
 //
 // sweepprofile: đo thời gian và số cách qua từng bộ lọc của sweep.
 //
-// centersweep, ampreduce: thử bước giảm center của server (CenterSweep.kt) mà không qua server. sweeprank: cách đặt
+// centersweep, ampreduce: thử bước giảm center (CenterSweep.kt, bản TS chạy trên trang). sweeprank: cách đặt
 // amp khả thi đứng hạng mấy trong thứ tự thử của bước đó ở cấp 10.
 //
 // fixed: số center ít nhất ở năng lượng tối ưu với amp đặt cố định (FixedAmps.kt), in bố cục tìm được và ghi ra file
 // nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), README mục Số center ít nhất. <cấu hình> của hai lệnh
 // này là một cấp căn cứ (cấu hình mặc định của cấp đó) hoặc đường dẫn tới file JSON có baseLevel và buildings, ví dụ
-// file kết quả trong .local/results/; file có energy thì năng lượng đó phải bằng cận của coveredAtBound.
+// một kết quả xuất từ trang; file có energy thì năng lượng đó phải bằng cận của coveredAtBound.
 //
 // free: tìm bố cục ít center nhất của cấu hình mặc định một cấp, năng lượng không thấp hơn mốc, trên cửa sổ
 // rộng x cao với amp đặt tự do. Kết quả là một bố cục có thật (kiểm tra lại bằng evaluateLayout), nhưng cận
@@ -90,7 +87,6 @@ fun main(args: Array<String>) {
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
-        "layouts" -> layoutsMain()
         else -> println("lệnh không có, xem đầu file Experiments.kt")
     }
 }
@@ -266,7 +262,7 @@ private fun sweepProfileMain(args: List<String>) {
 }
 
 // centersweep <cấp> [noreduce]: cấu hình mặc định, packZones rồi reduceCenters rồi sweepCenters trên bản đồ của cấp căn cứ
-// như server làm khi không có kết quả đã lưu, in tiến độ và thời gian từng bước.
+// như trang làm khi không có kết quả đã lưu, in tiến độ và thời gian từng bước.
 private fun centerSweepMain(args: List<String>) {
     val baseLevel = args[0].toInt()
     val stage = defaultStage(baseLevel)
@@ -426,7 +422,7 @@ private fun ampReduceMain(args: List<String>) {
         val evaluation = evaluateLayout(layout)
         println("seed $seed: ${layout.centers.size} center, năng lượng ${evaluation.energy}, refiner tắt ${evaluation.inactive}, %.1fs".format(seconds))
         if (seeds == 1) layoutToText(layout).forEach(::println)
-        // out=<file>: ghi bố cục dạng bố cục mồi {"layout": ...} cho .local/seeds/.
+        // out=<file>: ghi bố cục dạng bố cục mồi {"layout": ...}, dán vào ô Bố cục mồi của trang.
         args.firstOrNull { it.startsWith("out=") }?.let { arg ->
             val json = buildString {
                 append("{\"layout\":{\"pieces\":[")
@@ -446,7 +442,7 @@ private fun ampReduceMain(args: List<String>) {
 // giảm dần như placeOnBoard, rồi chạy reduceCentersAtAmps như ampreduce ở từng chỗ, mỗi seed một lượt. Kết quả từng
 // chỗ ghi dần vào .local/placesweep-<cấp>-<cách đặt>.txt (số ô, chỗ đặt, số center của từng seed, x nếu không ra bố cục
 // đạt mốc); chạy lại thì bỏ qua những chỗ đã có trong file. top=: chỉ xét chừng ấy chỗ đầu. stop=: chỗ nào ra không
-// quá số center này thì ghi bố cục ra file .json cùng tên, dạng bố cục mồi cho .local/seeds/, rồi dừng.
+// quá số center này thì ghi bố cục ra file .json cùng tên, dạng bố cục mồi cho trang, rồi dừng.
 private fun placeSweepMain(args: List<String>) {
     val baseLevel = args[0].toInt()
     val target = args[1].toDouble()

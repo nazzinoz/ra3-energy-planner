@@ -7,9 +7,6 @@ cần để lên cấp căn cứ đó. Các cấp căn cứ có cùng cấu hìn
 Năng lượng của bố cục nào cũng đã được chứng minh là tối ưu. Dòng nào trong bảng ghi "ít nhất" thì số process
 center ở dòng đó cũng đã được chứng minh là ít nhất.
 
-Các file trong thư mục này do lệnh `.\gradlew.bat experiment --args="layouts"` sinh ra từ `.local/results/`,
-nên chỗ nào sửa tay thì lần chạy sau sẽ bị ghi đè.
-
 | Cấp căn cứ | Năng lượng | Process center | File |
 | --- | --- | --- | --- |
 | 2, 3 | 60 | 1, ít nhất | [level-02-03.json](level-02-03.json) |

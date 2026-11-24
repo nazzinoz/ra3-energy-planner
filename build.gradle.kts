@@ -1,47 +1,35 @@
 plugins {
     kotlin("jvm") version "2.3.10"
-    application
 }
 
 repositories {
     mavenCentral()
 }
 
-val ktorVersion = "3.4.2"
-
-// Thí nghiệm dùng OR-Tools CP-SAT (src/experiments), tách khỏi server để server không phải mang dependency này.
-// Số liệu công trình và bản đồ (data/) dùng chung với web/, Model.kt đọc từ classpath.
+// Toàn bộ code Kotlin nằm ở src/experiments: mô hình, các cận và thí nghiệm dùng OR-Tools CP-SAT. Test chạy trên
+// cùng code đó. Số liệu công trình và bản đồ (data/) dùng chung với web/, Model.kt đọc từ classpath.
 sourceSets {
-    main {
+    create("experiments") {
         resources.srcDir("data")
     }
-    create("experiments") {
-        compileClasspath += sourceSets.main.get().output
-        runtimeClasspath += sourceSets.main.get().output
+    test {
+        compileClasspath += sourceSets["experiments"].output
+        runtimeClasspath += sourceSets["experiments"].output
     }
 }
 val experimentsImplementation by configurations.getting {
     extendsFrom(configurations.implementation.get())
 }
+configurations.testImplementation {
+    extendsFrom(experimentsImplementation)
+}
 
 dependencies {
     experimentsImplementation("com.google.ortools:ortools-java:9.12.4544")
-
-    implementation("io.ktor:ktor-server-core:$ktorVersion")
-    implementation("io.ktor:ktor-server-cio:$ktorVersion")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
-    runtimeOnly("org.slf4j:slf4j-simple:2.0.17")
 
     testImplementation(kotlin("test"))
-}
-
-application {
-    mainClass = "ra3.ServerKt"
-}
-
-// Server đọc public/ và ghi .local/results/ theo đường dẫn tương đối với thư mục project.
-tasks.named<JavaExec>("run") {
-    workingDir = projectDir
 }
 
 // .\gradlew.bat experiment --args="..." (cách dùng ở src/experiments/kotlin/ra3/experiments/Experiments.kt)

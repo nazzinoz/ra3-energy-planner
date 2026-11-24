@@ -1,4 +1,4 @@
-// Planner.ts và Storage.ts: quy tắc ghi kết quả như PlannerTest bên Kotlin, giới hạn dung lượng, nhập kết quả, và các
+// Planner.ts và Storage.ts: quy tắc ghi kết quả, giới hạn dung lượng, nhập kết quả, và các
 // lượt chạy thật trên nhóm worker. IndexedDB thay bằng một kho trong bộ nhớ cùng interface.
 import { afterAll, describe, expect, it } from 'vitest'
 import { localExec, poolExec } from '../src/Jobs.ts'

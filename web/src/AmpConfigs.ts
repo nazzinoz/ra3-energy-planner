@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/AmpConfigs.kt: liệt kê mọi cách đặt tương đối của các amp mà vùng amp liên thông với
+// Bản TS của src/experiments/kotlin/ra3/AmpConfigs.kt: liệt kê mọi cách đặt tương đối của các amp mà vùng amp liên thông với
 // nhau, mỗi cách đúng một lần (thuật toán Redelmeier, gốc là amp nhỏ nhất theo thứ tự (y, x, loại)). Hai amp "chạm
 // nhau" khi khoảng cách hai amp không quá r1 + r2 + 2. Lập luận ghi ở AmpConfigs.kt.
 //

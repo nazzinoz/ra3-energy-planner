@@ -1,13 +1,13 @@
-// Bản TS của src/main/kotlin/ra3/Solver.kt: một lượt tìm kiếm cho một cấu hình, theo ba giai đoạn:
+// Một lượt tìm kiếm cho một cấu hình, theo ba giai đoạn:
 // 1. seed: tính cận theo sức chứa vùng, lấy mốc ban đầu từ kết quả đã lưu, từ bố cục dựng theo vùng amp
 //    (ZonePack.ts) và từ simulated annealing; mỗi bố cục này được dời refiner để bớt center (CenterReduce.ts);
 // 2. bound: tính cận chia kho theo vùng (chỉ khi mọi amp giống nhau), có giới hạn thời gian;
 // 3. search: duyệt theo phương pháp sinh.
 // Dừng sớm và đánh dấu đã chứng minh khi bố cục tốt nhất chạm cận trên. Kết quả gửi ra qua callback post.
 //
-// Khác bản Kotlin ở chỗ chạy: runSolver là hàm async chạy trên luồng gọi (main thread của trang), chỉ chờ, so sánh và
-// sắp xếp; mọi bước nặng là một việc của Jobs.ts giao qua SolverControl cho nhóm worker. Bộ duyệt chạy thành một việc
-// tuần tự (chưa tách nhánh như Search.kt).
+// runSolver là hàm async chạy trên luồng gọi (main thread của trang), chỉ chờ, so sánh và sắp xếp; mọi bước nặng là
+// một việc của Jobs.ts giao qua SolverControl cho nhóm worker. Bộ duyệt chạy thành một việc tuần tự (chưa tách nhánh
+// như Search.kt).
 import { annealLayout } from './Anneal.ts'
 import { reduceCenters } from './CenterReduce.ts'
 import { centerLowerBoundAt } from './Centers.ts'
