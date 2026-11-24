@@ -1,9 +1,9 @@
 // Fixture dùng chung với src/test/kotlin/ra3/FixtureTest.kt: hai bản mô hình phải cho cùng kết quả.
 import { describe, expect, it } from 'vitest'
-import fixture from '../../fixtures/model.json'
-import { parseInput, parseLayout } from '../src/JsonCodec'
-import { BOARDS, GRID_WIDTH, boardFor, evaluateLayout, fitToBoard, fits, inputKey, layoutToText, resultKey, validateInput, type Layout } from '../src/Model'
-import { defaultInput } from './helpers'
+import fixture from '../../fixtures/model.json' with { type: 'json' }
+import { parseInput, parseLayout } from '../src/JsonCodec.ts'
+import { BOARDS, GRID_WIDTH, boardFor, evaluateLayout, fitToBoard, fits, inputKey, layoutToText, resultKey, validateInput, type Layout } from '../src/Model.ts'
+import { defaultInput } from './helpers.ts'
 
 const savedLayouts = import.meta.glob<{ default: Record<string, any> }>('../../layouts/*.json', { eager: true })
 
