@@ -1,5 +1,6 @@
 package ra3
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -8,7 +9,10 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -149,6 +153,78 @@ class FixtureTest {
                     note,
                 )
             }
+        }
+    }
+
+    private fun caseInput(case: JsonObject): Input =
+        case["defaultLevel"]?.let { defaultInput(it.jsonPrimitive.int) } ?: parseInput(case["input"]!!.jsonObject)
+
+    @Test
+    fun centerLowerBoundCases() {
+        for (case in solver["centerLowerBound"]!!.jsonArray.map { it.jsonObject }) {
+            val note = case.string("note")
+            assertEquals(case["simple"]!!.jsonPrimitive.int, centerLowerBound(casePieces(case)), note)
+            for (pair in case["atEnergy"]?.jsonArray.orEmpty().map { it.jsonArray }) {
+                assertEquals(pair[1].jsonPrimitive.int, centerLowerBound(caseInput(case), pair[0].jsonPrimitive.double), note)
+            }
+        }
+    }
+
+    @Test
+    fun minimizeCentersCases() {
+        for (case in solver["minimizeCenters"]!!.jsonArray.map { it.jsonObject }) {
+            val layout = parseLayout(case["layout"]!!)
+            val minimized = minimizeCenters(layout, boardFor(case["baseLevel"]!!.jsonPrimitive.int))
+            val expected = case["centers"]!!.jsonArray.map {
+                val c = it.jsonObject
+                Triple(c["x"]!!.jsonPrimitive.int, c["y"]!!.jsonPrimitive.int, c["type"]!!.jsonPrimitive.int)
+            }
+            assertEquals(expected, minimized.centers.map { Triple(it.x, it.y, it.type) }, case.string("note"))
+            assertEquals(evaluateLayout(layout).energy, evaluateLayout(minimized).energy, 1e-9)
+        }
+    }
+
+    private fun spots(element: JsonElement) = element.jsonArray.map {
+        val s = it.jsonObject
+        AmpSpot(s["type"]!!.jsonPrimitive.int, s["x"]!!.jsonPrimitive.int, s["y"]!!.jsonPrimitive.int)
+    }.toTypedArray()
+
+    private fun ints(element: JsonElement) = element.jsonArray.map { it.jsonPrimitive.int }.toIntArray()
+
+    @Test
+    fun ampConfigCases() {
+        for (case in solver["ampConfigs"]!!.jsonArray.map { it.jsonObject }) {
+            val note = case.string("note")
+            val configs = AtomicLong()
+            val keys = ConcurrentHashMap.newKeySet<String>()
+            val canonical = case["canonical"]?.jsonPrimitive?.int
+            AmpConfigEnumerator(ints(case["radii"]!!), ints(case["counts"]!!)).forEach(1) {
+                { spots ->
+                    configs.incrementAndGet()
+                    if (canonical != null) keys.add(canonicalKey(spots.map { AmpSpot(it.type, it.x, it.y) }))
+                }
+            }
+            assertEquals(case["configs"]!!.jsonPrimitive.long, configs.get(), note)
+            if (canonical != null) assertEquals(canonical, keys.size, note)
+        }
+        for (case in solver["canonicalKey"]!!.jsonArray.map { it.jsonObject }) {
+            assertEquals(case.string("key"), canonicalKey(spots(case["spots"]!!).toList()))
+        }
+    }
+
+    @Test
+    fun ampFilterCases() {
+        for (case in solver["ampFilter"]!!.jsonArray.map { it.jsonObject }) {
+            val filter = AmpFilter(ints(case["radii"]!!), case["refiners"]!!.jsonPrimitive.int, case["limit"]!!.jsonPrimitive.int,
+                case["demand"]!!.jsonPrimitive.int)
+            assertEquals(case.boolean("passes"), filter.passes(spots(case["spots"]!!)), case.string("note"))
+        }
+        for (case in solver["fullZoneFilter"]!!.jsonArray.map { it.jsonObject }) {
+            val capacity = case["capacity"]!!.jsonObject.entries.associate { (r, cap) -> r.toInt() to cap.jsonPrimitive.int }
+            val full = case["full"]?.jsonArray?.map { it.jsonPrimitive.boolean }?.toBooleanArray()
+            val filter = FullZoneFilter(ints(case["radii"]!!), capacity, case["needTwo"]!!.jsonPrimitive.int, case["needThree"]!!.jsonPrimitive.int,
+                case["wasteBudget"]!!.jsonPrimitive.int, full)
+            assertEquals(case.boolean("passes"), filter.passes(spots(case["spots"]!!)), case.string("note"))
         }
     }
 

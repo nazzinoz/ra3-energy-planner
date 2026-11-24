@@ -1031,13 +1031,15 @@ export function packZones(pieces: Piece[], board: Board, nodeLimit = 2_000_000, 
     if (!done) return null
   }
 
-  // Bỏ center không kề refiner nào.
+  // Bỏ center không kề refiner nào. Piece và center trả về theo thứ tự ô (hàng rồi cột), giống bản Kotlin: các bước
+  // giảm center sau đó phụ thuộc thứ tự piece.
   const isRefiner = (cell: number) => {
     const p = pieceAt.get(cell)
     return p !== undefined && BUILDING_BY_ID.get(p.id)!.kind === 'refiner'
   }
+  const byCell = <T,>(map: Map<number, T>) => [...map].sort((a, b) => a[0] - b[0])
   const centers: PlacedCenter[] = []
-  for (const [cell, type] of centerAt) {
+  for (const [cell, type] of byCell(centerAt)) {
     const x = cell % width
     const y = Math.floor(cell / width)
     const nextToRefiner = STEPS.some(([dx, dy]) => {
@@ -1047,5 +1049,5 @@ export function packZones(pieces: Piece[], board: Board, nodeLimit = 2_000_000, 
     })
     if (nextToRefiner) centers.push({ x, y, type })
   }
-  return { pieces: [...pieceAt.values()], centers }
+  return { pieces: byCell(pieceAt).map(([, piece]) => piece), centers }
 }

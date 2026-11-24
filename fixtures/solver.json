@@ -67,5 +67,77 @@
         { "id": "amp", "count": 1, "level": 1 } ] },
       "fullZones": false, "refinerCounts": { "wood@5": 6, "stone@3": 3 }
     }
+  ],
+  "centerLowerBound": [
+    { "note": "Cấp 6 mặc định.", "defaultLevel": 6, "simple": 11, "atEnergy": [[1672, 14], [1600, 11]] },
+    { "note": "Cấp 7 mặc định.", "defaultLevel": 7, "simple": 14, "atEnergy": [[2182, 20], [2100, 14]] },
+    { "note": "Cấp 8 mặc định.", "defaultLevel": 8, "simple": 20, "atEnergy": [[4212, 27], [4200, 20]] },
+    { "note": "Cấp 10 mặc định.", "defaultLevel": 10, "simple": 23, "atEnergy": [[6690, 24]] },
+    {
+      "note": "Refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5.",
+      "input": { "baseLevel": 10, "buildings": [
+        { "id": "wood", "count": 12, "level": 5 }, { "id": "stone", "count": 12, "level": 5 }, { "id": "iron", "count": 12, "level": 5 },
+        { "id": "woodStone", "count": 8, "level": 5 }, { "id": "stoneIron", "count": 8, "level": 5 }, { "id": "efficient", "count": 8, "level": 5 },
+        { "id": "amp", "count": 3, "level": 2 }, { "id": "effAmp", "count": 2, "level": 5 } ] },
+      "simple": 23, "atEnergy": [[6510, 31], [6500, 23]]
+    },
+    {
+      "note": "5 Wood Refiner cần 2 center gỗ.",
+      "input": { "baseLevel": 10, "buildings": [{ "id": "wood", "count": 5, "level": 1 }, { "id": "amp", "count": 1, "level": 1 }] },
+      "simple": 2
+    },
+    { "note": "Một Efficient Refiner cần 3 center.", "input": { "baseLevel": 10, "buildings": [{ "id": "efficient", "count": 1, "level": 1 }] }, "simple": 3 }
+  ],
+  "minimizeCenters": [
+    {
+      "note": "Hai Wood Refiner cách nhau một ô, mỗi cái có center riêng: một center ở giữa là đủ.",
+      "baseLevel": 10,
+      "layout": { "pieces": [{ "x": 8, "y": 4, "id": "wood", "level": 1 }, { "x": 10, "y": 4, "id": "wood", "level": 1 }],
+        "centers": [{ "x": 8, "y": 3, "type": 0 }, { "x": 10, "y": 3, "type": 0 }] },
+      "centers": [{ "x": 9, "y": 4, "type": 0 }]
+    }
+  ],
+  "ampConfigs": [
+    { "note": "Một amp.", "radii": [2], "counts": [1], "configs": 1, "canonical": 1 },
+    { "note": "Hai amp bán kính 2: 84 độ lệch, một nửa được nhận; 15 lớp theo xoay, lật.", "radii": [2], "counts": [2], "configs": 42, "canonical": 15 },
+    { "note": "Một amp bán kính 3 và hai amp bán kính 2.", "radii": [3, 2], "counts": [1, 2], "configs": 9924, "canonical": 1313 },
+    { "note": "Một amp bán kính 3 và ba amp bán kính 2, như cấp 8 (không đếm khoá chuẩn cho nhanh).", "radii": [3, 2], "counts": [1, 3], "configs": 816864 }
+  ],
+  "canonicalKey": [
+    { "spots": [{ "type": 1, "x": 3, "y": -1 }, { "type": 0, "x": 0, "y": 0 }, { "type": 1, "x": -2, "y": 4 }], "key": "0,1,2;1,5,0;1,0,5" }
+  ],
+  "ampFilter": [
+    {
+      "note": "Cấp 10, cách đặt amp của bố cục 25 center đã biết: qua ở 25.",
+      "radii": [3, 2], "refiners": 60, "demand": 92, "limit": 25, "passes": true,
+      "spots": [{ "type": 0, "x": 4, "y": 6 }, { "type": 0, "x": 8, "y": 10 }, { "type": 1, "x": 12, "y": 13 }, { "type": 1, "x": 5, "y": 14 }, { "type": 1, "x": 9, "y": 16 }]
+    },
+    {
+      "note": "Cấp 10, cùng cách đặt: bị loại ở 24.",
+      "radii": [3, 2], "refiners": 60, "demand": 92, "limit": 24, "passes": false,
+      "spots": [{ "type": 0, "x": 4, "y": 6 }, { "type": 0, "x": 8, "y": 10 }, { "type": 1, "x": 12, "y": 13 }, { "type": 1, "x": 5, "y": 14 }, { "type": 1, "x": 9, "y": 16 }]
+    },
+    {
+      "note": "Cấp 8, cách đặt amp của bố cục 27 center đã biết: qua ở 27.",
+      "radii": [3, 2], "refiners": 50, "demand": 74, "limit": 27, "passes": true,
+      "spots": [{ "type": 0, "x": 7, "y": 7 }, { "type": 1, "x": 11, "y": 4 }, { "type": 1, "x": 11, "y": 10 }, { "type": 1, "x": 14, "y": 13 }]
+    }
+  ],
+  "fullZoneFilter": [
+    {
+      "note": "Cấp 8, mọi vùng đầy, cách đặt amp của bố cục 27 center đã biết: qua ở 27.",
+      "radii": [3, 2], "capacity": { "3": 20, "2": 10 }, "needTwo": 18, "needThree": 6, "wasteBudget": 34, "passes": true,
+      "spots": [{ "type": 0, "x": 7, "y": 7 }, { "type": 1, "x": 11, "y": 4 }, { "type": 1, "x": 11, "y": 10 }, { "type": 1, "x": 14, "y": 13 }]
+    },
+    {
+      "note": "Cấu hình 6510, chỉ vùng Efficient Energy Amp phải đầy: cách đặt amp của bố cục 32 center qua ở 32.",
+      "radii": [3, 2], "capacity": { "3": 20 }, "needTwo": 24, "needThree": 8, "wasteBudget": 36, "full": [true, false], "passes": true,
+      "spots": [{ "type": 1, "x": 23, "y": 14 }, { "type": 0, "x": 26, "y": 11 }, { "type": 0, "x": 22, "y": 7 }, { "type": 1, "x": 25, "y": 3 }, { "type": 1, "x": 28, "y": 6 }]
+    },
+    {
+      "note": "Cấu hình 6510: hai vùng Efficient Energy Amp chồng lên nhau thì không thể cùng đầy, bị loại cả ở 40.",
+      "radii": [3, 2], "capacity": { "3": 20 }, "needTwo": 24, "needThree": 8, "wasteBudget": 68, "full": [true, false], "passes": false,
+      "spots": [{ "type": 0, "x": 0, "y": 0 }, { "type": 0, "x": 2, "y": 0 }, { "type": 1, "x": 10, "y": 0 }, { "type": 1, "x": 15, "y": 0 }, { "type": 1, "x": 20, "y": 0 }]
+    }
   ]
 }
