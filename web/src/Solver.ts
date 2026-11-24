@@ -1,0 +1,259 @@
+// Bản TS của src/main/kotlin/ra3/Solver.kt: một lượt tìm kiếm cho một cấu hình, theo ba giai đoạn:
+// 1. seed: tính cận theo sức chứa vùng, lấy mốc ban đầu từ kết quả đã lưu, từ bố cục dựng theo vùng amp
+//    (ZonePack.ts) và từ simulated annealing; mỗi bố cục này được dời refiner để bớt center (CenterReduce.ts);
+// 2. bound: tính cận chia kho theo vùng (chỉ khi mọi amp giống nhau), có giới hạn thời gian;
+// 3. search: duyệt theo phương pháp sinh.
+// Dừng sớm và đánh dấu đã chứng minh khi bố cục tốt nhất chạm cận trên. Kết quả gửi ra qua callback post.
+//
+// Khác bản Kotlin ở chỗ chạy: runSolver là hàm async chạy trên luồng gọi (main thread của trang), chỉ chờ, so sánh và
+// sắp xếp; mọi bước nặng là một việc của Jobs.ts giao qua SolverControl cho nhóm worker. Bộ duyệt chạy thành một việc
+// tuần tự (chưa tách nhánh như Search.kt).
+import { annealLayout } from './Anneal.ts'
+import { reduceCenters } from './CenterReduce.ts'
+import { centerLowerBoundAt } from './Centers.ts'
+import { sweepCenters, type SweepState } from './CenterSweep.ts'
+import type { Emit, Exec, JobArgs, JobName, JobResult, Runner, SearchEvent, Task } from './Jobs.ts'
+import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, fitToBoard, toPieces, type Input, type Layout } from './Model.ts'
+import type { SearchProgress } from './Search.ts'
+
+const EPS = 1e-9
+const BOUND_TIME_LIMIT_MS = 120_000
+const CENTER_SWEEP_TIME_LIMIT_MS = 20 * 60_000
+
+export type SolverMessage =
+  | { type: 'progress'; phase: string; data: Record<string, number | boolean> }
+  | { type: 'best'; energy: number; layout: Layout; source: string }
+  | { type: 'bound'; upperBound: number; source: string; timedOut: boolean }
+  | { type: 'done'; proven: boolean; provenBy: string; upperBound: number }
+  | { type: 'error'; message: string }
+
+export class Cancelled extends Error {
+  constructor() {
+    super('Lượt chạy đã bị dừng')
+  }
+}
+
+// Giao việc qua một Exec, và cho trang tạm dừng hoặc dừng lượt chạy. Tạm dừng thì huỷ mọi việc đang chạy, tiếp tục thì
+// giao lại đúng những việc đó: mỗi việc chạy lại cùng tham số ra cùng kết quả (trừ việc dừng vì chạm giới hạn thời
+// gian), nên chỉ mất phần đã chạy dở. Dừng thì huỷ mọi việc và mọi lời gọi run đang chờ ném Cancelled.
+export class SolverControl implements Runner {
+  readonly parallelism: number
+  private readonly exec: Exec
+  private readonly running = new Set<Task<unknown>>()
+  private waiters: (() => void)[] = []
+  private paused = false
+  private pausedAt = 0
+  private pausedTotal = 0
+  cancelled = false
+
+  constructor(exec: Exec, parallelism: number) {
+    this.exec = exec
+    this.parallelism = parallelism
+  }
+
+  get isPaused(): boolean {
+    return this.paused
+  }
+
+  pause() {
+    if (this.paused || this.cancelled) return
+    this.paused = true
+    this.pausedAt = Date.now()
+    for (const task of this.running) task.cancel()
+  }
+
+  resume() {
+    if (!this.paused) return
+    this.paused = false
+    this.pausedTotal += Date.now() - this.pausedAt
+    this.wake()
+  }
+
+  cancel() {
+    if (this.cancelled) return
+    this.cancelled = true
+    for (const task of this.running) task.cancel()
+    this.wake()
+  }
+
+  // Đồng hồ không tính thời gian tạm dừng.
+  now(): number {
+    const current = Date.now()
+    return current - this.pausedTotal - (this.paused ? current - this.pausedAt : 0)
+  }
+
+  // Chờ tới khi không còn tạm dừng; ném Cancelled nếu lượt đã bị dừng.
+  async ready(): Promise<void> {
+    while (this.paused && !this.cancelled) await new Promise<void>((resolve) => this.waiters.push(resolve))
+    if (this.cancelled) throw new Cancelled()
+  }
+
+  async run<K extends JobName>(name: K, args: JobArgs<K>, onEvent?: Emit): Promise<JobResult<K>> {
+    for (;;) {
+      await this.ready()
+      const task = this.exec(name, args, onEvent)
+      this.running.add(task)
+      try {
+        return await task.promise
+      } catch (error) {
+        if (this.cancelled) throw new Cancelled()
+        if (this.paused) continue
+        throw error
+      } finally {
+        this.running.delete(task)
+      }
+    }
+  }
+
+  private wake() {
+    const waiters = this.waiters
+    this.waiters = []
+    for (const resolve of waiters) resolve()
+  }
+}
+
+export interface SolverOptions {
+  // Bố cục mồi ở toạ độ bất kỳ, được đặt lên bản đồ bằng fitToBoard rồi đưa vào trước kết quả đã lưu.
+  seedLayout?: Layout | null
+  // Khi năng lượng đã chứng minh tối ưu mà số center còn trên cận dưới, chạy thêm sweepCenters trước khi kết thúc.
+  centerSweep?: boolean
+  sweepTimeLimitMs?: number
+  // Trạng thái chạy dở của sweepCenters từ lần trước, và nơi nhận trạng thái mới để lưu.
+  sweepState?: SweepState
+  onSweepState?: (state: SweepState) => void
+}
+
+// Mọi bố cục nằm trên bản đồ của cấp căn cứ (boardFor). Lỗi khác Cancelled được gửi bằng message error; Cancelled thì
+// ném ra cho nơi gọi.
+export async function runSolver(
+  input: Input,
+  savedLayout: Layout | null,
+  control: SolverControl,
+  options: SolverOptions,
+  post: (message: SolverMessage) => void,
+): Promise<void> {
+  const pieces = toPieces(input)
+  const board = boardFor(input.baseLevel)
+  const ceiling = ceilingOf(pieces)
+  const baseEnergy = baseEnergyOf(pieces)
+  const amps = pieces.filter((p) => p.kind === 'amp')
+  let bestEnergy = -1
+  let bestLayout: Layout | null = null
+  let upperBound = ceiling
+  let upperBoundSource = 'ceiling'
+
+  const progress = (phase: string, data: Record<string, number | boolean> = {}) =>
+    post({ type: 'progress', phase, data: { ...data, best: bestEnergy, ceiling, baseEnergy } })
+
+  const accept = (layout: Layout, source: string) => {
+    bestEnergy = evaluateLayout(layout).energy
+    bestLayout = layout
+    post({ type: 'best', energy: bestEnergy, layout, source })
+  }
+
+  const improves = (layout: Layout) => {
+    if (!fits(layout, board)) return null
+    const evaluation = evaluateLayout(layout)
+    return evaluation.inactive > 0 || evaluation.energy <= bestEnergy + EPS ? null : evaluation
+  }
+
+  // Bố cục từ nguồn khác bộ duyệt được dời cả refiner để bớt center (CenterReduce.ts), việc này có thể làm năng lượng
+  // tăng thêm. Bố cục từ bộ duyệt đã được chọn lại center trong worker.
+  const offerBest = async (layout: Layout, source: string) => {
+    const evaluation = improves(layout)
+    if (evaluation === null) return
+    post({ type: 'progress', phase: 'reduce', data: { best: evaluation.energy, ceiling, baseEnergy } })
+    accept(await reduceCenters(control, layout, board), source)
+  }
+
+  const sweepCentersPhase = async () => {
+    const layout = bestLayout
+    if (layout === null) return
+    const lowerBound = centerLowerBoundAt(input, bestEnergy)
+    if (layout.centers.length <= lowerBound) return
+    await sweepCenters(control, pieces, board, layout, lowerBound, options.sweepTimeLimitMs ?? CENTER_SWEEP_TIME_LIMIT_MS, {
+      resume: options.sweepState,
+      onProgress: (p) => progress('centers', { limit: p.limit, candidates: p.candidates, tried: p.tried, centers: p.centers, lowerBound: p.lowerBound }),
+      onBetter: (better) => {
+        bestLayout = better
+        post({ type: 'best', energy: evaluateLayout(better).energy, layout: better, source: 'center-sweep' })
+      },
+      onState: options.onSweepState,
+    })
+  }
+
+  const finishIfReached = async () => {
+    if (bestEnergy < upperBound - EPS) return false
+    if (options.centerSweep) await sweepCentersPhase()
+    post({ type: 'done', proven: true, provenBy: upperBoundSource, upperBound })
+    return true
+  }
+
+  try {
+    // Giai đoạn 1: mốc ban đầu.
+    const seed = options.seedLayout ? fitToBoard(options.seedLayout, board) : null
+    if (seed !== null) await offerBest(seed, 'seed')
+    if (savedLayout !== null) await offerBest(savedLayout, 'saved')
+    const capacityBound = await control.run('zoneCapacityBound', [pieces])
+    if (capacityBound !== null && capacityBound < upperBound - EPS) {
+      upperBound = capacityBound
+      upperBoundSource = 'zone-capacity'
+      post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
+    }
+    if (await finishIfReached()) return
+    progress('pack')
+    const packed = await control.run('packZones', [pieces, board])
+    if (packed !== null) await offerBest(packed, 'zone-pack')
+    if (await finishIfReached()) return
+    progress('seed', { run: 0, runs: 8 })
+    const seeded = await annealLayout(control, pieces, board, 8, 1_000_000, (run, runs) => progress('seed', { run, runs }))
+    await offerBest(seeded, 'anneal')
+    if (await finishIfReached()) return
+
+    // Giai đoạn 2: cận chia kho theo vùng.
+    if (amps.length > 0 && amps.every((a) => a.id === amps[0].id && a.level === amps[0].level)) {
+      progress('bound')
+      const covered = Math.round((bestEnergy - baseEnergy) / (amps[0].value - 1))
+      const { result, timedOut } = await control.run('zoneSplitBound', [pieces, covered, BOUND_TIME_LIMIT_MS])
+      if (result !== null && result.upperBound < upperBound) {
+        upperBound = result.upperBound
+        upperBoundSource = 'zone-split'
+      }
+      post({ type: 'bound', upperBound, source: upperBoundSource, timedOut })
+      if (await finishIfReached()) return
+    }
+
+    // Giai đoạn 3: duyệt theo phương pháp sinh.
+    const searchProgress = (p: SearchProgress, rate: number) =>
+      post({
+        type: 'progress',
+        phase: 'search',
+        data: {
+          nodes: p.nodes,
+          doneLog: p.doneLog,
+          totalLog: p.totalLog,
+          ceiling: p.ceiling,
+          ...(p.completed ? { completed: true } : {}),
+          best: bestEnergy,
+          baseEnergy,
+          upperBound,
+          rate,
+        },
+      })
+    const onSearchEvent = (event: unknown) => {
+      const e = event as SearchEvent
+      if (e.type === 'progress') searchProgress(e.progress, e.rate)
+      else if (improves(e.layout) !== null) accept(e.layout, 'search')
+    }
+    const search = await control.run('search', [pieces, board, bestEnergy, upperBound], onSearchEvent)
+    if (search.reached) {
+      await finishIfReached()
+      return
+    }
+    searchProgress(search.progress!, 0)
+    if (!(await finishIfReached())) post({ type: 'done', proven: true, provenBy: 'exhaustive', upperBound })
+  } catch (error) {
+    if (error instanceof Cancelled) throw error
+    post({ type: 'error', message: error instanceof Error ? (error.stack ?? error.message) : String(error) })
+  }
+}

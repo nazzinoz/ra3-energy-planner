@@ -2,11 +2,12 @@
 // trên tập center và vị trí amp, miễn năng lượng không thấp hơn bố cục ban đầu. Sau mỗi bước, refiner được xếp lại
 // tối ưu vào các ô trống kề center bằng luồng chi phí nhỏ nhất. Lập luận ghi ở CenterReduce.kt.
 //
-// Mỗi lượt là một lời gọi reduceCentersRun hoặc reduceAtAmpsOnce độc lập, để nhóm Web Worker chia lượt cho nhau;
-// reduceCenters và reduceCentersAtAmps chạy các lượt lần lượt trên luồng đang gọi. Math.pow và Math.exp của V8 có thể
-// lệch JVM ở bit cuối, nên cùng hạt mà hai bản vẫn có thể ra số center khác nhau.
+// Mỗi lượt là một lời gọi reduceCentersRun hoặc reduceAtAmpsOnce độc lập (một việc của Jobs.ts); reduceCenters và
+// reduceCentersAtAmps giao các lượt của một vòng cho runner cùng lúc rồi xét kết quả theo số thứ tự lượt. Math.pow và
+// Math.exp của V8 có thể lệch JVM ở bit cuối, nên cùng hạt mà hai bản vẫn có thể ra số center khác nhau.
 import { Mulberry32 } from './Anneal.ts'
 import { minimizeCenters } from './Centers.ts'
+import type { Runner } from './Jobs.ts'
 import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model.ts'
 
 const CELLS = GRID_WIDTH * GRID_HEIGHT
@@ -476,27 +477,28 @@ export function reduceCentersRun(
   return result === null ? null : minimizeCenters(result, board)
 }
 
-// Chạy rounds vòng nối tiếp; mỗi vòng chạy restarts lượt bắt đầu từ bố cục tốt nhất của vòng trước, mỗi lượt tối đa
-// iterations vòng hoặc timeLimitMs mili giây. Bố cục phải có mọi refiner hoạt động; nếu không thì trả lại nguyên bố cục.
-export function reduceCenters(
+// Chạy rounds vòng nối tiếp; mỗi vòng giao restarts lượt cho runner cùng lúc, bắt đầu từ bố cục tốt nhất của vòng
+// trước, mỗi lượt tối đa iterations vòng hoặc timeLimitMs mili giây. Bố cục phải có mọi refiner hoạt động; nếu không
+// thì trả lại nguyên bố cục.
+export async function reduceCenters(
+  runner: Runner,
   layout: Layout,
   board: Board,
   restarts = 16,
   rounds = 3,
   iterations = 300_000,
   timeLimitMs = 15_000,
-  checkpoint: () => number = () => 0,
-): Layout {
+): Promise<Layout> {
   const evaluation = evaluateLayout(layout)
   if (evaluation.inactive > 0) return layout
-  let best = minimizeCenters(layout, board)
+  let best = await runner.run('minimizeCenters', [layout, board])
   if (!best.pieces.some((p) => BUILDING_BY_ID.get(p.id)!.kind === 'refiner')) return best
   for (let round = 0; round < rounds; round++) {
     const start = best
-    for (let run = 0; run < restarts; run++) {
-      const result = reduceCentersRun(start, board, evaluation.energy, round, run, iterations, timeLimitMs, checkpoint)
-      if (better(result, best, evaluation.energy)) best = result!
-    }
+    const results = await Promise.all(
+      Array.from({ length: restarts }, (_, run) => runner.run('reduceCentersRun', [start, board, evaluation.energy, round, run, iterations, timeLimitMs])),
+    )
+    for (const result of results) if (better(result, best, evaluation.energy)) best = result!
   }
   return best
 }
@@ -521,10 +523,11 @@ export function reduceAtAmpsSeed(seed: number, round: number, run: number): numb
   return (seed * 7_919 + round * 1_000_003 + run * 6271 + 101) | 0
 }
 
-// Bố cục ít center nhất tìm được với amp đứng yên ở amps, xuất phát từ startCenters. Mỗi vòng chạy restarts lượt từ bố
-// cục tốt nhất của vòng trước. Trả về null nếu không lượt nào xếp được mọi refiner của pieces với năng lượng không thấp
-// hơn target.
-export function reduceCentersAtAmps(
+// Bố cục ít center nhất tìm được với amp đứng yên ở amps, xuất phát từ startCenters. Mỗi vòng giao restarts lượt cho
+// runner cùng lúc, từ bố cục tốt nhất của vòng trước. Trả về null nếu không lượt nào xếp được mọi refiner của pieces
+// với năng lượng không thấp hơn target.
+export async function reduceCentersAtAmps(
+  runner: Runner,
   pieces: Piece[],
   board: Board,
   amps: PlacedPiece[],
@@ -535,16 +538,17 @@ export function reduceCentersAtAmps(
   iterations = 300_000,
   timeLimitMs = 15_000,
   seed = 0,
-  checkpoint: () => number = () => 0,
-): Layout | null {
+): Promise<Layout | null> {
   let best: Layout | null = null
   let startFrom = startCenters
   for (let round = 0; round < rounds; round++) {
     const from = startFrom
-    for (let run = 0; run < restarts; run++) {
-      const result = reduceAtAmpsOnce(pieces, board, amps, from, target, iterations, timeLimitMs, reduceAtAmpsSeed(seed, round, run), checkpoint)
-      if (better(result, best, target)) best = result
-    }
+    const results = await Promise.all(
+      Array.from({ length: restarts }, (_, run) =>
+        runner.run('reduceAtAmpsOnce', [pieces, board, amps, from, target, iterations, timeLimitMs, reduceAtAmpsSeed(seed, round, run)]),
+      ),
+    )
+    for (const result of results) if (better(result, best, target)) best = result
     if (best !== null) startFrom = best.centers
   }
   return best

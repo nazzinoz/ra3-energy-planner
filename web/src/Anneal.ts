@@ -4,6 +4,7 @@
 // Trạng thái dùng typed array và vòng lặp không cấp phát bộ nhớ. Math.pow và Math.exp của V8 có thể lệch JVM ở bit
 // cuối, nên cùng hạt mà hai bản vẫn có thể đi khác nhau; chỉ năng lượng cuối cùng được so.
 import { GRID_HEIGHT, GRID_WIDTH, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model.ts'
+import type { Runner } from './Jobs.ts'
 
 // Bộ sinh số ngẫu nhiên Mulberry32, gieo hạt cố định để mỗi lượt chạy lại cho ra cùng kết quả.
 export class Mulberry32 {
@@ -359,20 +360,24 @@ export function bestRun(runs: AnnealRun[]): AnnealRun {
   return runs.reduce((best, r) => (r.score > best.score ? r : best))
 }
 
-// Chạy restarts lượt lần lượt trên luồng đang gọi. onRun(số lượt đã xong, tổng) được gọi sau mỗi lượt.
-export function annealLayout(
+// Giao restarts lượt cho runner cùng lúc, trả về bố cục của bestRun. onRun(số lượt đã xong, tổng) được gọi sau mỗi lượt.
+export async function annealLayout(
+  runner: Runner,
   pieces: Piece[],
   board: Board,
   restarts = 4,
   iterations = 400000,
   onRun: (run: number, runs: number) => void = () => {},
-  checkpoint: () => void = () => {},
-): Layout {
+): Promise<Layout> {
   if (pieces.length === 0) return { pieces: [], centers: [] }
-  const runs: AnnealRun[] = []
-  for (let run = 0; run < restarts; run++) {
-    runs.push(annealRun(pieces, board, run, iterations, checkpoint))
-    onRun(run + 1, restarts)
-  }
+  let finished = 0
+  const runs = await Promise.all(
+    Array.from({ length: restarts }, (_, run) =>
+      runner.run('annealRun', [pieces, board, run, iterations]).then((result) => {
+        onRun(++finished, restarts)
+        return result
+      }),
+    ),
+  )
   return bestRun(runs).layout
 }

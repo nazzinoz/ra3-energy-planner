@@ -1,6 +1,6 @@
 // Các ca của mục Kiểm tra sau khi sửa solver trong CLAUDE.md, cho bản TS. Phần cận và packZones lấy từ
 // fixtures/solver.json, dùng chung với src/test/kotlin/ra3/FixtureTest.kt.
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import fixture from '../../fixtures/solver.json' with { type: 'json' }
 import { AmpConfigEnumerator, canonicalKey } from '../src/AmpConfigs.ts'
 import { AmpFilter } from '../src/AmpFilter.ts'
@@ -10,9 +10,11 @@ import { FullZoneFilter } from '../src/FullZoneFilter.ts'
 import { parseInput, parseLayout } from '../src/JsonCodec.ts'
 import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, toPieces, type Input, type Piece } from '../src/Model.ts'
 import { Search } from '../src/Search.ts'
+import { Cancelled, runSolver, type SolverMessage } from '../src/Solver.ts'
 import { zoneSplitBound } from '../src/ZoneBound.ts'
 import { coveredAtBound, packZones, zoneCapacity, zoneCapacityBound } from '../src/ZonePack.ts'
 import { defaultInput } from './helpers.ts'
+import { controlFor, createPool } from './pool.ts'
 
 interface FixtureCase {
   note: string
@@ -137,24 +139,80 @@ describe('bộ duyệt', () => {
 })
 
 describe('anneal và cận chia kho theo vùng', () => {
-  const anneal = (level: number) => {
+  const pool = createPool()
+  afterAll(() => pool.terminate())
+
+  const anneal = async (level: number) => {
     const pieces = toPieces(defaultInput(level))
-    const layout = annealLayout(pieces, boardFor(level), 8, 1_000_000)
+    const layout = await annealLayout(controlFor(pool), pieces, boardFor(level), 8, 1_000_000)
     expect(fits(layout, boardFor(level))).toBe(true)
     return { pieces, evaluation: evaluateLayout(layout) }
   }
 
-  it('cấp 6: anneal ra 1672 và cận chia kho theo vùng cũng ra 1672', { timeout: 300_000 }, () => {
-    const { pieces, evaluation } = anneal(6)
+  it('cấp 6: anneal ra 1672 và cận chia kho theo vùng cũng ra 1672', { timeout: 300_000 }, async () => {
+    const { pieces, evaluation } = await anneal(6)
     expect(evaluation.energy).toBeCloseTo(1672, 9)
     const amp = pieces.find((p) => p.kind === 'amp')!
     const bound = zoneSplitBound(pieces, Math.round((evaluation.energy - baseEnergyOf(pieces)) / (amp.value - 1)))!
     expect(bound.upperBound).toBeCloseTo(1672, 9)
   })
 
-  it('cấp 10: anneal chạm mức trần 6690', { timeout: 300_000 }, () => {
-    const { pieces, evaluation } = anneal(10)
+  it('cấp 10: anneal chạm mức trần 6690', { timeout: 300_000 }, async () => {
+    const { pieces, evaluation } = await anneal(10)
     expect(ceilingOf(pieces)).toBeCloseTo(6690, 9)
     expect(evaluation.energy).toBeCloseTo(6690, 9)
+  })
+})
+
+describe('runSolver', () => {
+  const pool = createPool()
+  afterAll(() => pool.terminate())
+
+  const until = async (condition: () => boolean, timeoutMs = 60_000) => {
+    const end = Date.now() + timeoutMs
+    while (!condition()) {
+      if (Date.now() > end) throw new Error('Hết giờ chờ')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+
+  // Ở ca này mức trần đã là 54 (amp phủ cả 3 refiner), nên cận zone-capacity không thấp hơn được.
+  it('ca nhỏ chạm mức trần 54', { timeout: 120_000 }, async () => {
+    const messages: SolverMessage[] = []
+    const input = { baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }
+    await runSolver(input, null, controlFor(pool), {}, (m) => messages.push(m))
+    const bests = messages.filter((m) => m.type === 'best')
+    expect(bests.at(-1)!.energy).toBeCloseTo(54, 9)
+    expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'ceiling' })
+    expect(messages.some((m) => m.type === 'error')).toBe(false)
+  })
+
+  // Tạm dừng huỷ mọi việc đang chạy và không giao việc mới, đồng hồ đứng yên; tiếp tục thì giao lại; dừng thì runSolver
+  // ném Cancelled và không còn việc nào chạy.
+  it('tạm dừng, tiếp tục và dừng', { timeout: 300_000 }, async () => {
+    const messages: SolverMessage[] = []
+    const control = controlFor(pool)
+    const running = runSolver(defaultInput(6), null, control, {}, (m) => messages.push(m))
+    const outcome = running.then(
+      () => 'finished',
+      (error) => (error instanceof Cancelled ? 'cancelled' : error),
+    )
+    await until(() => messages.some((m) => m.type === 'progress' && m.phase === 'reduce'))
+    await until(() => pool.stats().activeTasks > 0)
+    control.pause()
+    await until(() => pool.stats().activeTasks === 0, 10_000)
+    const clock = control.now()
+    const count = messages.length
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    expect(control.now()).toBe(clock)
+    expect(messages.length).toBe(count)
+    expect(pool.stats().activeTasks).toBe(0)
+    control.resume()
+    await until(() => pool.stats().activeTasks > 0, 10_000)
+    expect(control.now()).toBeGreaterThanOrEqual(clock)
+    control.cancel()
+    expect(await outcome).toBe('cancelled')
+    await until(() => pool.stats().activeTasks === 0, 10_000)
+    expect(messages.some((m) => m.type === 'error' || m.type === 'done')).toBe(false)
   })
 })
