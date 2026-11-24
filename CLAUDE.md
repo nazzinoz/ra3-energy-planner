@@ -7,11 +7,15 @@ Cách chạy, cấu trúc và lập luận chi tiết nằm ở `README.md`; fil
 ## Mô hình
 
 Số liệu công trình và bản đồ nằm ở `data/buildings.json` và `data/boards.json`; Gradle đưa `data/` vào classpath.
-App đang được chuyển thành web tĩnh viết bằng TypeScript ở `web/` (npm, Vite, vitest), chưa dùng được. Mỗi file
+App đang được chuyển thành web tĩnh viết bằng TypeScript ở `web/` (npm, Vite, vitest, Preact): chạy bằng
+`npm --prefix web run dev`, build ra `web/dist/` bằng `npm --prefix web run build`; server Ktor còn giữ tới khi chuyển xong. Mỗi file
 trong `web/src/` là bản port cùng tên của một file trong `src/main/kotlin/ra3/`, cùng thứ tự hàm (đã có `Model`,
 `JsonCodec`, `Anneal`, `ZoneBound`, `ZonePack`, `Search`, `Centers`, `CenterReduce`, `AmpConfigs`, `AmpFilter`, `FullZoneFilter`,
-`CenterSweep`, `Solver`); sửa một bên thì sửa cả bên kia, và `fixtures/*.json` cùng
-`layouts/` phải qua ở cả `FixtureTest` lẫn `npm --prefix web test`. Riêng `Jobs.ts` và `worker.ts` không có bản Kotlin:
+`CenterSweep`, `Solver`, `Planner`); sửa một bên thì sửa cả bên kia, và `fixtures/*.json` cùng
+`layouts/` phải qua ở cả `FixtureTest` lẫn `npm --prefix web test`. `Planner.ts` chỉ port phần quản lý lượt chạy và quy tắc
+ghi kết quả; nó lưu vào IndexedDB qua `Storage.ts` (giới hạn 50 MB, đầy thì tự xoá lượt chạy dở ghi lâu nhất trước) và
+lưu thêm trạng thái chạy dở của bước thử cách đặt amp để lần sau chạy tiếp. Các file không có bản Kotlin: `Storage.ts`,
+`App.tsx` (giao diện), `bench.ts` (trang `bench.html` đo tốc độ song song, không vào bản build), `Jobs.ts` và `worker.ts`:
 chỗ nào bản Kotlin chạy song song bằng coroutine thì bản TS giao từng lượt thành một việc trong `Jobs.ts` cho nhóm worker
 (`workerpool`), qua `Runner`. Worker và test chạy thẳng file `.ts` trên Node, nên import tương đối ghi đuôi `.ts` (`tsc`
 với `NodeNext` báo khi thiếu) và không dùng cú pháp TS mà Node không xoá được (`erasableSyntaxOnly`).
@@ -104,6 +108,7 @@ danh sách dưới. Chạy `.\gradlew.bat test`. Test phủ những ca sau, ca n
 - Fixture dùng chung (`FixtureTest` và `web/test/*.test.ts`, chạy bằng `npm --prefix web test`): bản Kotlin và bản TS phải cho cùng kết quả ở mọi ca của `fixtures/model.json` (chuẩn hoá và kiểm tra đầu vào kể cả câu báo lỗi, đánh giá bố cục, bản vẽ chữ, `fitToBoard`) và `fixtures/solver.json` (sức chứa vùng, cận `zone-capacity` và `packZones` ở các ca có ghi ở danh sách này, `coveredAtBound`, `centerLowerBound`, `minimizeCenters`, số cách đặt amp mà `AmpConfigEnumerator` liệt kê và số dạng chuẩn của chúng, `canonicalKey`, `AmpFilter` và `FullZoneFilter` với cách đặt amp của các bố cục đã biết). Mỗi file trong `layouts/` phải khớp bộ công trình của cấu hình mặc định, đánh giá lại ra đúng năng lượng và số center đã ghi, không refiner nào tắt.
 - Bản TS (`web/test/Solver.test.ts`, `web/test/Centers.test.ts`) chạy lại các ca anneal, cận chia kho theo vùng, bộ duyệt, `minimizeCenters`, `reduceCenters` và `reduceCentersAtAmps` ở danh sách này, trừ phần bộ duyệt chạy song song. Các lượt anneal và giảm center chạy trên nhóm `worker_threads` (`web/test/pool.ts`, cỡ bằng số luồng CPU).
 - `runSolver` bản TS (`web/test/Solver.test.ts`): ca nhỏ 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1 phải kết thúc với `done`, `provenBy: "ceiling"`, năng lượng 54. Với cấp 6 mặc định, tạm dừng phải huỷ mọi việc đang chạy, không gửi message mới và giữ đồng hồ `now()` đứng yên; tiếp tục thì giao việc lại; dừng thì `runSolver` ném `Cancelled`, không còn việc nào chạy và không gửi `done` hay `error`.
+- `Planner` và `Storage` bản TS (`web/test/Planner.test.ts`, IndexedDB thay bằng kho trong bộ nhớ): `mergeResult` giữ quy tắc ghi của `saveResult`; ghi vượt 50 MB thì xoá lượt chạy dở ghi lâu nhất trước, không bao giờ tự xoá kết quả, xoá hết vẫn thiếu thì ném `StorageFull` mà không xoá gì, ghi đè một mục không tính dung lượng cũ của nó; nhập kết quả thì tính lại năng lượng, chỉ giữ `proven` khi năng lượng trong file khớp, bỏ qua bố cục sai bộ công trình hay nằm ngoài bản đồ; cấp 10 mặc định không có kết quả đã lưu phải lấy bố cục trong `layouts/` và ghi ra 24 center ở 6690; tạm dừng thì ghi bố cục tốt nhất, cấu hình lỗi bị từ chối mà lượt đang tạm dừng vẫn giữ nguyên, dừng xong ngay cả khi đang tạm dừng.
 - `packZones` phải dựng được bố cục hợp lệ, nằm gọn trên bản đồ của cấp căn cứ, ra đúng 1672, 4212, 6690 ở cấp 6, 8, 10, và 6510 ở cấu hình refiner tối đa căn cứ cấp 10 cùng 3 Energy Amp cấp 2 và 2 Efficient Energy Amp cấp 5. Cả lượt chạy cấp 8 phải kết thúc với `provenBy: "zone-capacity"`.
 - Cùng loại mà khác cấp (8 Wood Refiner cấp 2, 6 Wood Refiner cấp 5, 4 Stone Refiner cấp 3, một Energy Amp cấp 1 và một Energy Amp cấp 5): cận `zone-capacity` và `packZones` phải ra 622,8, và cả lượt chạy phải kết thúc với `provenBy: "zone-capacity"`. `normalizeInput` phải gộp các dòng cùng loại, cùng cấp và giữ nguyên key của cấu hình mỗi loại một cấp. Thiếu màn RA thì lấy `defaultStage`.
 - `validateInput` phải nhận cấu hình trang tự điền ở mọi cấp căn cứ 2 tới 12, và chặn màn RA thấp hơn `defaultStage` (chỉ báo đúng lỗi đó), công trình chưa mở bán, tổng số lượng một loại vượt giới hạn (tính chung mọi cấp), cấp vượt cấp tối đa của căn cứ.
@@ -131,7 +136,9 @@ thử thao tác trên trang thì dựng một trang thử ở thư mục nháp, 
 bằng JS, và nhúng thêm `<iframe src="/events" hidden>` để trang không bao giờ load xong, nhờ vậy Chrome chờ
 tới `--timeout` rồi mới lấy kết quả. Thao tác hẹn bằng `setTimeout` ngay khi script chạy, vì `onload` của iframe
 `index.html` không tới. Mỗi lần chụp dùng một `--user-data-dir` riêng: dùng lại thư mục của lần trước thì Chrome
-có thể treo.
+có thể treo. Trang web ở `web/` không có `/events`: chép trang thử vào `web/dist/` sau khi build, phục vụ bằng
+`vite preview`, và thay iframe `/events` bằng `<img hidden>` trỏ tới một server Node chỉ nhận kết nối mà không bao giờ
+trả lời (`require('http').createServer(()=>{}).listen(<cổng>)`).
 
 ## Vận hành
 
