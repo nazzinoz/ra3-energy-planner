@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/CenterReduce.kt, cùng thứ tự hàm: giảm số process center bằng simulated annealing
+// Bản TS của src/experiments/kotlin/ra3/CenterReduce.kt, cùng thứ tự hàm: giảm số process center bằng simulated annealing
 // trên tập center và vị trí amp, miễn năng lượng không thấp hơn bố cục ban đầu. Sau mỗi bước, refiner được xếp lại
 // tối ưu vào các ô trống kề center bằng luồng chi phí nhỏ nhất. Lập luận ghi ở CenterReduce.kt.
 //

@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -39,36 +38,14 @@ class CenterSweepProgress(val limit: Int, val candidates: Int, val tried: Int, v
 
 private class AmpCandidate(val key: String, val spots: Array<AmpSpot>, val room: Int, val covered: Int)
 
-// Đồng hồ hết giờ không tính thời gian tạm dừng. Mọi lời gọi checkpoint của sweepCenters, kể cả trong các lượt anneal,
-// đi qua tick. tick có thể được gọi từ nhiều luồng cùng lúc, mỗi luồng đều đứng chờ suốt lần tạm dừng; deadline chỉ
-// lùi theo phần hợp của các khoảng chờ. tick trả về số mili giây đã chờ, như checkpoint.
-private class SweepClock(timeLimitMs: Long, private val checkpoint: () -> Long) {
-    private var deadline = System.currentTimeMillis() + timeLimitMs
-    private var lastResume = 0L
-
-    fun tick(): Long {
-        val waited = checkpoint()
-        if (waited <= 0) return waited
-        val end = System.currentTimeMillis()
-        synchronized(this) {
-            deadline += max(0L, end - max(end - waited, lastResume))
-            lastResume = max(lastResume, end)
-        }
-        return waited
-    }
-
-    fun expired() = System.currentTimeMillis() >= synchronized(this) { deadline }
-}
-
 // Bố cục ít center nhất tìm được, năng lượng không thấp hơn start; start nếu không tìm được gì tốt hơn.
-// timeLimitMs tính cả phần liệt kê lẫn phần thử, không tính thời gian tạm dừng.
+// timeLimitMs tính cả phần liệt kê lẫn phần thử.
 fun sweepCenters(
     pieces: List<Piece>,
     board: Board,
     start: Layout,
     lowerBound: Int,
     timeLimitMs: Long,
-    checkpoint: () -> Long = { 0L },
     onProgress: (CenterSweepProgress) -> Unit = {},
     onBetter: (Layout) -> Unit = {},
 ): Layout {
@@ -95,7 +72,8 @@ fun sweepCenters(
     val needTwo = covered.count { Integer.bitCount(it) >= 2 }
     val needThree = covered.count { Integer.bitCount(it) == 3 }
     val threads = Runtime.getRuntime().availableProcessors()
-    val clock = SweepClock(timeLimitMs, checkpoint)
+    val deadline = System.currentTimeMillis() + timeLimitMs
+    fun expired() = System.currentTimeMillis() >= deadline
     val tried = HashSet<String>()
 
     fun valid(layout: Layout?): Boolean {
@@ -108,22 +86,12 @@ fun sweepCenters(
     fun enumerate(limit: Int): List<AmpCandidate>? {
         val found = ConcurrentHashMap<String, AmpCandidate>()
         val enumerator = AmpConfigEnumerator(radii, counts)
-        val failure = AtomicReference<Throwable?>()
         val visits = AtomicLong()
         enumerator.forEach(threads) {
             val filter = AmpFilter(radii, covered.size, limit, demand)
             val full = if (fullZones) FullZoneFilter(radii, capacity, needTwo, needThree, 4 * limit - demand) else null
             val visit: (Array<AmpSpot>) -> Unit = visit@{ spots ->
-                if ((visits.incrementAndGet() and 0xFFFFF) == 0L) {
-                    try {
-                        clock.tick()
-                    } catch (error: Throwable) {
-                        failure.compareAndSet(null, error)
-                        enumerator.stopped = true
-                        return@visit
-                    }
-                    if (clock.expired()) { enumerator.stopped = true; return@visit }
-                }
+                if ((visits.incrementAndGet() and 0xFFFFF) == 0L && expired()) { enumerator.stopped = true; return@visit }
                 if (!filter.passes(spots) || (full != null && !full.passes(spots))) return@visit
                 val copy = Array(spots.size) { AmpSpot(spots[it].type, spots[it].x, spots[it].y) }
                 val key = canonicalKey(copy.toList())
@@ -131,7 +99,6 @@ fun sweepCenters(
             }
             visit
         }
-        failure.get()?.let { throw it }
         if (enumerator.stopped) return null
         return found.values.sortedWith(compareBy<AmpCandidate>({ -it.room }, { -it.covered }, { it.key }))
     }
@@ -142,8 +109,7 @@ fun sweepCenters(
         val candidates = enumerate(limit) ?: break
         var index = 0
         while (index < candidates.size && best.centers.size > limit) {
-            clock.tick()
-            if (clock.expired()) return best
+            if (expired()) return best
             val chunk = candidates.subList(index, minOf(candidates.size, index + max(1, threads / SCREEN_SEEDS)))
             val amps = chunk.map { placeOnBoard(it.spots, kindPieces, radii, board) }
             val screened = Array(chunk.size) { arrayOfNulls<Layout>(SCREEN_SEEDS) }
@@ -155,7 +121,7 @@ fun sweepCenters(
                         screened[i][s] = reduceAtAmpsOnce(pieces, board, placed, denseCenters(placed, board), target, SCREEN_ITERATIONS,
                             RUN_TIME_LIMIT_MS, 1_000 * s + 17) {
                             context.ensureActive()
-                            clock.tick()
+                            0L
                         }
                     }
                 }
@@ -170,7 +136,7 @@ fun sweepCenters(
                 }
                 if (layout.centers.size > best.centers.size || best.centers.size <= limit) continue
                 val full = reduceCentersAtAmps(pieces, board, placed, layout.centers, target, restarts = FULL_RESTARTS, rounds = FULL_ROUNDS,
-                    iterations = FULL_ITERATIONS, timeLimitMs = RUN_TIME_LIMIT_MS, seed = tried.size, checkpoint = clock::tick)
+                    iterations = FULL_ITERATIONS, timeLimitMs = RUN_TIME_LIMIT_MS, seed = tried.size)
                 if (valid(full) && full!!.centers.size < best.centers.size) {
                     best = full
                     onBetter(best)

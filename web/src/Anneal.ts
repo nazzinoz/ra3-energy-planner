@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/Anneal.kt: simulated annealing để có nhanh một bố cục tốt làm mốc. Kết quả không
+// Bản TS của src/experiments/kotlin/ra3/Anneal.kt: simulated annealing để có nhanh một bố cục tốt làm mốc. Kết quả không
 // được coi là tối ưu. Mỗi lượt là một lời gọi annealRun độc lập, để nhóm Web Worker chia lượt cho nhau.
 //
 // Trạng thái dùng typed array và vòng lặp không cấp phát bộ nhớ. Math.pow và Math.exp của V8 có thể lệch JVM ở bit

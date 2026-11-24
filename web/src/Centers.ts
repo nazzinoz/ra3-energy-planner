@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/Centers.kt, cùng thứ tự hàm: giảm số process center của một bố cục mà không đổi
+// Bản TS của src/experiments/kotlin/ra3/Centers.kt, cùng thứ tự hàm: giảm số process center của một bố cục mà không đổi
 // năng lượng, giữ nguyên chỗ của refiner và amp, và các cận dưới cho số center. Lập luận ghi ở Centers.kt.
 import { BUILDING_BY_ID, CENTER_LABELS, GRID_WIDTH, evaluateLayout, inputKey, isOpen, toPieces, type Board, type Input, type Layout, type Piece } from './Model.ts'
 

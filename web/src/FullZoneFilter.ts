@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/FullZoneFilter.kt: điều kiện cần cho cấu hình mà các vùng amp phải đầy. Mỗi tổ hợp
+// Bản TS của src/experiments/kotlin/ra3/FullZoneFilter.kt: điều kiện cần cho cấu hình mà các vùng amp phải đầy. Mỗi tổ hợp
 // mẫu (tập ô không phải refiner của từng vùng đầy) cho một cận dưới lãng phí; cách đặt amp qua bộ lọc khi cận nhỏ nhất
 // không lớn hơn wasteBudget. Lập luận ghi ở FullZoneFilter.kt.
 import type { AmpSpot } from './AmpConfigs.ts'

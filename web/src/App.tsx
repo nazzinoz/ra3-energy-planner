@@ -1,5 +1,4 @@
-// Giao diện của trang: bảng cấu hình, bàn cờ, quản lý dữ liệu và kết quả đã lưu. Không có bản Kotlin; thay cho
-// public/index.html của server. Mọi tính toán nằm ở Planner.ts và nhóm worker, trang chỉ đọc signal của Planner và
+// Giao diện của trang: bảng cấu hình, bàn cờ, quản lý dữ liệu và kết quả đã lưu. Không có bản Kotlin. Mọi tính toán nằm ở Planner.ts và nhóm worker, trang chỉ đọc signal của Planner và
 // Storage rồi vẽ. Tên hiển thị, nhãn và màu của công trình chỉ trang dùng nên chỉ có ở đây.
 import { computed, signal } from '@preact/signals'
 import { render, type ComponentChildren } from 'preact'

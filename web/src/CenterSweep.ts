@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/CenterSweep.kt: tìm bố cục ít center hơn bằng cách thử nhiều cách đặt amp, mỗi cách
+// Bản TS của src/experiments/kotlin/ra3/CenterSweep.kt: tìm bố cục ít center hơn bằng cách thử nhiều cách đặt amp, mỗi cách
 // giải bằng anneal với amp đứng yên (CenterReduce.ts). Các bước (liệt kê, lọc, xếp, sàng bằng anneal ngắn, chạy anneal
 // đầy đủ) và lý do ghi ở CenterSweep.kt.
 //

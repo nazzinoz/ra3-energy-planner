@@ -1,35 +1,36 @@
 # RA3 Energy Planner
 
-Server tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I của
+Trang web tìm bố cục process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I của
 Reclamation Algorithm 3 (Relaunch Anchor, Arknights). Bố cục nằm trên bản đồ căn cứ của cấp đang chọn, lấy từ
-data game: lưới 31 x 19, trong đó chỉ một phần ô đặt được công trình, và mỗi công trình chiếm 1 ô. Server chạy
-liên tục và đẩy tiến độ lên trang web theo thời gian thực. Bố cục tốt nhất của mỗi cấu hình được lưu thành file
-JSON trên máy chạy server.
+data game: lưới 31 x 19, trong đó chỉ một phần ô đặt được công trình, và mỗi công trình chiếm 1 ô. Mọi tính toán
+chạy ngay trong trình duyệt, chia cho một nhóm Web Worker, và trang hiện tiến độ theo thời gian thực. Bố cục tốt
+nhất tìm được cho mỗi cấu hình được lưu trong IndexedDB của trình duyệt.
 
-Không cần chạy server mà chỉ muốn xem bố cục tốt nhất cho cấu hình mặc định của từng cấp căn cứ thì mở
-[`layouts/`](layouts/README.md).
+Chỉ muốn xem bố cục tốt nhất cho cấu hình mặc định của từng cấp căn cứ thì mở [`layouts/`](layouts/README.md).
 
 ## Chạy
 
-Cần JDK 17 trở lên, vì Gradle 9 cần tối thiểu JDK 17; hạ version Gradle thì JDK thấp hơn cũng chạy được.
-Gradle và các thư viện (Ktor, kotlinx.serialization) được Gradle wrapper tự tải ở lần chạy đầu.
+Trang nằm ở `web/`, viết bằng TypeScript. Cần Node.js và npm; cài thư viện một lần bằng `npm --prefix web install`.
 
 ```
-.\gradlew.bat run
+npm --prefix web run dev
 ```
 
-Trên macOS hay Linux thì chạy `./gradlew run`. Chạy test bằng `.\gradlew.bat test`.
-
-Rồi mở `http://localhost:4317`. Muốn đổi cổng thì đặt biến môi trường `PORT`.
+Rồi mở địa chỉ Vite in ra. `npm --prefix web run build` build ra thư mục tĩnh `web/dist/`. Thư mục này đặt trên
+host nào cũng chạy được, ở gốc domain hay ở một đường dẫn con đều được. Chạy test bằng `npm --prefix web test`.
 
 Trên trang, chọn cấp New R.I và màn RA cao nhất đã qua; bảng công trình tự điền số lượng tối đa và cấp
-cao nhất mà căn cứ cho phép. Sửa lại cho khớp với căn cứ của bạn rồi bấm "Chạy". Cấu hình không đặt được
-trong game thì trang báo lỗi ngay khi nhập và khoá nút "Chạy": màn RA thấp hơn màn bắt buộc của cấp căn cứ,
-công trình chưa mở bán, tổng số lượng một loại (tính chung mọi cấp) vượt giới hạn, hoặc cấp vượt cấp tối đa
-của căn cứ. Trang tự kiểm tra, và server kiểm tra lại khi nhận lệnh chạy; bị từ chối thì
-lượt đang chạy vẫn chạy tiếp. Đổi cấp căn cứ thì trang hiện bản đồ của cấp đó, ô không đặt được tô xám. Bấm "Tạm dừng" rồi
-"Tiếp tục" thì server chạy tiếp đúng chỗ đang duyệt. Bấm "Chạy" lần nữa với cấu hình khác thì lượt cũ
-dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
+cao nhất mà căn cứ cho phép. Sửa số lượng và cấp cho khớp với căn cứ của bạn rồi bấm "Chạy". Cấu hình nào không
+thể có trong game thì trang báo lỗi ngay lúc nhập và khoá nút "Chạy". Các trường hợp đó là: màn RA thấp hơn màn mà
+cấp căn cứ bắt buộc, công trình chưa mở bán, tổng số lượng một loại (tính chung mọi cấp) vượt giới hạn, hoặc cấp
+công trình vượt cấp tối đa của căn cứ. Đổi cấp căn cứ thì trang hiện bản đồ của cấp đó, ô không đặt được tô xám.
+Bấm "Tạm dừng" thì mọi việc đang chạy bị huỷ; bấm "Tiếp tục" thì những việc đó được giao lại và mỗi việc chạy lại
+từ đầu. Bấm "Chạy" lần nữa thì lượt cũ dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
+
+Phần Kotlin ở `src/experiments` dùng chung mô hình với trang, và dùng OR-Tools CP-SAT để chứng minh số center ít
+nhất (xem mục Số center ít nhất). Phần này cần JDK 17 trở lên; Gradle wrapper tự tải Gradle và thư viện ở lần chạy
+đầu. Chạy test bằng `.\gradlew.bat test` (macOS hay Linux thì `./gradlew test`), chạy thí nghiệm bằng
+`.\gradlew.bat experiment --args="..."` (danh sách lệnh ở đầu `Experiments.kt`).
 
 ## Cách tìm
 
@@ -65,10 +66,10 @@ theo đối xứng. Nó bỏ qua hai loại nhánh:
 
 Trang hiển thị bố cục thứ k trên tổng số N, kèm phần trăm cây đã duyệt xong. N là số cách đặt toàn bộ
 refiner và amp vào các ô đặt được, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k
-nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên. Bộ duyệt chạy song song trên mọi nhân CPU, nhưng N
-lớn tới mức không bao giờ duyệt hết được.
+nhảy cả đoạn. Với cấu hình lớn, N cỡ 10^80 trở lên, lớn tới mức không bao giờ duyệt hết được. Trên trang, bộ
+duyệt chạy tuần tự trong một worker.
 
-Trước khi gửi lên trang và lưu ra file, mỗi bố cục tốt nhất mới được giảm số center. Bước cơ bản giữ nguyên
+Trước khi hiện lên trang và lưu lại, mỗi bố cục tốt nhất mới được giảm số center. Bước cơ bản giữ nguyên
 chỗ của refiner và amp, chọn lại center sao cho refiner nào cũng vẫn đủ loại center nó cần, với số center ít
 nhất. Năng lượng vì thế không đổi. Bước này chia refiner thành từng cụm không chung ô trống kề nào rồi giải mỗi
 cụm bằng nhánh cận, có giới hạn số nút; hết giới hạn thì giữ cách tốt nhất đã tìm được, không bao giờ nhiều
@@ -92,18 +93,20 @@ bằng số ít nhất, xem mục Số center ít nhất), từ 53 xuống 30 �
 trả về bố cục mới liên tục, nên bố cục từ bộ duyệt chỉ qua bước chọn lại center ở đoạn trên.
 
 Bước dời amp chỉ dời amp từng ô một, nên hay mắc ở một cách đặt amp không đạt số center ít nhất, như 26 center ở
-cấp 10. Vì vậy, khi năng lượng đã chứng minh tối ưu mà số center vẫn còn trên cận dưới (xem đoạn sau), server
+cấp 10. Vì vậy, khi năng lượng đã chứng minh tối ưu mà số center vẫn còn trên cận dưới (xem đoạn sau), lượt chạy
 thử thêm nhiều cách đặt amp (`CenterSweep.kt`) trước khi kết thúc lượt chạy. Những refiner đang nằm trong vùng
 amp được coi là phải nằm trong vùng. Bước này xét lần lượt từng mức N, bắt đầu từ cận dưới. Ở mỗi mức, nó liệt kê
 mọi cách đặt amp mà các vùng chạm nhau, giữ những cách qua được bộ lọc ở mục Số center ít nhất với giới hạn N
 center, rồi xếp chúng theo số ô có g = 0 giảm dần. Mỗi cách đặt được thử bằng hai lượt simulated annealing ngắn,
 amp đứng yên, center xuất phát dày đặc quanh các amp. Lượt ngắn nào ra không quá số center tốt nhất hiện có thì
 cách đặt đó được chạy tiếp simulated annealing đầy đủ, 16 lượt x 3 vòng. Bố cục tốt nhất xuống tới N thì bước này
-dừng, vì các mức dưới N đã thử hết; quá 20 phút (không tính lúc tạm dừng) thì cũng dừng. Bộ lọc ở đây chỉ để chọn
+dừng, vì các mức dưới N đã thử hết; hết thời gian tối đa nhập trên trang (mặc định 20 phút, không tính lúc tạm
+dừng) thì cũng dừng. Trạng thái của bước này được lưu lại, nên lần sau bấm "Chạy tiếp" với cùng cấu hình thì nó
+làm tiếp từ chỗ đã dừng, kể cả khi lần trước dừng giữa lúc liệt kê. Bộ lọc ở đây chỉ để chọn
 cách đặt nào thử trước, nên bước này không chứng minh được số center ít nhất. Cách đặt mà các vùng tách thành
 nhiều nhóm xa nhau thì không được thử. Mỗi cách đặt (toạ độ tương đối) được dời, xoay hoặc lật lên bản đồ, ở chỗ
-có nhiều ô đặt được nhất trong vùng và vành ngoài. Với cấu hình mặc định cấp 10 không có kết quả đã lưu, bước này
-đưa bố cục từ 26 xuống 25 center rồi hết 20 phút.
+có nhiều ô đặt được nhất trong vùng và vành ngoài. Với cấu hình mặc định cấp 10 không có kết quả đã lưu hay bố cục
+mồi, 20 phút của bước này chỉ đưa bố cục từ 26 xuống 25 center.
 
 Số center có một cận dưới đơn giản. Mỗi center chỉ có 4 ô kề, nên kích hoạt được tối đa 4 refiner. Vì vậy,
 muốn mọi refiner đều hoạt động thì với mỗi loại center, bố cục cần ít nhất bằng số refiner cần loại đó chia 4,
@@ -112,16 +115,16 @@ trong khi số center ít nhất thật là 14, 27, và ở cấp 10 là ít nh�
 đó. Cận chứng minh riêng như vậy được ghi vào bảng `PROVEN_CENTER_BOUNDS`
 trong `Centers.kt`, theo khoá cấu hình và mốc năng lượng mà cận đúng.
 
-Server ghi kết quả mới đè lên kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì server giữ bố
-cục nào cần ít center hơn.
+Chỉ khi năng lượng cao hơn thì kết quả mới ghi đè lên kết quả đã lưu. Năng lượng bằng nhau thì giữ bố cục nào cần
+ít center hơn.
 
-Muốn đưa vào server một bố cục tìm được ở chỗ khác, ví dụ bố cục do lệnh `fixed` trong `src/experiments` in ra,
-thì đặt nó vào `.local/seeds/<khoá>.json` dưới dạng `{"layout": ...}` rồi chạy cấu hình đó. Bố cục mồi đặt ở toạ độ
-nào cũng được: server thử dời, xoay và lật để nó nằm gọn trên các ô đặt được của bản đồ, không cách nào nằm gọn thì
-bỏ. Server nhận bố cục mồi trước kết quả đã lưu, cho nó qua bước giảm center như mọi nguồn khác, rồi ghi kết quả
-theo quy tắc ở đoạn trên. Cấu hình nào không có file trong `.local/seeds/` mà có bố cục mẫu trong `layouts/` (cấu
-hình mặc định của mỗi cấp căn cứ) thì server lấy bố cục mẫu đó làm bố cục mồi, nên máy chưa chạy lần nào cũng ra
-ngay bố cục tốt nhất đã biết.
+Có bố cục tìm được ở chỗ khác, ví dụ bố cục mà lệnh `fixed` trong `src/experiments` in ra, mà muốn đưa vào trang thì
+dán JSON của nó vào ô "Bố cục mồi" rồi chạy cấu hình đó. JSON là bản thân bố cục, hoặc bố cục bọc trong
+`{"layout": ...}`. Bố cục mồi đặt ở toạ độ nào cũng được: trang thử dời, xoay và lật để nó nằm gọn trên các ô đặt
+được của bản đồ, không cách nào nằm gọn thì bỏ. Trang ưu tiên bố cục mồi hơn kết quả đã lưu, cho nó qua bước giảm
+center như mọi nguồn khác, rồi ghi theo quy tắc ở đoạn trên. Cấu hình mặc định của mỗi cấp căn cứ có bố cục mẫu
+trong `layouts/`; không có bố cục mồi thì trang lấy bố cục mẫu đó làm bố cục mồi. Nhờ vậy trình duyệt chưa chạy
+lần nào cũng ra ngay bố cục tốt nhất đã biết.
 
 Mức trần là năng lượng khi mọi refiner đều hoạt động và được nhân hệ số amp lớn nhất; không bố cục nào
 vượt được mức này. Có bốn cách để một kết quả được đánh dấu là tối ưu: năng lượng chạm mức trần, như ở
@@ -217,7 +220,7 @@ cùng là cận dưới chung cho mọi vị trí của hai amp.
 
 `.\gradlew.bat experiment --args="free 6 1672 16 14 600"` cho CP-SAT tìm bố cục ít center nhất, với amp đặt tự
 do trong một khung 16 x 14 ô, in ra bố cục rồi kiểm tra lại bằng `evaluateLayout`. Lệnh này chạy lâu và tốn
-nhiều RAM, nên chạy nó trong một cửa sổ terminal riêng. Nó dùng để đối chiếu với bố cục của server: ở cấp 6
+nhiều RAM, nên chạy nó trong một cửa sổ terminal riêng. Nó dùng để đối chiếu với bố cục trang tìm ra: ở cấp 6
 nó cũng ra 14 center với hai amp lệch nhau (3,3). Cận dưới nó báo ra thì không dùng để chứng minh được, vì
 khung đã giới hạn chỗ đặt.
 
@@ -264,7 +267,7 @@ annealing với amp đứng yên ở một vị trí của cách thứ ba ra b�
 đúng 24 center. Ở cấp 8 có 816.864 cách đặt 4 amp liền thành một nhóm. Với giới hạn
 26 center thì chỉ 2 cách qua được bộ lọc, và cả hai đều không khả thi, nên cấp 8 cần đúng 27 center. Chạy lại bằng
 `.\gradlew.bat experiment --args="sweep 10 24 60 2 8"` (cấp 8 thì `sweep 8 26 60 2 8`). Với cấu hình tự đặt thì thay
-cấp căn cứ bằng đường dẫn file kết quả trong `.local/results/`; lệnh dừng nếu năng lượng trong file khác cận mà
+cấp căn cứ bằng đường dẫn tới một file JSON chứa một kết quả xuất từ trang; lệnh dừng nếu năng lượng trong file khác cận mà
 `coveredAtBound` dùng. Danh sách cách đặt qua bộ
 lọc và kết quả từng cách được ghi vào `.local/`, nên chạy lại sau khi bị dừng thì không phải giải lại từ đầu. Để
 chắc chắn quy trình không "chứng minh" bừa, chạy với giới hạn bằng đáp án (`sweep 8 27 ...`) thì phải ra cách khả
@@ -308,24 +311,29 @@ có ít nhất bấy nhiêu refiner cần từ hai loại và cần ba loại ce
 
 Với ba lập luận này, sweep chứng minh cấu hình 6510 cần ít nhất 31 center: với giới hạn từ 25 tới 30 center thì không
 có cách đặt amp nào khả thi (ở giới hạn 29 có 41.587 cách qua bộ lọc, ở giới hạn 30 có 292.981 cách, và CP-SAT báo
-mọi cách đều không khả thi). Server từng tìm ra một bố cục 31 center trên lưới chữ nhật, và bố cục đó dời được lên
+mọi cách đều không khả thi). Bước giảm center từng tìm ra một bố cục 31 center trên lưới chữ nhật, và bố cục đó dời được lên
 bản đồ thật của căn cứ cấp 10, nên cấu hình 6510 cần đúng 31 center.
 
-## Kết quả lưu ra file
+## Kết quả đã lưu
 
-Mỗi cấu hình có một file `.local/results/<khoá>.json`. Thư mục này không track trong git, nên mỗi máy giữ
-kết quả của riêng nó. Khoá ghép từ số lượng và cấp của từng công trình, rồi tới tên bản đồ, ví dụ
-`wood-12x5_stone-12x5_..._effAmp-2x5_base8`. Tên bản đồ là cấp căn cứ thấp nhất dùng bản đồ đó (`base2`, `base4`,
-`base6`, `base8`), nên các cấp căn cứ dùng chung bản đồ thì dùng chung file.
+Mỗi cấu hình có một kết quả trong IndexedDB của trình duyệt. Trình duyệt nào giữ kết quả của riêng trình duyệt đó,
+và xoá dữ liệu trình duyệt thì mất hết kết quả. Nút "Xuất ra file" ghi mọi kết quả ra một file JSON, nút "Nhập từ
+file" đọc lại. Khi nhập, trang chỉ tin phần cấu hình và bố cục: năng lượng thì tính lại, cờ `proven` chỉ giữ nếu
+năng lượng ghi trong file khớp với số tính lại, còn kết quả nào có bố cục không đúng bộ công trình hoặc nằm ngoài
+bản đồ thì bỏ qua. Khoá của mỗi kết quả ghép từ số lượng và cấp của từng công trình, cuối cùng là tên bản đồ, ví dụ
+`wood-12x5_stone-12x5_..._effAmp-2x5_base8`. Tên bản đồ lấy theo cấp căn cứ thấp nhất có bản đồ đó (`base2`,
+`base4`, `base6`, `base8`), nên các cấp căn cứ dùng chung bản đồ thì dùng chung kết quả.
 
-File được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Kết quả có
-năng lượng thấp hơn không bao giờ ghi đè lên kết quả đã lưu. Mỗi lượt chạy duyệt lại từ đầu, nên số nút
-và k/N trong file là của lượt gần nhất.
+Kết quả được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Kết quả có
+năng lượng thấp hơn không bao giờ ghi đè lên kết quả đã lưu. Lượt chạy nào cũng duyệt lại từ đầu, nên số node đã
+duyệt và k/N là của lượt gần nhất. Trang còn lưu trạng thái chạy dở của bước thử cách đặt amp. Dữ liệu của trang
+giới hạn ở 50 MB. Ghi vượt mức đó thì trang tự xoá trước những lượt chạy dở ghi từ lâu nhất, không bao giờ tự xoá
+kết quả; xoá rồi mà vẫn thiếu chỗ thì trang mở bảng để bạn tự chọn mục cần xoá.
 
-Mỗi file chứa bố cục (`layout`), bản vẽ bằng chữ để dán vào tin nhắn (`layoutText`), năng lượng, mức
+Mỗi kết quả chứa bố cục (`layout`), bản vẽ bằng chữ để dán vào tin nhắn (`layoutText`), năng lượng, mức
 trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của nó (`upperBoundSource`), `proven` và
 `provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-capacity` nếu
-chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. File còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`),
+chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Kết quả còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`),
 và `centersProven` là `true` khi mọi refiner hoạt động và số center bằng cận dưới. Cận dưới là cận đã chứng
 minh riêng trong `PROVEN_CENTER_BOUNDS` nếu cấu hình có trong đó và năng lượng đạt mốc của nó, không thì là cận
 đơn giản.
@@ -350,7 +358,7 @@ nhất.
 Có hai quy tắc data game không ghi: một center dùng chung cho mọi refiner kề nó, và hệ số amp không cộng
 dồn. Cả hai đã được kiểm tra trong game. Nếu game chạy khác thì phải sửa `evaluateLayout`
 trong `Model.kt` và các hàm tính hệ số trong `Anneal.kt`, `Search.kt`, `ZoneBound.kt`, `ZonePack.kt` (thư
-mục `src/main/kotlin/ra3/`).
+mục `src/experiments/kotlin/ra3/`), cùng bản TS của chúng trong `web/src/`.
 
 ## Nguồn số liệu
 

@@ -1,5 +1,5 @@
 // Lưu dữ liệu của trang vào IndexedDB (qua idb-keyval) và giữ dung lượng dưới STORAGE_LIMIT_BYTES. Không có bản
-// Kotlin: bản Kotlin ghi file vào .local/results/. Mỗi mục có hai khoá: data:<id> giữ giá trị, meta:<id> giữ loại, dung
+// Kotlin. Mỗi mục có hai khoá: data:<id> giữ giá trị, meta:<id> giữ loại, dung
 // lượng ước tính và lần ghi cuối, để liệt kê và chọn mục cần xoá mà không phải đọc giá trị (trạng thái chạy dở của bước
 // thử cách đặt amp có thể lên vài MB).
 //

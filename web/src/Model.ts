@@ -1,4 +1,4 @@
-// Bản TS của src/main/kotlin/ra3/Model.kt, cùng thứ tự hàm: dữ liệu công trình năng lượng của New R.I (RA3), giá
+// Bản TS của src/experiments/kotlin/ra3/Model.kt, cùng thứ tự hàm: dữ liệu công trình năng lượng của New R.I (RA3), giá
 // trị mặc định theo cấp căn cứ và cách tính năng lượng của một bố cục. Số liệu và bản đồ đọc từ data/ dùng chung với
 // Kotlin; fixtures/model.json kiểm tra hai bản cho cùng kết quả.
 //
