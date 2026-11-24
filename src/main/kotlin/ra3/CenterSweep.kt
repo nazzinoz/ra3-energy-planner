@@ -39,20 +39,22 @@ class CenterSweepProgress(val limit: Int, val candidates: Int, val tried: Int, v
 
 private class AmpCandidate(val key: String, val spots: Array<AmpSpot>, val room: Int, val covered: Int)
 
-// Đồng hồ hết giờ không tính thời gian tạm dừng. checkpoint có thể được gọi từ nhiều luồng cùng lúc, mỗi luồng
-// đều đứng chờ suốt lần tạm dừng; deadline chỉ lùi theo phần hợp của các khoảng chờ.
+// Đồng hồ hết giờ không tính thời gian tạm dừng. Mọi lời gọi checkpoint của sweepCenters, kể cả trong các lượt anneal,
+// đi qua tick. tick có thể được gọi từ nhiều luồng cùng lúc, mỗi luồng đều đứng chờ suốt lần tạm dừng; deadline chỉ
+// lùi theo phần hợp của các khoảng chờ. tick trả về số mili giây đã chờ, như checkpoint.
 private class SweepClock(timeLimitMs: Long, private val checkpoint: () -> Long) {
     private var deadline = System.currentTimeMillis() + timeLimitMs
     private var lastResume = 0L
 
-    fun tick() {
+    fun tick(): Long {
         val waited = checkpoint()
-        if (waited <= 0) return
+        if (waited <= 0) return waited
         val end = System.currentTimeMillis()
         synchronized(this) {
             deadline += max(0L, end - max(end - waited, lastResume))
             lastResume = max(lastResume, end)
         }
+        return waited
     }
 
     fun expired() = System.currentTimeMillis() >= synchronized(this) { deadline }
@@ -153,7 +155,7 @@ fun sweepCenters(
                         screened[i][s] = reduceAtAmpsOnce(pieces, board, placed, denseCenters(placed, board), target, SCREEN_ITERATIONS,
                             RUN_TIME_LIMIT_MS, 1_000 * s + 17) {
                             context.ensureActive()
-                            checkpoint()
+                            clock.tick()
                         }
                     }
                 }
@@ -168,7 +170,7 @@ fun sweepCenters(
                 }
                 if (layout.centers.size > best.centers.size || best.centers.size <= limit) continue
                 val full = reduceCentersAtAmps(pieces, board, placed, layout.centers, target, restarts = FULL_RESTARTS, rounds = FULL_ROUNDS,
-                    iterations = FULL_ITERATIONS, timeLimitMs = RUN_TIME_LIMIT_MS, seed = tried.size, checkpoint = checkpoint)
+                    iterations = FULL_ITERATIONS, timeLimitMs = RUN_TIME_LIMIT_MS, seed = tried.size, checkpoint = clock::tick)
                 if (valid(full) && full!!.centers.size < best.centers.size) {
                     best = full
                     onBetter(best)
