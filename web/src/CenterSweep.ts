@@ -3,8 +3,13 @@
 // đầy đủ) và lý do ghi ở CenterSweep.kt.
 //
 // Như bản Kotlin, liệt kê chia theo việc của AmpConfigEnumerator, sàng một nhóm cách đặt cùng lúc rồi xét kết quả theo
-// thứ tự; mọi việc giao qua runner (Jobs.ts). Giới hạn thời gian đo bằng runner.now(), không tính thời gian tạm dừng.
-// Sau mỗi nhóm, trạng thái (SweepState) được gửi ra để lưu; truyền lại nó thì bước này chạy tiếp từ chỗ đã dừng.
+// thứ tự; mọi việc giao qua runner (Jobs.ts). Liệt kê giao việc nối tiếp (worker rảnh là giao việc kế) và gộp kết quả
+// theo thứ tự việc. Giới hạn thời gian đo bằng runner.now(), không tính thời gian tạm dừng; khác bản Kotlin, hạn còn được
+// xét trước lượt chạy đầy đủ và giữa các vòng của nó, nên chỉ lố tối đa một vòng.
+//
+// Trạng thái (SweepState) được gửi ra sau mỗi nhóm và định kỳ trong lúc liệt kê; truyền lại nó thì bước này chạy tiếp
+// từ chỗ đã dừng, kể cả khi lần trước dừng giữa lúc liệt kê, nên giới hạn thời gian ngắn hơn bước liệt kê vẫn tiến được
+// qua nhiều lần chạy.
 import { AmpConfigEnumerator, canonicalKey, type AmpConfigJob, type AmpSpot } from './AmpConfigs.ts'
 import { AmpFilter } from './AmpFilter.ts'
 import { denseCenters, reduceCentersAtAmps } from './CenterReduce.ts'
@@ -20,6 +25,7 @@ const FULL_RESTARTS = 16
 const FULL_ROUNDS = 3
 const RUN_TIME_LIMIT_MS = 60_000
 const SWEEP_ENERGY_EPS = 1e-6
+const ENUMERATION_SAVE_MS = 10_000
 
 // limit: mức N đang xét. candidates bằng -1 khi đang liệt kê cách đặt amp của mức đó.
 export interface CenterSweepProgress {
@@ -30,6 +36,23 @@ export interface CenterSweepProgress {
   lowerBound: number
 }
 
+// Các cách đặt amp dạng mảng gọn để lưu: cách thứ i gồm amps điểm (loại, x, y) ở spots[3 * amps * i ...], cùng room và
+// covered của nó. canonicalKey tính lại khi nạp.
+export interface PackedCandidates {
+  amps: number
+  spots: Int16Array
+  room: Int32Array
+  covered: Int32Array
+}
+
+// Tiến độ liệt kê ở mức limit: các việc trước nextJob đã gộp vào found (mỗi canonicalKey một lần, theo thứ tự việc).
+// nextJob bằng số việc thì liệt kê đã xong và found là danh sách đã xếp, gồm cả cách đã thử.
+export interface EnumerationProgress {
+  limit: number
+  nextJob: number
+  found: PackedCandidates
+}
+
 // Trạng thái để chạy tiếp: target là năng lượng của bố cục xuất phát (trạng thái chỉ dùng lại được với cùng target),
 // tried là canonicalKey các cách đặt đã thử theo thứ tự thử, elapsedMs là tổng thời gian đã chạy qua mọi lần.
 export interface SweepState {
@@ -38,6 +61,7 @@ export interface SweepState {
   tried: string[]
   best: Layout
   elapsedMs: number
+  enumeration: EnumerationProgress | null
 }
 
 export interface SweepOptions {
@@ -107,12 +131,14 @@ export async function sweepCenters(
   const needTwo = covered.filter((mask) => popcount(mask) >= 2).length
   const needThree = covered.filter((mask) => popcount(mask) === 3).length
   const tried = new Set<string>(resume?.tried ?? [])
+  let enumerationProgress = resume?.enumeration ?? null
 
   const startedAt = runner.now()
   const deadline = startedAt + timeLimitMs
   const expired = () => runner.now() >= deadline
   const elapsedBefore = resume?.elapsedMs ?? 0
-  const saveState = (limit: number) => onState({ target, limit, tried: [...tried], best, elapsedMs: elapsedBefore + runner.now() - startedAt })
+  const saveState = (limit: number) =>
+    onState({ target, limit, tried: [...tried], best, elapsedMs: elapsedBefore + runner.now() - startedAt, enumeration: enumerationProgress })
 
   const valid = (layout: Layout | null): layout is Layout => {
     if (layout === null) return false
@@ -120,8 +146,8 @@ export async function sweepCenters(
     return check.inactive === 0 && check.energy >= target - SWEEP_ENERGY_EPS
   }
 
-  // Các cách đặt qua bộ lọc ở giới hạn limit, chưa thử; null nếu hết giờ giữa chừng. Kết quả gộp theo thứ tự việc nên
-  // không phụ thuộc việc nào xong trước.
+  // Các cách đặt qua bộ lọc ở giới hạn limit, đã xếp, chưa thử; null nếu hết giờ giữa chừng (tiến độ đã lưu vào trạng
+  // thái). Kết quả gộp theo thứ tự việc nên không phụ thuộc việc nào xong trước.
   const enumerate = async (limit: number): Promise<AmpCandidate[] | null> => {
     const enumeration: AmpEnumeration = {
       radii,
@@ -133,15 +159,62 @@ export async function sweepCenters(
     }
     const jobs = new AmpConfigEnumerator(radii, counts).jobs()
     const found = new Map<string, AmpCandidate>()
-    const batch = Math.max(1, runner.parallelism * 2)
-    for (let i = 0; i < jobs.length; i += batch) {
-      if (expired()) return null
-      const lists = await Promise.all(jobs.slice(i, i + batch).map((job) => runner.run('enumerateAmpJob', [enumeration, job])))
-      for (const list of lists) {
-        for (const candidate of list) if (!tried.has(candidate.key) && !found.has(candidate.key)) found.set(candidate.key, candidate)
-      }
+    let next = 0
+    if (enumerationProgress?.limit === limit) {
+      for (const candidate of unpackCandidates(enumerationProgress.found)) found.set(candidate.key, candidate)
+      next = enumerationProgress.nextJob
     }
-    return [...found.values()].sort((a, b) => b.room - a.room || b.covered - a.covered || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    const untried = (list: AmpCandidate[]) => list.filter((c) => !tried.has(c.key))
+    if (next >= jobs.length) return untried([...found.values()])
+
+    const remember = () => (enumerationProgress = { limit, nextJob: next, found: packCandidates([...found.values()], counts) })
+    const results = new Map<number, AmpCandidate[]>()
+    let lastSave = runner.now()
+    let submitted = next
+    const maxRunning = Math.max(1, runner.parallelism * 2)
+    await new Promise<void>((resolve, reject) => {
+      let running = 0
+      let failed = false
+      const pump = () => {
+        while (!failed && running < maxRunning && submitted < jobs.length && !expired()) {
+          const index = submitted++
+          running++
+          runner.run('enumerateAmpJob', [enumeration, jobs[index]]).then(
+            (list) => {
+              running--
+              results.set(index, list)
+              while (results.has(next)) {
+                for (const candidate of results.get(next)!) if (!found.has(candidate.key)) found.set(candidate.key, candidate)
+                results.delete(next)
+                next++
+              }
+              if (runner.now() - lastSave >= ENUMERATION_SAVE_MS) {
+                lastSave = runner.now()
+                remember()
+                saveState(limit)
+              }
+              pump()
+            },
+            (error) => {
+              running--
+              failed = true
+              reject(error)
+            },
+          )
+        }
+        if (running === 0 && !failed) resolve()
+      }
+      pump()
+    })
+    if (next < jobs.length) {
+      remember()
+      saveState(limit)
+      return null
+    }
+    const sorted = [...found.values()].sort((a, b) => b.room - a.room || b.covered - a.covered || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    enumerationProgress = { limit, nextJob: jobs.length, found: packCandidates(sorted, counts) }
+    saveState(limit)
+    return untried(sorted)
   }
 
   for (let limit = resume?.limit ?? lowerBound; limit < best.centers.length; limit++) {
@@ -165,8 +238,13 @@ export async function sweepCenters(
               ),
         ),
       )
+      // Hết giờ trước hay giữa lượt chạy đầy đủ của một cách thì cách đó không tính là đã thử, và các cách sau nó trong
+      // nhóm cũng vậy: lần chạy tiếp thử lại chúng, lượt đầy đủ dùng lại đúng hạt vì tried.size như cũ.
+      let interrupted = false
+      let processed = 0
       for (let i = 0; i < chunk.length; i++) {
         tried.add(chunk[i].key)
+        processed++
         const placed = amps[i]
         if (placed === null) continue
         let layout: Layout | null = null
@@ -177,15 +255,30 @@ export async function sweepCenters(
           onBetter(best)
         }
         if (layout.centers.length > best.centers.length || best.centers.length <= limit) continue
-        const full = await reduceCentersAtAmps(runner, pieces, board, placed, layout.centers, target, FULL_RESTARTS, FULL_ROUNDS, FULL_ITERATIONS, RUN_TIME_LIMIT_MS, tried.size)
+        if (expired()) {
+          tried.delete(chunk[i].key)
+          interrupted = true
+          break
+        }
+        let cut = false
+        const full = await reduceCentersAtAmps(
+          runner, pieces, board, placed, layout.centers, target, FULL_RESTARTS, FULL_ROUNDS, FULL_ITERATIONS, RUN_TIME_LIMIT_MS, tried.size,
+          () => (cut = expired()),
+        )
         if (valid(full) && full.centers.length < best.centers.length) {
           best = full
           onBetter(best)
         }
+        if (cut) {
+          tried.delete(chunk[i].key)
+          interrupted = true
+          break
+        }
       }
-      index += chunk.length
+      index += interrupted ? processed - 1 : processed
       onProgress({ limit, candidates: candidates.length, tried: index, centers: best.centers.length, lowerBound })
       saveState(limit)
+      if (interrupted) return best
     }
   }
   return best
@@ -208,6 +301,24 @@ export function enumerateAmpJob(enumeration: AmpEnumeration, job: AmpConfigJob):
     if (!found.has(key)) found.set(key, { key, spots: copy, room: filter.g0 + filter.g0Out, covered: filter.covered })
   })
   return [...found.values()]
+}
+
+function packCandidates(list: AmpCandidate[], counts: number[]): PackedCandidates {
+  const amps = counts.reduce((a, b) => a + b, 0)
+  const spots = new Int16Array(3 * amps * list.length)
+  list.forEach((c, i) => c.spots.forEach((s, j) => spots.set([s.type, s.x, s.y], 3 * (amps * i + j))))
+  return { amps, spots, room: Int32Array.from(list, (c) => c.room), covered: Int32Array.from(list, (c) => c.covered) }
+}
+
+function unpackCandidates(packed: PackedCandidates): AmpCandidate[] {
+  const { amps, spots } = packed
+  return Array.from(packed.room, (room, i) => {
+    const list = Array.from({ length: amps }, (_, j) => {
+      const at = 3 * (amps * i + j)
+      return { type: spots[at], x: spots[at + 1], y: spots[at + 2] }
+    })
+    return { key: canonicalKey(list), spots: list, room, covered: packed.covered[i] }
+  })
 }
 
 // Đặt cách đặt amp (toạ độ tương đối) lên bản đồ: thử 8 phép xoay, lật cùng mọi phép tịnh tiến mà amp nằm trên ô đặt
