@@ -1,0 +1,21 @@
+{
+  "buildings": [
+    { "id": "wood", "kind": "refiner", "name": "Wood Refiner", "token": "W ", "needs": [0],
+      "values": [15, 18, 21, 24, 30], "buy": { "stage": 3 }, "upgradeAt": [4, 6, 8, 10], "limits": [[2, 4], [4, 8], [6, 12]] },
+    { "id": "stone", "kind": "refiner", "name": "Stone Refiner", "token": "S ", "needs": [1],
+      "values": [22, 27, 30, 38, 45], "buy": { "level": 4 }, "upgradeAt": [4, 6, 8, 10], "limits": [[4, 4], [6, 8], [8, 12]] },
+    { "id": "iron", "kind": "refiner", "name": "Iron Ore Refiner", "token": "I ", "needs": [2],
+      "values": [30, 36, 42, 48, 60], "buy": { "level": 5 }, "upgradeAt": [5, 6, 8, 10], "limits": [[5, 4], [6, 8], [8, 12]] },
+    { "id": "woodStone", "kind": "refiner", "name": "Wood-Stone Refiner", "token": "WS", "needs": [0, 1],
+      "values": [38, 45, 54, 68, 85], "buy": { "level": 6 }, "upgradeAt": [6, 6, 8, 10], "limits": [[6, 4], [8, 6], [10, 8]] },
+    { "id": "stoneIron", "kind": "refiner", "name": "Stone-Iron Refiner", "token": "SI", "needs": [1, 2],
+      "values": [60, 68, 82, 98, 120], "buy": { "level": 6 }, "upgradeAt": [6, 6, 8, 10], "limits": [[6, 4], [8, 6], [10, 8]] },
+    { "id": "efficient", "kind": "refiner", "name": "Efficient Refiner", "token": "E ", "needs": [0, 1, 2],
+      "values": [75, 90, 105, 120, 150], "buy": { "level": 7 }, "upgradeAt": [7, 7, 8, 10], "limits": [[7, 4], [8, 6], [10, 8]] },
+    { "id": "amp", "kind": "amp", "name": "Energy Amp", "token": "A ", "needs": [],
+      "values": [1.2, 1.25, 1.3, 1.4, 1.5], "buy": { "stage": 8 }, "upgradeAt": [5, 6, 8, 10], "limits": [[2, 1], [6, 2], [8, 3]], "radius": 2 },
+    { "id": "effAmp", "kind": "amp", "name": "Efficient Energy Amp", "token": "A+", "needs": [],
+      "values": [1.2, 1.25, 1.3, 1.4, 1.5], "buy": { "stage": 15 }, "upgradeAt": [8, 8, 8, 10], "limits": [[2, 1], [10, 2]], "radius": 3 }
+  ],
+  "stageRequiredForLevel": [[4, 5], [6, 10], [8, 15], [10, 19]]
+}

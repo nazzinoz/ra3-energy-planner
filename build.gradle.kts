@@ -10,7 +10,11 @@ repositories {
 val ktorVersion = "3.4.2"
 
 // Thí nghiệm dùng OR-Tools CP-SAT (src/experiments), tách khỏi server để server không phải mang dependency này.
+// Số liệu công trình và bản đồ (data/) dùng chung với web/, Model.kt đọc từ classpath.
 sourceSets {
+    main {
+        resources.srcDir("data")
+    }
     create("experiments") {
         compileClasspath += sourceSets.main.get().output
         runtimeClasspath += sourceSets.main.get().output

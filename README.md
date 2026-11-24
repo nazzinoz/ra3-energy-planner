@@ -359,5 +359,5 @@ Số liệu lấy từ data bản CN của Arknights trong repo
 Giá, số lượng tối đa được đặt và điều kiện nâng cấp nằm ở `sandbox_perm_table.json`. Năng lượng và hệ
 số amp nằm ở `skill_table.json`, còn phạm vi nằm ở `range_table.json`. Tên công trình lấy theo bản
 Global trong repo [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata).
-Tất cả nằm trong hằng `BUILDINGS` ở `src/main/kotlin/ra3/Model.kt`. Bản đồ căn cứ nằm trong hằng `BOARDS` cùng
-file, lấy từ `levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của repo bản CN.
+Tất cả nằm trong `data/buildings.json`. Bản đồ căn cứ nằm trong `data/boards.json`, lấy từ
+`levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của repo bản CN.
