@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// Fixture dùng chung với web/test/Model.test.ts: hai bản mô hình phải cho cùng kết quả. Ca nào lệch thì bên đó sai,
+// Fixture dùng chung với web/test/Model.test.ts và web/test/Solver.test.ts: hai bản mô hình phải cho cùng kết quả. Ca nào lệch thì bên đó sai,
 // hoặc hai bản đã lệch nhau.
 class FixtureTest {
     private val fixture = compactJson.parseToJsonElement(File("fixtures/model.json").readText()).jsonObject
@@ -90,6 +90,65 @@ class FixtureTest {
             assertEquals(saved.double("energy")!!, evaluation.energy, 1e-9, file.name)
             assertEquals(0, evaluation.inactive, file.name)
             assertEquals(saved["centers"]!!.jsonPrimitive.int, layout.centers.size, file.name)
+        }
+    }
+
+    private val solver = compactJson.parseToJsonElement(File("fixtures/solver.json").readText()).jsonObject
+
+    // Ca của fixtures/solver.json cho cấu hình mặc định (defaultLevel) hoặc cấu hình ghi sẵn (input).
+    private fun casePieces(case: JsonObject): List<Piece> =
+        toPieces(case["defaultLevel"]?.let { defaultInput(it.jsonPrimitive.int) } ?: parseInput(case["input"]!!.jsonObject))
+
+    private fun caseBoard(case: JsonObject): Board =
+        boardFor(case["defaultLevel"]?.jsonPrimitive?.int ?: case["input"]!!.jsonObject["baseLevel"]!!.jsonPrimitive.int)
+
+    @Test
+    fun zoneCapacityBounds() {
+        for ((radius, capacity) in solver["zoneCapacity"]!!.jsonObject) assertEquals(capacity.jsonPrimitive.int, zoneCapacity(radius.toInt()))
+        for (case in solver["bounds"]!!.jsonArray.map { it.jsonObject }) {
+            assertEquals(case.double("zoneCapacity")!!, zoneCapacityBound(casePieces(case))!!, 1e-9, case.string("note"))
+        }
+    }
+
+    // packZones phải dựng được bố cục hợp lệ, đủ piece, không hai thứ chung ô, nằm gọn trên bản đồ, chạm đúng năng lượng.
+    @Test
+    fun packZonesCases() {
+        for (case in solver["bounds"]!!.jsonArray.map { it.jsonObject }) {
+            val note = case.string("note")
+            val pieces = casePieces(case)
+            val layout = packZones(pieces, caseBoard(case))!!
+            val evaluation = evaluateLayout(layout)
+            assertEquals(pieces.size, layout.pieces.size, note)
+            val cells = layout.pieces.map { it.x to it.y } + layout.centers.map { it.x to it.y }
+            assertEquals(cells.size, cells.toSet().size, note)
+            assertTrue(layout.fits(caseBoard(case)), note)
+            assertEquals(0, evaluation.inactive, note)
+            assertEquals(case.double("pack")!!, evaluation.energy, 1e-9, note)
+        }
+    }
+
+    @Test
+    fun coveredAtBoundCases() {
+        for (case in solver["covered"]!!.jsonArray.map { it.jsonObject }) {
+            val note = case.string("note")
+            val pieces = casePieces(case)
+            val cover = coveredAtBound(pieces)!!
+            case.double("energy")?.let { assertEquals(it, cover.energy, 1e-9, note) }
+            assertEquals(zoneCapacityBound(pieces)!!, cover.energy, 1e-9, note)
+            case["ampCount"]?.let { assertEquals(it.jsonPrimitive.int, cover.amps.size, note) }
+            case["ampLevels"]?.let { levels -> assertEquals(levels.jsonArray.map { it.jsonPrimitive.int }, cover.amps.map { it.level }, note) }
+            case.boolean("fullZones")?.let { assertEquals(it, cover.fullZones, note) }
+            case["fullAmpCount"]?.let { assertEquals(it.jsonPrimitive.int, cover.fullAmps.size, note) }
+            case["fullAmpIds"]?.let { ids -> assertEquals(ids.jsonArray.map { it.jsonPrimitive.content }, cover.fullAmps.map { it.id }, note) }
+            case["fullTwo"]?.let { assertEquals(it.jsonPrimitive.int, cover.fullTwo, note) }
+            case["fullThree"]?.let { assertEquals(it.jsonPrimitive.int, cover.fullThree, note) }
+            case["refinerCounts"]?.let { counts ->
+                assertEquals(
+                    counts.jsonObject.mapValues { it.value.jsonPrimitive.int },
+                    cover.refiners.groupingBy { "${it.id}@${it.level}" }.eachCount(),
+                    note,
+                )
+            }
         }
     }
 

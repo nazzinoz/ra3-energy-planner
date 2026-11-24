@@ -2,24 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../../fixtures/model.json'
 import { parseInput, parseLayout } from '../src/JsonCodec'
-import {
-  BOARDS,
-  BUILDINGS,
-  GRID_WIDTH,
-  boardFor,
-  defaultStage,
-  deployLimit,
-  evaluateLayout,
-  fitToBoard,
-  fits,
-  inputKey,
-  isUnlocked,
-  layoutToText,
-  maxBuildingLevel,
-  resultKey,
-  validateInput,
-  type Layout,
-} from '../src/Model'
+import { BOARDS, GRID_WIDTH, boardFor, evaluateLayout, fitToBoard, fits, inputKey, layoutToText, resultKey, validateInput, type Layout } from '../src/Model'
+import { defaultInput } from './helpers'
 
 const savedLayouts = import.meta.glob<{ default: Record<string, any> }>('../../layouts/*.json', { eager: true })
 
@@ -72,10 +56,7 @@ describe('fixture dùng chung', () => {
 
 // Mỗi file trong layouts/ là bố cục của cấu hình mặc định; cùng kiểm tra như savedLayouts trong FixtureTest.kt.
 describe('layouts/', () => {
-  const defaultBuildings = (level: number) => {
-    const stage = defaultStage(level)
-    return BUILDINGS.filter((b) => isUnlocked(b, level, stage)).map((b) => ({ id: b.id, count: deployLimit(b, level), level: maxBuildingLevel(b, level) }))
-  }
+  const defaultBuildings = (level: number) => defaultInput(level).buildings
 
   it('có file', () => expect(Object.keys(savedLayouts).length).toBeGreaterThan(0))
 
