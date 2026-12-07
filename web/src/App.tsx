@@ -201,49 +201,51 @@ function ConfigPanel() {
         </button>
       </div>
       {errors.length > 0 && <p class="error">{errors.join('\n')}</p>}
-      <table style="margin-top:10px">
-        <thead>
-          <tr>
-            <th rowSpan={2}>Công trình</th>
-            <th rowSpan={2}>Mở bán</th>
-            <th rowSpan={2}>Giới hạn</th>
-            <th colSpan={5}>Số lượng theo cấp</th>
-          </tr>
-          <tr>
-            {[1, 2, 3, 4, 5].map((level) => (
-              <th>Cấp {level}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {BUILDINGS.map((b) => {
-            const locked = isUnlocked(b, baseLevel.value, stage.value) ? '' : 'locked'
-            return (
-              <tr>
-                <td class={locked}>
-                  <span class="swatch" style={{ background: LOOK[b.id].color }} />
-                  {b.name}
-                </td>
-                <td class={locked}>{b.buy.level !== undefined ? `Căn cứ cấp ${b.buy.level}` : `Qua RA-${b.buy.stage}`}</td>
-                <td>{deployLimit(b, baseLevel.value)}</td>
-                {[1, 2, 3, 4, 5].map((level) => (
-                  <td>
-                    <input
-                      type="number"
-                      min={0}
-                      max={99}
-                      value={counts.value[b.id][level - 1]}
-                      disabled={!editable(b, level)}
-                      title={`Cấp ${level}: ${statText(b, level)}`}
-                      onInput={(e) => setCount(b.id, level - 1, +e.currentTarget.value || 0)}
-                    />
+      <div class="table-wrap" style="margin-top:10px">
+        <table>
+          <thead>
+            <tr>
+              <th rowSpan={2}>Công trình</th>
+              <th rowSpan={2}>Mở bán</th>
+              <th rowSpan={2}>Giới hạn</th>
+              <th colSpan={5}>Số lượng theo cấp</th>
+            </tr>
+            <tr>
+              {[1, 2, 3, 4, 5].map((level) => (
+                <th>Cấp {level}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {BUILDINGS.map((b) => {
+              const locked = isUnlocked(b, baseLevel.value, stage.value) ? '' : 'locked'
+              return (
+                <tr>
+                  <td class={locked}>
+                    <span class="swatch" style={{ background: LOOK[b.id].color }} />
+                    {b.name}
                   </td>
-                ))}
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+                  <td class={locked}>{b.buy.level !== undefined ? `Căn cứ cấp ${b.buy.level}` : `Qua RA-${b.buy.stage}`}</td>
+                  <td>{deployLimit(b, baseLevel.value)}</td>
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        max={99}
+                        value={counts.value[b.id][level - 1]}
+                        disabled={!editable(b, level)}
+                        title={`Cấp ${level}: ${statText(b, level)}`}
+                        onInput={(e) => setCount(b.id, level - 1, +e.currentTarget.value || 0)}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
       <details>
         <summary>Bố cục mồi</summary>
         <p class="muted">
@@ -549,39 +551,41 @@ function StoragePanel() {
         </p>
       )}
       <p class="muted">Khi đầy, trang tự xoá lượt chạy dở ghi lâu nhất trước; kết quả không bao giờ tự xoá.</p>
-      <table>
-        <thead>
-          <tr>
-            <th />
-            <th>Loại</th>
-            <th>Dung lượng</th>
-            <th>Ghi lần cuối</th>
-            <th>Khoá</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((i) => (
+      <div class="table-wrap">
+        <table>
+          <thead>
             <tr>
-              <td>
-                <input type="checkbox" checked={selected.value.includes(i.id)} onChange={() => toggle(i.id)} />
-              </td>
-              <td>{i.kind === 'result' ? 'Kết quả' : 'Lượt chạy dở'}</td>
-              <td>{mb(i.bytes)}</td>
-              <td>{new Date(i.usedAt).toLocaleString('vi-VN')}</td>
-              <td>
-                <code>{i.key}</code>
-              </td>
+              <th />
+              <th>Loại</th>
+              <th>Dung lượng</th>
+              <th>Ghi lần cuối</th>
+              <th>Khoá</th>
             </tr>
-          ))}
-          {items.length === 0 && (
-            <tr>
-              <td colSpan={5} class="muted">
-                Chưa lưu gì.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((i) => (
+              <tr>
+                <td>
+                  <input type="checkbox" checked={selected.value.includes(i.id)} onChange={() => toggle(i.id)} />
+                </td>
+                <td>{i.kind === 'result' ? 'Kết quả' : 'Lượt chạy dở'}</td>
+                <td>{mb(i.bytes)}</td>
+                <td>{new Date(i.usedAt).toLocaleString('vi-VN')}</td>
+                <td>
+                  <code>{i.key}</code>
+                </td>
+              </tr>
+            ))}
+            {items.length === 0 && (
+              <tr>
+                <td colSpan={5} class="muted">
+                  Chưa lưu gì.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       <div class="row" style="margin-top:10px">
         <button disabled={selected.value.length === 0} onClick={removeSelected}>
           Xoá mục đã chọn
@@ -650,41 +654,43 @@ function ResultsPanel() {
         </span>
       </div>
       {resultsMessage.value && <p class="muted">{resultsMessage.value}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Cấp</th>
-            <th>Năng lượng</th>
-            <th>Cận trên</th>
-            <th>Trạng thái</th>
-            <th>Process center</th>
-            <th>Cập nhật</th>
-            <th>Khoá</th>
-          </tr>
-        </thead>
-        <tbody>
-          {results.map((r) => (
-            <tr class="clickable" onClick={() => (view.value = { kind: 'saved', result: r })}>
-              <td>{r.baseLevel}</td>
-              <td>{fmt(r.energy)}</td>
-              <td>{fmt(r.upperBound)}</td>
-              <td>{r.proven ? <span class="badge ok">Tối ưu</span> : <span class="badge warn">Chưa chứng minh</span>}</td>
-              <td>{centersText(r)}</td>
-              <td>{new Date(r.updatedAt).toLocaleString('vi-VN')}</td>
-              <td>
-                <code>{r.key}</code>
-              </td>
-            </tr>
-          ))}
-          {results.length === 0 && (
+      <div class="table-wrap">
+        <table>
+          <thead>
             <tr>
-              <td colSpan={7} class="muted">
-                Chưa có kết quả nào.
-              </td>
+              <th>Cấp</th>
+              <th>Năng lượng</th>
+              <th>Cận trên</th>
+              <th>Trạng thái</th>
+              <th>Process center</th>
+              <th>Cập nhật</th>
+              <th>Khoá</th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {results.map((r) => (
+              <tr class="clickable" onClick={() => (view.value = { kind: 'saved', result: r })}>
+                <td>{r.baseLevel}</td>
+                <td>{fmt(r.energy)}</td>
+                <td>{fmt(r.upperBound)}</td>
+                <td>{r.proven ? <span class="badge ok">Tối ưu</span> : <span class="badge warn">Chưa chứng minh</span>}</td>
+                <td>{centersText(r)}</td>
+                <td>{new Date(r.updatedAt).toLocaleString('vi-VN')}</td>
+                <td>
+                  <code>{r.key}</code>
+                </td>
+              </tr>
+            ))}
+            {results.length === 0 && (
+              <tr>
+                <td colSpan={7} class="muted">
+                  Chưa có kết quả nào.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </section>
   )
 }
