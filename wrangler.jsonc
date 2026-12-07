@@ -1,0 +1,10 @@
+{
+  "name": "ra3-energy-planner",
+  "compatibility_date": "2026-12-07",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./web/dist"
+  }
+}

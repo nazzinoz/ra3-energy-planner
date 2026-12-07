@@ -154,3 +154,16 @@ Chạy test nặng trong môi trường của agent thì Claude Code có thể b
 
 Thời gian chạy và tốc độ đo được tuỳ vào máy, nên ghi ở `.local/measurements.md` của máy đó (kèm máy, ngày
 đo, commit), không ghi vào tài liệu có track trong git.
+
+## Deploy
+
+Trang chạy trên Cloudflare Workers dạng static assets, tại https://ra3-energy-planner.nazzinoz.workers.dev. Worker
+`ra3-energy-planner` nối với repo GitHub `nazzinoz/ra3-energy-planner` qua Workers Builds: push lên `main` là Cloudflare
+chạy build command `npm --prefix web ci && npm --prefix web run build` rồi `npx wrangler deploy`. Root directory của
+build là gốc repo chứ không phải `web/`, vì lúc build Vite import cả `data/` và `layouts/` ở thư mục cha.
+`wrangler.jsonc` ở gốc repo chỉ cho upload `./web/dist`, nên chỉ những gì Vite đưa vào bản build mới lên trang.
+
+Kiểm tra bản deploy mới bằng cách gọi thẳng URL. Trong khoảng một phút đầu sau deploy, máy chủ biên của Cloudflare có
+thể còn trả bản cũ cho những URL đã nằm trong cache, header có `CF-Cache-Status: HIT`. Cache tính theo từng URL, nên
+một URL đã ra bản mới không chứng minh các URL khác cũng vậy. Build log xem ở dashboard, tab Deployments của Worker,
+mục View build history.
