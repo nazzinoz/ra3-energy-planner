@@ -38,11 +38,12 @@ Các cận (`ceiling`, `zone-capacity`, `zone-split`, `PROVEN_CENTER_BOUNDS`) t�
 mọi bản đồ. Các lệnh thí nghiệm cũng chạy trên lưới chữ nhật (`RECTANGLE`) vì lý do đó, trừ lệnh `centersweep` chạy
 như trang. Khoá kết quả là `resultKey`: bộ công trình (`inputKey`) cộng tên bản đồ, ví dụ `..._base8`.
 
-Số liệu công trình lấy từ data bản CN (`sandbox_perm_table.json`, `skill_table.json`, `range_table.json`
-của repo Kengxxiao/ArknightsGameData, chủ đề `sandbox_2`), tên lấy theo bản Global. Bản đồ lấy từ
-`levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của cùng repo. Data bản Global trong
-repo ArknightsAssets/ArknightsGamedata có tên và mô tả nhưng thiếu bảng cấu hình của RA3. Mô tả tiếng Anh
-ghi amp "Doubles Energy", còn số thật trong data là 1.2 tới 1.5.
+Mọi số liệu lấy từ repo ArknightsAssets/ArknightsGamedata. Số liệu công trình lấy từ bản CN (thư mục `cn/`:
+`sandbox_perm_table.json`, `skill_table.json`, `range_table.json`, chủ đề `sandbox_2`), tên lấy theo bản Global
+(thư mục `en/`). Bản đồ lấy từ `cn/gamedata/levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json`. Bản Global có tên
+và mô tả nhưng thiếu bảng cấu hình của RA3. Mô tả tiếng Anh ghi amp "Doubles Energy", còn số thật trong data là 1.2
+tới 1.5. Repo không ghi license; user đã được người duy trì repo (ashleney) đồng ý cho dùng, còn bản quyền nội dung game
+thuộc Hypergryph / Yostar nên `LICENSE` loại trừ `data/`.
 
 ## Chứng minh tối ưu
 
