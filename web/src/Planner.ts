@@ -28,7 +28,7 @@ import { itemId, StorageFull, type Storage } from './Storage.ts'
 
 const EPS = 1e-9
 const DATA_SOURCE =
-  'Arknights CN gamedata (Kengxxiao/ArknightsGameData), topic sandbox_2; English names from ArknightsAssets/ArknightsGamedata'
+  'Arknights CN gamedata (ArknightsAssets/ArknightsGamedata cn/), topic sandbox_2; English names from ArknightsAssets/ArknightsGamedata en/'
 // Tăng khi đổi thuật toán của CenterSweep.ts làm trạng thái cũ không dùng lại được nữa.
 const SWEEP_STATE_VERSION = 1
 const SWEEP_SAVE_MS = 10_000

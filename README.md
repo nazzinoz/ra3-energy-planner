@@ -362,10 +362,22 @@ mục `src/experiments/kotlin/ra3/`), cùng bản TS của chúng trong `web/src
 
 ## Nguồn số liệu
 
-Số liệu lấy từ data bản CN của Arknights trong repo
-[Kengxxiao/ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData), phần `sandbox_2`.
-Giá, số lượng tối đa được đặt và điều kiện nâng cấp nằm ở `sandbox_perm_table.json`. Năng lượng và hệ
-số amp nằm ở `skill_table.json`, còn phạm vi nằm ở `range_table.json`. Tên công trình lấy theo bản
-Global trong repo [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata).
-Tất cả nằm trong `data/buildings.json`. Bản đồ căn cứ nằm trong `data/boards.json`, lấy từ
-`levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của repo bản CN.
+Số liệu và bản đồ lấy từ repo
+[ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata). Số liệu lấy
+theo bản CN (thư mục `cn/`, phần `sandbox_2`), vì bản Global chưa có bảng cấu hình của RA3. Còn tên công
+trình thì lấy theo bản Global (thư mục `en/`). Giá, số lượng đặt được tối đa và điều kiện nâng cấp nằm ở
+`sandbox_perm_table.json`. Năng lượng và hệ số amp nằm ở `skill_table.json`, còn phạm vi nằm ở
+`range_table.json`. Toàn bộ số liệu vừa kể được gom vào `data/buildings.json`. Bản đồ căn cứ nằm trong
+`data/boards.json`, lấy từ `levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của bản CN.
+
+Cảm ơn [ashleney](https://github.com/ashleney) đã duy trì repo ArknightsAssets/ArknightsGamedata.
+
+Tên "Arknights" và mọi nội dung trong game thuộc về Hypergryph / Yostar. Đây là một tool do fan làm,
+không liên quan tới hai công ty này.
+
+## License
+
+Mã nguồn (`web/`, `src/`), fixture trong `fixtures/`, bố cục trong `layouts/`, và config với tài liệu ở
+thư mục gốc đều phát hành theo [the Unlicense](LICENSE). License này không áp dụng cho `data/`, vì đó là số
+liệu và bản đồ lấy từ data game. Nó cũng không áp dụng cho Gradle wrapper (`gradlew`, `gradlew.bat`,
+`gradle/wrapper/`), vì phần này theo Apache License 2.0 của Gradle.

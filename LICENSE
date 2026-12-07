@@ -1,0 +1,42 @@
+SCOPE
+
+The Unlicense below applies to the source code and other files authored in
+this repository:
+
+- The web app (TypeScript, Preact, Vite) under `web/`.
+- The Kotlin model and experiments under `src/`.
+- Shared test fixtures under `fixtures/` and solver output under `layouts/`.
+- Repository-level configuration and documentation files at the repo root
+  (e.g. `build.gradle.kts`, `settings.gradle.kts`, `*.md`).
+
+It does NOT apply to:
+
+- `data/`: building stats, building names and base maps extracted from
+  Arknights game data. The "Arknights" name and all in-game content belong to
+  Hypergryph / Yostar.
+- The Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/`), which is
+  distributed by Gradle under the Apache License 2.0.
+
+---
+
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or distribute this
+software, either in source code form or as a compiled binary, for any purpose,
+commercial or non-commercial, and by any means.
+
+In jurisdictions that recognize copyright laws, the author or authors of this
+software dedicate any and all copyright interest in the software to the public
+domain. We make this dedication for the benefit of the public at large and to
+the detriment of our heirs and successors. We intend this dedication to be an
+overt act of relinquishment in perpetuity of all present and future rights to
+this software under copyright law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to <https://unlicense.org>
