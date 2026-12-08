@@ -6,7 +6,7 @@
 //   .\gradlew.bat experiment --args="sweep <cấu hình> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count] [sample=<số cách>] [out=<file>]"
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
 //   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
-//   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [top=<số chỗ>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
@@ -437,12 +437,14 @@ private fun ampReduceMain(args: List<String>) {
     }
 }
 
-// placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [top=<số chỗ>] <id:x:y>...: đặt một cách đặt amp
-// (toạ độ tương đối, như dòng kết quả của sweep) lên bản đồ của cấp căn cứ ở mọi chỗ hợp lệ, xếp theo số ô đặt được
-// giảm dần như placeOnBoard, rồi chạy reduceCentersAtAmps như ampreduce ở từng chỗ, mỗi seed một lượt. Kết quả từng
-// chỗ ghi dần vào .local/placesweep-<cấp>-<cách đặt>.txt (số ô, chỗ đặt, số center của từng seed, x nếu không ra bố cục
-// đạt mốc); chạy lại thì bỏ qua những chỗ đã có trong file. top=: chỉ xét chừng ấy chỗ đầu. stop=: chỗ nào ra không
-// quá số center này thì ghi bố cục ra file .json cùng tên, dạng bố cục mồi cho trang, rồi dừng.
+// placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>...: đặt một cách
+// đặt amp (toạ độ tương đối, như dòng kết quả của sweep) lên bản đồ của cấp căn cứ ở mọi chỗ hợp lệ, xếp theo số ô đặt
+// được giảm dần như placeOnBoard, rồi chạy reduceCentersAtAmps như ampreduce ở từng chỗ, mỗi seed một lượt. Kết quả
+// từng chỗ ghi dần vào .local/placesweep-<cấp>-<cách đặt>.txt (số ô, chỗ đặt, số center của từng seed, x nếu không ra
+// bố cục đạt mốc); chạy lại thì bỏ qua những chỗ đã có trong file. top=: chỉ xét chừng ấy chỗ đầu. stop=: chỗ nào ra
+// không quá số center này thì ghi bố cục ra file .json cùng tên, dạng bố cục mồi cho trang, rồi dừng. all (đi cùng
+// stop=): chạy hết mọi chỗ, mỗi bố cục không quá số center đó ghi thêm một dòng vào file -layouts.jsonl cùng tên,
+// dạng {"spot":..., "seed":..., "layout":...}; các seed ra cùng một bố cục ở một chỗ thì chỉ ghi một dòng.
 private fun placeSweepMain(args: List<String>) {
     val baseLevel = args[0].toInt()
     val target = args[1].toDouble()
@@ -453,6 +455,8 @@ private fun placeSweepMain(args: List<String>) {
     val seeds = opt("s") ?: 1
     val stop = opt("stop")
     val top = opt("top") ?: Int.MAX_VALUE
+    val keepAll = "all" in args
+    require(!keepAll || stop != null) { "all cần đi cùng stop=" }
     val board = boardFor(baseLevel)
     val specs = args.drop(3).filter { ":" in it && "=" !in it }.map {
         val (id, x, y) = it.split(":")
@@ -476,15 +480,29 @@ private fun placeSweepMain(args: List<String>) {
         val counts = layouts.joinToString(" ") { it?.centers?.size?.toString() ?: "x" }
         resultFile.appendText("$open\t$spec\t$counts\n")
         println("${index + 1}/${placements.size}: $open ô, $spec: $counts, %.1fs".format((System.nanoTime() - start) / 1e9))
+        fun layoutJson(layout: Layout) = buildString {
+            append("{\"pieces\":[")
+            append(layout.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" })
+            append("],\"centers\":[")
+            append(layout.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" })
+            append("]}")
+        }
+        if (keepAll) {
+            val layoutsFile = java.io.File(resultFile.path.removeSuffix(".txt") + "-layouts.jsonl")
+            val seen = HashSet<Pair<Set<String>, Set<String>>>()
+            for ((seed, layout) in layouts.withIndex()) {
+                if (layout == null || layout.centers.size > stop!!) continue
+                val key = layout.pieces.map { "${it.x}:${it.y}:${it.id}:${it.level}" }.toSet() to
+                    layout.centers.map { "${it.x}:${it.y}:${it.type}" }.toSet()
+                if (!seen.add(key)) continue
+                layoutsFile.appendText("{\"spot\":\"$spec\",\"seed\":$seed,\"layout\":${layoutJson(layout)}}\n")
+            }
+            if (seen.isNotEmpty()) println("ghi ${seen.size} bố cục vào ${layoutsFile.path}")
+            continue
+        }
         val best = layouts.filterNotNull().minByOrNull { it.centers.size } ?: continue
         if (stop != null && best.centers.size <= stop) {
-            val json = buildString {
-                append("{\"layout\":{\"pieces\":[")
-                append(best.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" })
-                append("],\"centers\":[")
-                append(best.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" })
-                append("]}}")
-            }
+            val json = "{\"layout\":${layoutJson(best)}}"
             val file = java.io.File(resultFile.path.removeSuffix(".txt") + ".json")
             file.writeText(json)
             println("ra ${best.centers.size} center, đã ghi ${file.path}")
