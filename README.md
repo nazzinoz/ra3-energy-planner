@@ -52,7 +52,7 @@ nghiệm; test Kotlin (`src/test`) chạy trên cùng code đó. Phần Kotlin c
 Các file sau trong `web/src/` là bản port của file cùng tên trong `src/experiments/kotlin/ra3/`: `Model`,
 `JsonCodec`, `Anneal`, `ZoneBound`, `ZonePack`, `Search`, `Centers`, `CenterReduce`, `AmpConfigs`, `AmpFilter`,
 `FullZoneFilter`, `CenterSweep`. Các file chỉ có bản TS là `Solver.ts` (một lượt chạy), `Planner.ts` (quản lý lượt
-chạy và quy tắc ghi kết quả), `Storage.ts` (IndexedDB), `App.tsx` (giao diện), `Jobs.ts` và `worker.ts` (chia việc
+chạy và quy tắc ghi kết quả), `Storage.ts` (IndexedDB), `App.tsx` (giao diện), `Transform.ts` (dời, xoay, lật bố cục trên trang), `Jobs.ts` và `worker.ts` (chia việc
 cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song, không vào bản build).
 
 `fixtures/` chứa các ca test dùng chung cho cả bản Kotlin lẫn bản TS. `layouts/` chứa bố cục mẫu đã chứng minh là tối
@@ -82,7 +82,15 @@ bản đồ thì bỏ qua. Khoá của mỗi kết quả ghép từ số lượn
 (`base2`, `base4`, `base6`, `base8`), nên các cấp căn cứ dùng chung bản đồ cũng dùng chung kết quả.
 
 Kết quả được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Chỉ khi năng lượng cao
-hơn thì kết quả mới ghi đè lên kết quả đã lưu; năng lượng bằng nhau thì giữ bố cục nào cần ít center hơn. Lượt chạy
+hơn thì kết quả mới ghi đè lên kết quả đã lưu; năng lượng bằng nhau thì giữ bố cục nào cần ít center hơn, bằng cả số
+center thì giữ bố cục đã lưu.
+
+Khi xem một kết quả đã lưu, các nút dời, xoay trái, xoay phải, lật ngang và lật dọc biến hình cả bố cục. Các phép này
+không đổi năng lượng hay số center, chỉ đổi chỗ đặt trên bản đồ, nên dùng để chọn một bố cục nhìn vừa mắt. Xoay và
+lật giữ nguyên tâm của khối, nên khối có thể tràn ra ngoài bản đồ; khi đó bảng vẽ thêm phần tràn ra. Mỗi lần bấm chỉ
+đổi bản nháp trên màn hình; công trình nào đè lên ô không đặt được hay nằm ngoài bản đồ thì có viền đỏ, và khi đó nút
+"Lưu" bị khoá. Bấm "Lưu" thì bản nháp thay cho bố cục của kết quả, "Huỷ" thì quay về bố cục đã lưu. Bố cục đã lưu như vậy
+không bị lượt chạy sau thay mất, trừ khi lượt đó tìm ra bố cục tốt hơn. Lượt chạy
 nào cũng duyệt lại từ đầu, nên số node đã duyệt và tiến độ k/N của bộ duyệt (bố cục thứ k trên tổng số N, xem
 [`docs/search.md`](docs/search.md)) là số của lượt gần nhất. Trang còn lưu trạng thái chạy dở của bước thử các cách
 đặt amp. Dữ liệu của trang giới hạn ở 50 MB. Nếu ghi vượt mức đó thì trang tự xoá các trạng thái chạy dở cũ nhất

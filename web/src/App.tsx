@@ -26,6 +26,7 @@ import {
 } from './Model.ts'
 import { Planner, type RunState, type SavedResult } from './Planner.ts'
 import { STORAGE_LIMIT_BYTES, Storage, browserStore } from './Storage.ts'
+import { flipHorizontal, flipVertical, inGrid, rotateLeft, rotateRight, translate } from './Transform.ts'
 import workerUrl from './worker.ts?worker&url'
 
 const WORKERS = navigator.hardwareConcurrency || 4
@@ -263,22 +264,40 @@ type View = { kind: 'run' } | { kind: 'preview' } | { kind: 'saved'; result: Sav
 const view = signal<View>({ kind: 'run' })
 // Amp đang rê chuột vào: tô vùng của nó.
 const hover = signal<{ x: number; y: number; radius: number } | null>(null)
+// Bố cục user đang dời, xoay hay lật từ kết quả đang xem, chưa lưu; null khi chưa biến hình gì.
+const draft = signal<Layout | null>(null)
+const draftMessage = signal('')
 
+function showSaved(result: SavedResult) {
+  draft.value = null
+  draftMessage.value = ''
+  view.value = { kind: 'saved', result }
+}
+
+// Bảng vẽ đúng lưới GRID_WIDTH x GRID_HEIGHT; bản nháp đang dời có ô ra ngoài lưới thì bảng nở thêm hàng, cột tới đó.
 function Board({ layout, level }: { layout: Layout | null; level: number }) {
   const board = boardFor(level)
-  const details = new Map((layout ? evaluateLayout(layout).details : []).map((d) => [d.y * GRID_WIDTH + d.x, d]))
-  const pieces = new Map((layout?.pieces ?? []).map((p) => [p.y * GRID_WIDTH + p.x, p]))
-  const centers = new Map((layout?.centers ?? []).map((c) => [c.y * GRID_WIDTH + c.x, c]))
+  const at = (x: number, y: number) => `${x},${y}`
+  const details = new Map((layout ? evaluateLayout(layout).details : []).map((d) => [at(d.x, d.y), d]))
+  const pieces = new Map((layout?.pieces ?? []).map((p) => [at(p.x, p.y), p]))
+  const centers = new Map((layout?.centers ?? []).map((c) => [at(c.x, c.y), c]))
+  const all = layout ? [...layout.pieces, ...layout.centers] : []
+  const minX = Math.min(0, ...all.map((c) => c.x))
+  const maxX = Math.max(GRID_WIDTH - 1, ...all.map((c) => c.x))
+  const minY = Math.min(0, ...all.map((c) => c.y))
+  const maxY = Math.max(GRID_HEIGHT - 1, ...all.map((c) => c.y))
   const h = hover.value
   const cells = []
-  for (let y = 0; y < GRID_HEIGHT; y++) {
-    for (let x = 0; x < GRID_WIDTH; x++) {
-      const index = y * GRID_WIDTH + x
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const index = at(x, y)
       const open = isOpen(board, x, y)
       const lit = open && h !== null && Math.abs(x - h.x) + Math.abs(y - h.y) <= h.radius
-      const classes = ['cell', open ? '' : 'blocked', lit ? 'hl' : '']
       const center = centers.get(index)
       const piece = pieces.get(index)
+      // Công trình đè lên ô không đặt được hay nằm ngoài lưới chỉ có ở bản nháp đang dời: viền đỏ thay cho gạch chéo.
+      const empty = inGrid(x, y) ? 'blocked' : 'outside'
+      const classes = ['cell', open ? '' : center || piece ? 'bad' : empty, lit ? 'hl' : '']
       if (center) {
         cells.push(
           <div class={[...classes, 'center'].join(' ')} style={{ background: CENTER_COLORS[center.type] }} title={CENTER_NAMES[center.type]}>
@@ -314,6 +333,8 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
             </div>,
           )
         }
+      } else if (!inGrid(x, y)) {
+        cells.push(<div class={classes.join(' ')} title="Ngoài bản đồ" />)
       } else {
         cells.push(
           <div
@@ -325,7 +346,11 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
       }
     }
   }
-  return <div class="board">{cells}</div>
+  return (
+    <div class="board" style={{ gridTemplateColumns: `repeat(${maxX - minX + 1}, var(--cell))` }}>
+      {cells}
+    </div>
+  )
 }
 
 function Legend() {
@@ -479,6 +504,65 @@ function SavedStats({ r }: { r: SavedResult }) {
   )
 }
 
+// Nút dời, xoay, lật cả bố cục của kết quả đang xem. Mỗi lần bấm chỉ đổi bản nháp; "Lưu" ghi bản nháp thành bố cục của
+// kết quả, khoá khi còn ô đè lên ô không đặt được.
+function TransformBar({ result }: { result: SavedResult }) {
+  const layout = draft.value ?? result.layout
+  const board = boardFor(result.baseLevel)
+  const bad = [...layout.pieces, ...layout.centers].filter((c) => !isOpen(board, c.x, c.y)).length
+  const step = (label: string, title: string, next: Layout | null) => (
+    <button
+      title={title}
+      disabled={next === null}
+      onClick={() => {
+        draft.value = next
+        draftMessage.value = ''
+      }}
+    >
+      {label}
+    </button>
+  )
+  const save = async () => {
+    try {
+      const saved = await planner.saveLayout(result.key, draft.value!)
+      showSaved(saved)
+      draftMessage.value = 'Đã lưu bố cục.'
+    } catch (error) {
+      draftMessage.value = errorText(error)
+    }
+  }
+  return (
+    <>
+      <div class="row" style="margin-bottom:10px">
+        <span class="muted">Dời:</span>
+        {step('Lên', 'Dời cả bố cục lên một ô', translate(layout, 0, -1))}
+        {step('Xuống', 'Dời cả bố cục xuống một ô', translate(layout, 0, 1))}
+        {step('Trái', 'Dời cả bố cục sang trái một ô', translate(layout, -1, 0))}
+        {step('Phải', 'Dời cả bố cục sang phải một ô', translate(layout, 1, 0))}
+        <span class="muted">Xoay, lật:</span>
+        {step('Xoay trái', 'Xoay cả bố cục 90 độ ngược chiều kim đồng hồ', rotateLeft(layout))}
+        {step('Xoay phải', 'Xoay cả bố cục 90 độ theo chiều kim đồng hồ', rotateRight(layout))}
+        {step('Lật ngang', 'Lật cả bố cục trái sang phải', flipHorizontal(layout))}
+        {step('Lật dọc', 'Lật cả bố cục trên xuống dưới', flipVertical(layout))}
+        <button disabled={draft.value === null || bad > 0} onClick={save}>
+          Lưu
+        </button>
+        <button
+          disabled={draft.value === null}
+          onClick={() => {
+            draft.value = null
+            draftMessage.value = ''
+          }}
+        >
+          Huỷ
+        </button>
+      </div>
+      {bad > 0 && <p class="error">{bad} công trình đè lên ô không đặt được hoặc nằm ngoài bản đồ (viền đỏ). Dời tiếp tới chỗ hợp lệ rồi mới lưu được.</p>}
+      {draftMessage.value && <p class="muted">{draftMessage.value}</p>}
+    </>
+  )
+}
+
 function BoardPanel() {
   const v = view.value
   const run = planner.run.value
@@ -489,12 +573,14 @@ function BoardPanel() {
   )
   let title: ComponentChildren
   let stats: ComponentChildren
+  let tools: ComponentChildren = null
   let layout: Layout | null = null
   let level: number
   if (v.kind === 'saved') {
     title = <>Kết quả đã lưu: cấp {v.result.baseLevel}{back}</>
     stats = <SavedStats r={v.result} />
-    layout = v.result.layout
+    tools = <TransformBar result={v.result} />
+    layout = draft.value ?? v.result.layout
     level = v.result.baseLevel
   } else if (v.kind === 'preview' || run === null) {
     level = baseLevel.value
@@ -519,6 +605,7 @@ function BoardPanel() {
     <section class="panel">
       <h2>{title}</h2>
       {stats}
+      {tools}
       <div class="board-wrap">
         <Board layout={layout} level={level} />
       </div>
@@ -669,7 +756,7 @@ function ResultsPanel() {
           </thead>
           <tbody>
             {results.map((r) => (
-              <tr class="clickable" onClick={() => (view.value = { kind: 'saved', result: r })}>
+              <tr class="clickable" onClick={() => showSaved(r)}>
                 <td>{r.baseLevel}</td>
                 <td>{fmt(r.energy)}</td>
                 <td>{fmt(r.upperBound)}</td>

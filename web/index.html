@@ -66,6 +66,8 @@ td.locked { color: var(--muted); }
 .cell.center { border-radius: 50%; width: calc(var(--cell) * .73); height: calc(var(--cell) * .73); margin: calc(var(--cell) * .135);
   opacity: .85; font-size: calc(var(--cell) * .33); }
 .cell.amp { cursor: help; }
+.cell.bad { outline: 2px solid #dc2626; outline-offset: -2px; }
+.cell.outside { border-style: dashed; opacity: .4; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--muted); font-size: 12px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--cover); }

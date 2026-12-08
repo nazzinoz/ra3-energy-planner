@@ -156,8 +156,9 @@ export function newRunState(input: Input, saved: SavedResult | null): RunState {
 }
 
 // Kết quả cần ghi khi lượt có trạng thái run: không ghi đè kết quả đã lưu
-// có năng lượng cao hơn (trả về null), cùng năng lượng mà bố cục đã lưu ít center hơn thì giữ bố cục đã lưu, giữ cờ
-// proven nếu kết quả đã lưu đã chứng minh cùng mức năng lượng.
+// có năng lượng cao hơn (trả về null), cùng năng lượng mà bố cục đã lưu không nhiều center hơn thì giữ bố cục đã lưu (bố
+// cục user tự dời, xoay hay lật không bị lượt sau thay mất), giữ cờ proven nếu kết quả đã lưu đã chứng minh cùng mức năng
+// lượng.
 export function mergeResult(previous: SavedResult | null, run: RunState, now: Date = new Date()): SavedResult | null {
   const best = run.best
   if (best === null) return null
@@ -166,7 +167,7 @@ export function mergeResult(previous: SavedResult | null, run: RunState, now: Da
   let previousLayout = previous ? parseLayoutOrNull(previous.layout) : null
   if (previousLayout !== null && !fits(previousLayout, boardFor(run.input.baseLevel))) previousLayout = null
   const sameEnergy = previousEnergy !== null && Math.abs(previousEnergy - best.energy) < EPS
-  const layout = sameEnergy && previousLayout !== null && previousLayout.centers.length < best.layout.centers.length ? previousLayout : best.layout
+  const layout = sameEnergy && previousLayout !== null && previousLayout.centers.length <= best.layout.centers.length ? previousLayout : best.layout
   const proven = run.proven || (previous?.proven === true && sameEnergy)
   const provenBy = proven ? (run.provenBy ?? previous?.provenBy ?? null) : null
   const centersLowerBound = centerLowerBoundAt(run.input, best.energy)
@@ -353,6 +354,31 @@ export class Planner {
       imported++
     }
     return { imported, skipped }
+  }
+
+  // Thay bố cục của kết quả đã lưu bằng bố cục user dời, xoay hay lật trên trang. Chỉ nhận bố cục đúng bộ công trình,
+  // nằm gọn trên bản đồ, cùng năng lượng và cùng số center với bố cục đã lưu, nên các trường khác của kết quả giữ nguyên.
+  async saveLayout(key: string, layout: Layout): Promise<SavedResult> {
+    const task = this.queue.then(async () => {
+      const previous = await this.storage.read<SavedResult>('result', key)
+      if (previous === undefined) throw new Error('Không còn kết quả đã lưu cho cấu hình này')
+      const input = parseInput({ baseLevel: previous.baseLevel, buildings: previous.buildings })
+      const evaluation = evaluateLayout(layout)
+      if (!samePieces(layout, input) || !fits(layout, boardFor(previous.baseLevel))) throw new Error('Bố cục có ô nằm ngoài chỗ đặt được')
+      if (evaluation.inactive > 0 || Math.abs(evaluation.energy - previous.energy) > 1e-6 || layout.centers.length !== previous.centers) {
+        throw new Error('Bố cục không còn cùng năng lượng và số center với kết quả đã lưu')
+      }
+      const result: SavedResult = { ...previous, layout, layoutText: layoutToText(layout), updatedAt: new Date().toISOString() }
+      await this.writeResult(result)
+      return result
+    })
+    this.queue = task.then(
+      () => undefined,
+      (error: unknown) => {
+        if (error instanceof StorageFull) this.storageFull.value = error.need
+      },
+    )
+    return task
   }
 
   private update(current: Current, patch: Partial<RunState>) {
