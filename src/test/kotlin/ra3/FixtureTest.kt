@@ -76,24 +76,32 @@ class FixtureTest {
         }
     }
 
-    // Mỗi file trong layouts/ là bố cục của cấu hình mặc định: bộ công trình phải khớp cấu hình mặc định của mọi cấp
-    // trong file, và đánh giá lại phải ra đúng năng lượng, không refiner nào tắt, nằm gọn trên bản đồ.
+    // Mỗi file trong layouts/ là danh sách bố cục của cấu hình mặc định: bộ công trình phải khớp cấu hình mặc định của
+    // mọi cấp trong file, và bố cục nào đánh giá lại cũng phải ra đúng năng lượng và số center, không refiner nào tắt,
+    // nằm gọn trên bản đồ. Không có hai bố cục trùng nhau.
     @Test
     fun savedLayouts() {
         val files = File("layouts").listFiles { f -> f.extension == "json" }!!.sorted()
         assertTrue(files.isNotEmpty())
         for (file in files) {
             val saved = compactJson.parseToJsonElement(file.readText()).jsonObject
-            val layout = parseLayout(saved["layout"]!!)
+            val layouts = saved["layouts"]!!.jsonArray.map(::parseLayout)
+            assertTrue(layouts.isNotEmpty(), file.name)
+            val distinct = layouts.map { l ->
+                l.pieces.map { "${it.x}:${it.y}:${it.id}:${it.level}" }.toSet() to l.centers.map { "${it.x}:${it.y}:${it.type}" }.toSet()
+            }.toSet()
+            assertEquals(layouts.size, distinct.size, file.name)
             for (level in saved["levels"]!!.jsonArray.map { it.jsonPrimitive.int }) {
                 assertEquals(buildingTriples(saved), defaultInput(level).buildings.map { Triple(it.id, it.count, it.level) }, file.name)
                 assertEquals(saved.string("board"), boardFor(level).name, file.name)
-                assertTrue(layout.fits(boardFor(level)), file.name)
+                for ((index, layout) in layouts.withIndex()) assertTrue(layout.fits(boardFor(level)), "${file.name} #$index")
             }
-            val evaluation = evaluateLayout(layout)
-            assertEquals(saved.double("energy")!!, evaluation.energy, 1e-9, file.name)
-            assertEquals(0, evaluation.inactive, file.name)
-            assertEquals(saved["centers"]!!.jsonPrimitive.int, layout.centers.size, file.name)
+            for ((index, layout) in layouts.withIndex()) {
+                val evaluation = evaluateLayout(layout)
+                assertEquals(saved.double("energy")!!, evaluation.energy, 1e-9, "${file.name} #$index")
+                assertEquals(0, evaluation.inactive, "${file.name} #$index")
+                assertEquals(saved["centers"]!!.jsonPrimitive.int, layout.centers.size, "${file.name} #$index")
+            }
         }
     }
 

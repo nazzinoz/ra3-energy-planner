@@ -102,8 +102,9 @@ interface Current {
   sweepTimer: ReturnType<typeof setTimeout> | null
 }
 
-// Bố cục của cấu hình mặc định trong layouts/, dùng làm bố cục mồi khi trang không có bố cục mồi user dán vào.
-const LAYOUT_FILES = import.meta.glob<{ levels: number[]; buildings: unknown; layout: unknown }>('../../layouts/*.json', {
+// Bố cục của cấu hình mặc định trong layouts/, dùng làm bố cục mồi khi trang không có bố cục mồi user dán vào. Mỗi
+// file là một danh sách bố cục; bố cục mồi là bố cục đầu.
+const LAYOUT_FILES = import.meta.glob<{ levels: number[]; buildings: unknown; layouts: unknown[] }>('../../layouts/*.json', {
   eager: true,
   import: 'default',
 })
@@ -112,7 +113,7 @@ export function sampleLayout(key: string): Layout | null {
   for (const name of Object.keys(LAYOUT_FILES).sort()) {
     const file = LAYOUT_FILES[name]
     try {
-      if (resultKey(parseInput({ baseLevel: file.levels[0], buildings: file.buildings })) === key) return parseLayout(file.layout)
+      if (resultKey(parseInput({ baseLevel: file.levels[0], buildings: file.buildings })) === key) return parseLayout(file.layouts[0])
     } catch {
       // File hỏng thì bỏ qua.
     }

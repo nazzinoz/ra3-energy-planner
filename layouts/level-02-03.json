@@ -16,41 +16,43 @@
   "provenBy": "ceiling",
   "centers": 1,
   "centersProven": true,
-  "layout": {
-    "pieces": [
-      {
-        "x": 21,
-        "y": 2,
-        "id": "wood",
-        "level": 1
-      },
-      {
-        "x": 20,
-        "y": 3,
-        "id": "wood",
-        "level": 1
-      },
-      {
-        "x": 22,
-        "y": 3,
-        "id": "wood",
-        "level": 1
-      },
-      {
-        "x": 21,
-        "y": 4,
-        "id": "wood",
-        "level": 1
-      }
-    ],
-    "centers": [
-      {
-        "x": 21,
-        "y": 3,
-        "type": 0
-      }
-    ]
-  },
+  "layouts": [
+    {
+      "pieces": [
+        {
+          "x": 21,
+          "y": 2,
+          "id": "wood",
+          "level": 1
+        },
+        {
+          "x": 20,
+          "y": 3,
+          "id": "wood",
+          "level": 1
+        },
+        {
+          "x": 22,
+          "y": 3,
+          "id": "wood",
+          "level": 1
+        },
+        {
+          "x": 21,
+          "y": 4,
+          "id": "wood",
+          "level": 1
+        }
+      ],
+      "centers": [
+        {
+          "x": 21,
+          "y": 3,
+          "type": 0
+        }
+      ]
+    }
+  ],
   "boardText": [
     "#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #",
     "#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #",

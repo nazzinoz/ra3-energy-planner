@@ -2,20 +2,25 @@
 
 Đây là các bố cục cho ra nhiều năng lượng nhất ở cấu hình mặc định của từng cấp căn cứ. Cấu hình mặc định gồm
 mọi công trình đã mở bán, loại nào cũng đặt đủ số lượng tối đa và nâng lên cấp tối đa, và đã qua đúng màn RA
-cần để lên cấp căn cứ đó. Các cấp căn cứ có cùng cấu hình và cùng bản đồ dùng chung một bố cục.
+cần để lên cấp căn cứ đó. Các cấp căn cứ có cùng cấu hình và cùng bản đồ dùng chung một file.
+
+Mỗi file chứa một danh sách bố cục (`layouts`), bố cục nào cũng có năng lượng và số process center như nhau. Bố cục
+đầu tiên là bố cục mà trang web lấy làm bố cục mồi, cũng là bố cục được vẽ ở phần dưới (trường `boardText` trong
+file). Ở cấp 6, lệnh `placesweep` chạy với cờ `all` tìm ra 59 bố cục còn lại. Các bố cục này xếp amp giống bố cục
+đầu tiên, nhưng nằm ở chỗ khác trên bản đồ và xếp refiner khác.
 
 Năng lượng của bố cục nào cũng đã được chứng minh là tối ưu. Dòng nào trong bảng ghi "ít nhất" thì số process
 center ở dòng đó cũng đã được chứng minh là ít nhất.
 
-| Cấp căn cứ | Năng lượng | Process center | File |
-| --- | --- | --- | --- |
-| 2, 3 | 60 | 1, ít nhất | [level-02-03.json](level-02-03.json) |
-| 4 | 252 | 3, ít nhất | [level-04.json](level-04.json) |
-| 5 | 396 | 4, ít nhất | [level-05.json](level-05.json) |
-| 6 | 1672 | 14, ít nhất | [level-06.json](level-06.json) |
-| 7 | 2182 | 20, ít nhất | [level-07.json](level-07.json) |
-| 8, 9 | 4212 | 27, ít nhất | [level-08-09.json](level-08-09.json) |
-| 10, 11, 12 | 6690 | 24, ít nhất | [level-10-12.json](level-10-12.json) |
+| Cấp căn cứ | Năng lượng | Process center | Số bố cục | File |
+| --- | --- | --- | --- | --- |
+| 2, 3 | 60 | 1, ít nhất | 1 | [level-02-03.json](level-02-03.json) |
+| 4 | 252 | 3, ít nhất | 1 | [level-04.json](level-04.json) |
+| 5 | 396 | 4, ít nhất | 1 | [level-05.json](level-05.json) |
+| 6 | 1672 | 14, ít nhất | 60 | [level-06.json](level-06.json) |
+| 7 | 2182 | 20, ít nhất | 1 | [level-07.json](level-07.json) |
+| 8, 9 | 4212 | 27, ít nhất | 1 | [level-08-09.json](level-08-09.json) |
+| 10, 11, 12 | 6690 | 24, ít nhất | 1 | [level-10-12.json](level-10-12.json) |
 
 Trong bản vẽ, mỗi ô ghi một ký hiệu. Công trình: `W` là Wood Refiner, `S` là Stone Refiner, `I` là Iron Ore Refiner, `WS` là Wood-Stone Refiner, `SI` là Stone-Iron Refiner, `E` là Efficient Refiner, `A` là Energy Amp, `A+` là Efficient Energy Amp. Process center: `w` là gỗ, `s` là đá, `i` là quặng sắt. Ô trống đặt được
 ghi `.`, ô không đặt được ghi `#`. Trong file JSON, toạ độ (x, y) tính từ góc trên bên trái của bản đồ, x là cột.
