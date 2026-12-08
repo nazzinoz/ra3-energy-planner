@@ -260,7 +260,7 @@ function ConfigPanel() {
 }
 
 // ---------- Bàn cờ ----------
-type View = { kind: 'run' } | { kind: 'preview' } | { kind: 'saved'; result: SavedResult }
+type View = { kind: 'run' } | { kind: 'preview' } | { kind: 'saved'; key: string }
 const view = signal<View>({ kind: 'run' })
 // Amp đang rê chuột vào: tô vùng của nó.
 const hover = signal<{ x: number; y: number; radius: number } | null>(null)
@@ -271,7 +271,7 @@ const draftMessage = signal('')
 function showSaved(result: SavedResult) {
   draft.value = null
   draftMessage.value = ''
-  view.value = { kind: 'saved', result }
+  view.value = { kind: 'saved', key: result.key }
 }
 
 // Bảng vẽ đúng lưới GRID_WIDTH x GRID_HEIGHT; bản nháp đang dời có ô ra ngoài lưới thì bảng nở thêm hàng, cột tới đó.
@@ -576,13 +576,15 @@ function BoardPanel() {
   let tools: ComponentChildren = null
   let layout: Layout | null = null
   let level: number
-  if (v.kind === 'saved') {
-    title = <>Kết quả đã lưu: cấp {v.result.baseLevel}{back}</>
-    stats = <SavedStats r={v.result} />
-    tools = <TransformBar result={v.result} />
-    layout = draft.value ?? v.result.layout
-    level = v.result.baseLevel
-  } else if (v.kind === 'preview' || run === null) {
+  // Đọc kết quả mới nhất theo khoá, nên lần ghi nào tới sau khi bấm vào dòng cũng hiện ra; kết quả đã bị xoá thì hiện bản đồ.
+  const saved = v.kind === 'saved' ? planner.results.value.find((r) => r.key === v.key) : undefined
+  if (saved !== undefined) {
+    title = <>Kết quả đã lưu: cấp {saved.baseLevel}{back}</>
+    stats = <SavedStats r={saved} />
+    tools = <TransformBar result={saved} />
+    layout = draft.value ?? saved.layout
+    level = saved.baseLevel
+  } else if (v.kind !== 'run' || run === null) {
     level = baseLevel.value
     const open = boardFor(level).open.reduce((sum, x) => sum + x, 0)
     title = <>Bản đồ căn cứ cấp {level}{back}</>
