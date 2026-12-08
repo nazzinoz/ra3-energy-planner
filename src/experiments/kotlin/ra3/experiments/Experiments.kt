@@ -16,7 +16,7 @@
 // amp khả thi đứng hạng mấy trong thứ tự thử của bước đó ở cấp 10.
 //
 // fixed: số center ít nhất ở năng lượng tối ưu với amp đặt cố định (FixedAmps.kt), in bố cục tìm được và ghi ra file
-// nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), README mục Số center ít nhất. <cấu hình> của hai lệnh
+// nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), docs/min-centers.md. <cấu hình> của hai lệnh
 // này là một cấp căn cứ (cấu hình mặc định của cấp đó) hoặc đường dẫn tới file JSON có baseLevel và buildings, ví dụ
 // một kết quả xuất từ trang; file có energy thì năng lượng đó phải bằng cận của coveredAtBound.
 //

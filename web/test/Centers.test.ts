@@ -1,4 +1,4 @@
-// Các ca về số center của mục Kiểm tra sau khi sửa solver trong CLAUDE.md, cho bản TS; giống CentersTest.kt.
+// Các ca về số center trong docs/testing.md, cho bản TS; giống CentersTest.kt.
 import { afterAll, describe, expect, it } from 'vitest'
 import { minimizeCenters } from '../src/Centers.ts'
 import { denseCenters, reduceCenters, reduceCentersAtAmps } from '../src/CenterReduce.ts'
