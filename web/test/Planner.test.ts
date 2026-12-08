@@ -3,7 +3,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { localExec, poolExec } from '../src/Jobs.ts'
 import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, fits, isOpen, resultKey, type Layout } from '../src/Model.ts'
-import { mergeResult, newRunState, Planner, sampleLayout, type SavedResult } from '../src/Planner.ts'
+import { mergeResult, newRunState, Planner, sampleLayout, sampleLayouts, type SavedResult } from '../src/Planner.ts'
 import { pickEvictions, sizeOf, Storage, STORAGE_LIMIT_BYTES, StorageFull, type KeyValueStore } from '../src/Storage.ts'
 import { translate } from '../src/Transform.ts'
 import { defaultInput } from './helpers.ts'
@@ -155,6 +155,19 @@ describe('Planner.saveLayout', () => {
     expect(saved.centers).toBe(14)
     expect(saved.proven).toBe(true)
     expect(mergeResult(saved, runWith(level6Layout, true))!.layout).toEqual(moved)
+  })
+
+  it('nhận bố cục mẫu khác trong layouts/ của cùng cấu hình', async () => {
+    const samples = sampleLayouts(exported.key)
+    expect(samples.length).toBeGreaterThan(1)
+    expect(samples[0]).toEqual(level6Layout)
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await planner.importResults(JSON.stringify(exported))
+    const saved = await planner.saveLayout(exported.key, samples[samples.length - 1])
+    expect(saved.layout).toEqual(samples[samples.length - 1])
+    expect(saved.centers).toBe(14)
+    expect(saved.proven).toBe(true)
   })
 
   it('từ chối bố cục đè lên ô không đặt được hoặc khác số center, không ghi gì', async () => {

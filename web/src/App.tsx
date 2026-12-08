@@ -24,7 +24,7 @@ import {
   type Building,
   type Layout,
 } from './Model.ts'
-import { Planner, type RunState, type SavedResult } from './Planner.ts'
+import { Planner, sampleLayouts, type RunState, type SavedResult } from './Planner.ts'
 import { STORAGE_LIMIT_BYTES, Storage, browserStore } from './Storage.ts'
 import { flipHorizontal, flipVertical, inGrid, rotateLeft, rotateRight, translate } from './Transform.ts'
 import workerUrl from './worker.ts?worker&url'
@@ -267,11 +267,32 @@ const hover = signal<{ x: number; y: number; radius: number } | null>(null)
 // Bố cục user đang dời, xoay hay lật từ kết quả đang xem, chưa lưu; null khi chưa biến hình gì.
 const draft = signal<Layout | null>(null)
 const draftMessage = signal('')
+// Bố cục mẫu user vừa chọn bằng nút ‹ ›; null khi chưa chọn, lúc đó trang tìm bố cục mẫu trùng với bố cục đang xem.
+const sampleIndex = signal<number | null>(null)
 
 function showSaved(result: SavedResult) {
   draft.value = null
   draftMessage.value = ''
+  sampleIndex.value = null
   view.value = { kind: 'saved', key: result.key }
+}
+
+// Bố cục mẫu trong layouts/ theo khoá kết quả, kèm năng lượng và số center chung của chúng; đọc một lần mỗi khoá.
+const samplesByKey = new Map<string, { layouts: Layout[]; ids: string[]; energy: number; centers: number }>()
+const layoutId = (l: Layout) =>
+  JSON.stringify([l.pieces.map((p) => `${p.x}:${p.y}:${p.id}:${p.level}`).sort(), l.centers.map((c) => `${c.x}:${c.y}:${c.type}`).sort()])
+
+// Bố cục mẫu mà kết quả nhận được làm bố cục của nó: cùng năng lượng và cùng số center, như saveLayout đòi hỏi.
+function samplesFor(result: SavedResult): { layouts: Layout[]; ids: string[] } | null {
+  let samples = samplesByKey.get(result.key)
+  if (samples === undefined) {
+    const layouts = sampleLayouts(result.key)
+    const energy = layouts.length > 0 ? evaluateLayout(layouts[0]).energy : 0
+    samples = { layouts, ids: layouts.map(layoutId), energy, centers: layouts[0]?.centers.length ?? 0 }
+    samplesByKey.set(result.key, samples)
+  }
+  if (samples.layouts.length === 0 || Math.abs(samples.energy - result.energy) > 1e-6 || samples.centers !== result.centers) return null
+  return samples
 }
 
 // Bảng vẽ đúng lưới GRID_WIDTH x GRID_HEIGHT; bản nháp đang dời có ô ra ngoài lưới thì bảng nở thêm hàng, cột tới đó.
@@ -504,8 +525,8 @@ function SavedStats({ r }: { r: SavedResult }) {
   )
 }
 
-// Nút dời, xoay, lật cả bố cục của kết quả đang xem. Mỗi lần bấm chỉ đổi bản nháp; "Lưu" ghi bản nháp thành bố cục của
-// kết quả, khoá khi còn ô đè lên ô không đặt được.
+// Nút lật qua bố cục mẫu và nút dời, xoay, lật cả bố cục của kết quả đang xem. Mỗi lần bấm chỉ đổi bản nháp; "Lưu" ghi
+// bản nháp thành bố cục của kết quả, khoá khi còn ô đè lên ô không đặt được.
 function TransformBar({ result }: { result: SavedResult }) {
   const layout = draft.value ?? result.layout
   const board = boardFor(result.baseLevel)
@@ -531,8 +552,33 @@ function TransformBar({ result }: { result: SavedResult }) {
       draftMessage.value = errorText(error)
     }
   }
+  const samples = samplesFor(result)
+  const shown = samples === null ? -1 : (sampleIndex.value ?? samples.ids.indexOf(layoutId(layout)))
+  const pick = (index: number) => {
+    const n = samples!.layouts.length
+    const i = (index + n) % n
+    sampleIndex.value = i
+    draft.value = samples!.layouts[i]
+    draftMessage.value = ''
+  }
   return (
     <>
+      {samples !== null && (
+        <div class="row" style="margin-bottom:10px">
+          <span class="muted" title="Các bố cục cùng năng lượng và cùng số center trong layouts/. Chọn một bố cục rồi bấm Lưu.">
+            Bố cục mẫu:
+          </span>
+          <button title="Bố cục mẫu trước" onClick={() => pick(shown < 0 ? samples.layouts.length - 1 : shown - 1)}>
+            ‹
+          </button>
+          <span>
+            {shown < 0 ? '-' : shown + 1}/{samples.layouts.length}
+          </span>
+          <button title="Bố cục mẫu sau" onClick={() => pick(shown + 1)}>
+            ›
+          </button>
+        </div>
+      )}
       <div class="row" style="margin-bottom:10px">
         <span class="muted">Dời:</span>
         {step('Lên', 'Dời cả bố cục lên một ô', translate(layout, 0, -1))}
@@ -552,6 +598,7 @@ function TransformBar({ result }: { result: SavedResult }) {
           onClick={() => {
             draft.value = null
             draftMessage.value = ''
+            sampleIndex.value = null
           }}
         >
           Huỷ
