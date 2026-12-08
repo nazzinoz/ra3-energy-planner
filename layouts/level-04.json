@@ -21,99 +21,101 @@
   "provenBy": "ceiling",
   "centers": 3,
   "centersProven": true,
-  "layout": {
-    "pieces": [
-      {
-        "x": 21,
-        "y": 0,
-        "id": "wood",
-        "level": 2
-      },
-      {
-        "x": 20,
-        "y": 1,
-        "id": "wood",
-        "level": 2
-      },
-      {
-        "x": 22,
-        "y": 1,
-        "id": "wood",
-        "level": 2
-      },
-      {
-        "x": 21,
-        "y": 2,
-        "id": "wood",
-        "level": 2
-      },
-      {
-        "x": 24,
-        "y": 2,
-        "id": "stone",
-        "level": 2
-      },
-      {
-        "x": 23,
-        "y": 3,
-        "id": "stone",
-        "level": 2
-      },
-      {
-        "x": 25,
-        "y": 3,
-        "id": "stone",
-        "level": 2
-      },
-      {
-        "x": 21,
-        "y": 4,
-        "id": "wood",
-        "level": 2
-      },
-      {
-        "x": 24,
-        "y": 4,
-        "id": "stone",
-        "level": 2
-      },
-      {
-        "x": 20,
-        "y": 5,
-        "id": "wood",
-        "level": 2
-      },
-      {
-        "x": 22,
-        "y": 5,
-        "id": "wood",
-        "level": 2
-      },
-      {
-        "x": 21,
-        "y": 6,
-        "id": "wood",
-        "level": 2
-      }
-    ],
-    "centers": [
-      {
-        "x": 21,
-        "y": 1,
-        "type": 0
-      },
-      {
-        "x": 24,
-        "y": 3,
-        "type": 1
-      },
-      {
-        "x": 21,
-        "y": 5,
-        "type": 0
-      }
-    ]
-  },
+  "layouts": [
+    {
+      "pieces": [
+        {
+          "x": 21,
+          "y": 0,
+          "id": "wood",
+          "level": 2
+        },
+        {
+          "x": 20,
+          "y": 1,
+          "id": "wood",
+          "level": 2
+        },
+        {
+          "x": 22,
+          "y": 1,
+          "id": "wood",
+          "level": 2
+        },
+        {
+          "x": 21,
+          "y": 2,
+          "id": "wood",
+          "level": 2
+        },
+        {
+          "x": 24,
+          "y": 2,
+          "id": "stone",
+          "level": 2
+        },
+        {
+          "x": 23,
+          "y": 3,
+          "id": "stone",
+          "level": 2
+        },
+        {
+          "x": 25,
+          "y": 3,
+          "id": "stone",
+          "level": 2
+        },
+        {
+          "x": 21,
+          "y": 4,
+          "id": "wood",
+          "level": 2
+        },
+        {
+          "x": 24,
+          "y": 4,
+          "id": "stone",
+          "level": 2
+        },
+        {
+          "x": 20,
+          "y": 5,
+          "id": "wood",
+          "level": 2
+        },
+        {
+          "x": 22,
+          "y": 5,
+          "id": "wood",
+          "level": 2
+        },
+        {
+          "x": 21,
+          "y": 6,
+          "id": "wood",
+          "level": 2
+        }
+      ],
+      "centers": [
+        {
+          "x": 21,
+          "y": 1,
+          "type": 0
+        },
+        {
+          "x": 24,
+          "y": 3,
+          "type": 1
+        },
+        {
+          "x": 21,
+          "y": 5,
+          "type": 0
+        }
+      ]
+    }
+  ],
   "boardText": [
     "#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  W  .  .  .  .  .  .  #  #  #",
     "#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  W  w  W  .  .  .  .  .  #  #  #",

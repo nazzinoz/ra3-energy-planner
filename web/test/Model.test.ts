@@ -54,22 +54,31 @@ describe('fixture dùng chung', () => {
   })
 })
 
-// Mỗi file trong layouts/ là bố cục của cấu hình mặc định; cùng kiểm tra như savedLayouts trong FixtureTest.kt.
+// Mỗi file trong layouts/ là danh sách bố cục của cấu hình mặc định; cùng kiểm tra như savedLayouts trong FixtureTest.kt.
 describe('layouts/', () => {
   const defaultBuildings = (level: number) => defaultInput(level).buildings
 
   it('có file', () => expect(Object.keys(savedLayouts).length).toBeGreaterThan(0))
 
   it.each(Object.entries(savedLayouts))('%s', (_, { default: saved }) => {
-    const layout = parseLayout(saved.layout)
+    const layouts = (saved.layouts as unknown[]).map(parseLayout)
+    expect(layouts.length).toBeGreaterThan(0)
+    const distinct = new Set(
+      layouts.map((l) =>
+        JSON.stringify([l.pieces.map((p) => `${p.x}:${p.y}:${p.id}:${p.level}`).sort(), l.centers.map((c) => `${c.x}:${c.y}:${c.type}`).sort()]),
+      ),
+    )
+    expect(distinct.size).toBe(layouts.length)
     for (const level of saved.levels as number[]) {
       expect(saved.buildings.map((b: any) => ({ id: b.id, count: b.count, level: b.level }))).toEqual(defaultBuildings(level))
       expect(boardFor(level).name).toBe(saved.board)
-      expect(fits(layout, boardFor(level))).toBe(true)
+      layouts.forEach((layout, index) => expect(fits(layout, boardFor(level)), `#${index}`).toBe(true))
     }
-    const evaluation = evaluateLayout(layout)
-    expect(evaluation.energy).toBeCloseTo(saved.energy, 9)
-    expect(evaluation.inactive).toBe(0)
-    expect(layout.centers).toHaveLength(saved.centers)
+    layouts.forEach((layout, index) => {
+      const evaluation = evaluateLayout(layout)
+      expect(evaluation.energy, `#${index}`).toBeCloseTo(saved.energy, 9)
+      expect(evaluation.inactive, `#${index}`).toBe(0)
+      expect(layout.centers, `#${index}`).toHaveLength(saved.centers)
+    })
   })
 })

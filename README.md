@@ -33,8 +33,8 @@ nó vào ô "Bố cục mồi" rồi chạy cấu hình ứng với bố cục �
 `{"layout": ...}`. Bố cục mồi đặt ở toạ độ nào cũng được: trang thử dời, xoay và lật nó để nằm gọn trên các ô đặt
 được của bản đồ (`fitToBoard`); không cách nào nằm gọn thì trang bỏ bố cục đó. Trang dùng cả bố cục mồi lẫn kết quả
 đã lưu làm mốc ban đầu, và xét bố cục mồi trước. Bố cục mồi cũng qua bước giảm center như các bố cục khác, rồi được
-ghi theo quy tắc ở mục Kết quả đã lưu. Cấu hình mặc định của mỗi cấp căn cứ có bố cục mẫu trong `layouts/`; không có
-bố cục mồi thì trang lấy bố cục mẫu đó làm bố cục mồi. Nhờ vậy, ở trình duyệt chưa chạy lần nào, trang vẫn ra ngay
+ghi theo quy tắc ở mục Kết quả đã lưu. Cấu hình mặc định của mỗi cấp căn cứ có bố cục mẫu trong `layouts/`. Khi chạy
+một cấu hình mặc định mà không có bố cục mồi, trang lấy bố cục mẫu đầu tiên của cấu hình đó làm bố cục mồi. Nhờ vậy, ở trình duyệt chưa chạy lần nào, trang vẫn ra ngay
 bố cục tốt nhất đã biết.
 
 Phần Kotlin ở `src/experiments` dùng chung mô hình với trang, và dùng OR-Tools CP-SAT để chứng minh số center ít

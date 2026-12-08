@@ -58,495 +58,497 @@
   "provenBy": "zone-capacity",
   "centers": 27,
   "centersProven": true,
-  "layout": {
-    "pieces": [
-      {
-        "x": 8,
-        "y": 3,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 4,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 4,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 4,
-        "y": 5,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 6,
-        "y": 5,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 7,
-        "y": 5,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 5,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 5,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 1,
-        "y": 6,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 3,
-        "y": 6,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 4,
-        "y": 6,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 5,
-        "y": 6,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 7,
-        "y": 6,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 6,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 0,
-        "y": 7,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 2,
-        "y": 7,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 3,
-        "y": 7,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 5,
-        "y": 7,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 6,
-        "y": 7,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 7,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 1,
-        "y": 8,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 3,
-        "y": 8,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 5,
-        "y": 8,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 7,
-        "y": 8,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 2,
-        "y": 9,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 3,
-        "y": 9,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 5,
-        "y": 9,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 6,
-        "y": 9,
-        "id": "efficient",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 9,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 9,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 1,
-        "y": 10,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 3,
-        "y": 10,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 4,
-        "y": 10,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 5,
-        "y": 10,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 7,
-        "y": 10,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 10,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 4,
-        "y": 11,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 6,
-        "y": 11,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 7,
-        "y": 11,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 11,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 11,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 12,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 12,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 11,
-        "y": 12,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 13,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 13,
-        "id": "woodStone",
-        "level": 4
-      },
-      {
-        "x": 11,
-        "y": 13,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 9,
-        "y": 14,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 10,
-        "y": 14,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 12,
-        "y": 14,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 13,
-        "y": 14,
-        "id": "iron",
-        "level": 4
-      },
-      {
-        "x": 11,
-        "y": 15,
-        "id": "wood",
-        "level": 4
-      },
-      {
-        "x": 12,
-        "y": 15,
-        "id": "stoneIron",
-        "level": 4
-      },
-      {
-        "x": 11,
-        "y": 16,
-        "id": "stone",
-        "level": 4
-      },
-      {
-        "x": 4,
-        "y": 8,
-        "id": "effAmp",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 5,
-        "id": "amp",
-        "level": 4
-      },
-      {
-        "x": 8,
-        "y": 11,
-        "id": "amp",
-        "level": 4
-      },
-      {
-        "x": 11,
-        "y": 14,
-        "id": "amp",
-        "level": 4
-      }
-    ],
-    "centers": [
-      {
-        "x": 9,
-        "y": 3,
-        "type": 2
-      },
-      {
-        "x": 7,
-        "y": 4,
-        "type": 2
-      },
-      {
-        "x": 10,
-        "y": 4,
-        "type": 1
-      },
-      {
-        "x": 5,
-        "y": 5,
-        "type": 2
-      },
-      {
-        "x": 2,
-        "y": 6,
-        "type": 2
-      },
-      {
-        "x": 6,
-        "y": 6,
-        "type": 1
-      },
-      {
-        "x": 9,
-        "y": 6,
-        "type": 2
-      },
-      {
-        "x": 1,
-        "y": 7,
-        "type": 0
-      },
-      {
-        "x": 4,
-        "y": 7,
-        "type": 1
-      },
-      {
-        "x": 7,
-        "y": 7,
-        "type": 0
-      },
-      {
-        "x": 2,
-        "y": 8,
-        "type": 1
-      },
-      {
-        "x": 6,
-        "y": 8,
-        "type": 2
-      },
-      {
-        "x": 1,
-        "y": 9,
-        "type": 2
-      },
-      {
-        "x": 4,
-        "y": 9,
-        "type": 2
-      },
-      {
-        "x": 7,
-        "y": 9,
-        "type": 1
-      },
-      {
-        "x": 2,
-        "y": 10,
-        "type": 0
-      },
-      {
-        "x": 6,
-        "y": 10,
-        "type": 0
-      },
-      {
-        "x": 9,
-        "y": 10,
-        "type": 0
-      },
-      {
-        "x": 5,
-        "y": 11,
-        "type": 1
-      },
-      {
-        "x": 11,
-        "y": 11,
-        "type": 2
-      },
-      {
-        "x": 7,
-        "y": 12,
-        "type": 1
-      },
-      {
-        "x": 10,
-        "y": 12,
-        "type": 1
-      },
-      {
-        "x": 9,
-        "y": 13,
-        "type": 0
-      },
-      {
-        "x": 12,
-        "y": 13,
-        "type": 1
-      },
-      {
-        "x": 10,
-        "y": 15,
-        "type": 0
-      },
-      {
-        "x": 13,
-        "y": 15,
-        "type": 2
-      },
-      {
-        "x": 12,
-        "y": 16,
-        "type": 1
-      }
-    ]
-  },
+  "layouts": [
+    {
+      "pieces": [
+        {
+          "x": 8,
+          "y": 3,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 4,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 9,
+          "y": 4,
+          "id": "stoneIron",
+          "level": 4
+        },
+        {
+          "x": 4,
+          "y": 5,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 6,
+          "y": 5,
+          "id": "stoneIron",
+          "level": 4
+        },
+        {
+          "x": 7,
+          "y": 5,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 9,
+          "y": 5,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 10,
+          "y": 5,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 1,
+          "y": 6,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 3,
+          "y": 6,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 4,
+          "y": 6,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 5,
+          "y": 6,
+          "id": "stoneIron",
+          "level": 4
+        },
+        {
+          "x": 7,
+          "y": 6,
+          "id": "woodStone",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 6,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 0,
+          "y": 7,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 2,
+          "y": 7,
+          "id": "efficient",
+          "level": 4
+        },
+        {
+          "x": 3,
+          "y": 7,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 5,
+          "y": 7,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 6,
+          "y": 7,
+          "id": "efficient",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 7,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 1,
+          "y": 8,
+          "id": "efficient",
+          "level": 4
+        },
+        {
+          "x": 3,
+          "y": 8,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 5,
+          "y": 8,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 7,
+          "y": 8,
+          "id": "efficient",
+          "level": 4
+        },
+        {
+          "x": 2,
+          "y": 9,
+          "id": "efficient",
+          "level": 4
+        },
+        {
+          "x": 3,
+          "y": 9,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 5,
+          "y": 9,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 6,
+          "y": 9,
+          "id": "efficient",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 9,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 9,
+          "y": 9,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 1,
+          "y": 10,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 3,
+          "y": 10,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 4,
+          "y": 10,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 5,
+          "y": 10,
+          "id": "woodStone",
+          "level": 4
+        },
+        {
+          "x": 7,
+          "y": 10,
+          "id": "woodStone",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 10,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 4,
+          "y": 11,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 6,
+          "y": 11,
+          "id": "woodStone",
+          "level": 4
+        },
+        {
+          "x": 7,
+          "y": 11,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 9,
+          "y": 11,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 10,
+          "y": 11,
+          "id": "stoneIron",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 12,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 9,
+          "y": 12,
+          "id": "woodStone",
+          "level": 4
+        },
+        {
+          "x": 11,
+          "y": 12,
+          "id": "stoneIron",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 13,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 10,
+          "y": 13,
+          "id": "woodStone",
+          "level": 4
+        },
+        {
+          "x": 11,
+          "y": 13,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 9,
+          "y": 14,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 10,
+          "y": 14,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 12,
+          "y": 14,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 13,
+          "y": 14,
+          "id": "iron",
+          "level": 4
+        },
+        {
+          "x": 11,
+          "y": 15,
+          "id": "wood",
+          "level": 4
+        },
+        {
+          "x": 12,
+          "y": 15,
+          "id": "stoneIron",
+          "level": 4
+        },
+        {
+          "x": 11,
+          "y": 16,
+          "id": "stone",
+          "level": 4
+        },
+        {
+          "x": 4,
+          "y": 8,
+          "id": "effAmp",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 5,
+          "id": "amp",
+          "level": 4
+        },
+        {
+          "x": 8,
+          "y": 11,
+          "id": "amp",
+          "level": 4
+        },
+        {
+          "x": 11,
+          "y": 14,
+          "id": "amp",
+          "level": 4
+        }
+      ],
+      "centers": [
+        {
+          "x": 9,
+          "y": 3,
+          "type": 2
+        },
+        {
+          "x": 7,
+          "y": 4,
+          "type": 2
+        },
+        {
+          "x": 10,
+          "y": 4,
+          "type": 1
+        },
+        {
+          "x": 5,
+          "y": 5,
+          "type": 2
+        },
+        {
+          "x": 2,
+          "y": 6,
+          "type": 2
+        },
+        {
+          "x": 6,
+          "y": 6,
+          "type": 1
+        },
+        {
+          "x": 9,
+          "y": 6,
+          "type": 2
+        },
+        {
+          "x": 1,
+          "y": 7,
+          "type": 0
+        },
+        {
+          "x": 4,
+          "y": 7,
+          "type": 1
+        },
+        {
+          "x": 7,
+          "y": 7,
+          "type": 0
+        },
+        {
+          "x": 2,
+          "y": 8,
+          "type": 1
+        },
+        {
+          "x": 6,
+          "y": 8,
+          "type": 2
+        },
+        {
+          "x": 1,
+          "y": 9,
+          "type": 2
+        },
+        {
+          "x": 4,
+          "y": 9,
+          "type": 2
+        },
+        {
+          "x": 7,
+          "y": 9,
+          "type": 1
+        },
+        {
+          "x": 2,
+          "y": 10,
+          "type": 0
+        },
+        {
+          "x": 6,
+          "y": 10,
+          "type": 0
+        },
+        {
+          "x": 9,
+          "y": 10,
+          "type": 0
+        },
+        {
+          "x": 5,
+          "y": 11,
+          "type": 1
+        },
+        {
+          "x": 11,
+          "y": 11,
+          "type": 2
+        },
+        {
+          "x": 7,
+          "y": 12,
+          "type": 1
+        },
+        {
+          "x": 10,
+          "y": 12,
+          "type": 1
+        },
+        {
+          "x": 9,
+          "y": 13,
+          "type": 0
+        },
+        {
+          "x": 12,
+          "y": 13,
+          "type": 1
+        },
+        {
+          "x": 10,
+          "y": 15,
+          "type": 0
+        },
+        {
+          "x": 13,
+          "y": 15,
+          "type": 2
+        },
+        {
+          "x": 12,
+          "y": 16,
+          "type": 1
+        }
+      ]
+    }
+  ],
   "boardText": [
     "#  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #",
     "#  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #",
