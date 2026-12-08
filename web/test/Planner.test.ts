@@ -2,9 +2,10 @@
 // lượt chạy thật trên nhóm worker. IndexedDB thay bằng một kho trong bộ nhớ cùng interface.
 import { afterAll, describe, expect, it } from 'vitest'
 import { localExec, poolExec } from '../src/Jobs.ts'
-import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, isOpen, resultKey, type Layout } from '../src/Model.ts'
+import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, fits, isOpen, resultKey, type Layout } from '../src/Model.ts'
 import { mergeResult, newRunState, Planner, sampleLayout, type SavedResult } from '../src/Planner.ts'
 import { pickEvictions, sizeOf, Storage, STORAGE_LIMIT_BYTES, StorageFull, type KeyValueStore } from '../src/Storage.ts'
+import { translate } from '../src/Transform.ts'
 import { defaultInput } from './helpers.ts'
 import { createPool, WORKERS } from './pool.ts'
 
@@ -131,6 +132,38 @@ describe('Planner.importResults', () => {
     const outside = { ...exported, layout: { ...level6Layout, pieces: level6Layout.pieces.map((p) => ({ ...p, x: p.x + 40 })) } }
     expect(await planner.importResults(JSON.stringify([missing, outside]))).toEqual({ imported: 0, skipped: 2 })
     expect(planner.results.value).toHaveLength(0)
+  })
+})
+
+describe('Planner.saveLayout', () => {
+  const exported = mergeResult(null, runWith(level6Layout, true))!
+  const board = boardFor(6)
+  // Một phép dời của level6Layout vẫn nằm gọn trên bản đồ cấp 6, và một phép dời đè lên ô không đặt được.
+  const shifts = [-3, -2, -1, 1, 2, 3].flatMap((dx) => [-3, -2, -1, 0, 1, 2, 3].map((dy) => translate(level6Layout, dx, dy))).filter((l) => l !== null)
+  const moved = shifts.find((l) => fits(l, board))!
+  const off = shifts.find((l) => !fits(l, board))!
+
+  it('ghi bố cục đã dời, giữ năng lượng, số center và cờ proven; lượt sau cùng số center không thay mất', async () => {
+    expect(moved).toBeDefined()
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await planner.importResults(JSON.stringify(exported))
+    const saved = await planner.saveLayout(exported.key, moved)
+    expect(saved.layout).toEqual(moved)
+    expect(planner.results.value[0].layout).toEqual(moved)
+    expect(saved.energy).toBeCloseTo(1672, 6)
+    expect(saved.centers).toBe(14)
+    expect(saved.proven).toBe(true)
+    expect(mergeResult(saved, runWith(level6Layout, true))!.layout).toEqual(moved)
+  })
+
+  it('từ chối bố cục đè lên ô không đặt được hoặc khác số center, không ghi gì', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await planner.importResults(JSON.stringify(exported))
+    await expect(planner.saveLayout(exported.key, off)).rejects.toThrow('ngoài chỗ đặt được')
+    await expect(planner.saveLayout(exported.key, withExtraCenter(level6Layout))).rejects.toThrow('số center')
+    expect(planner.results.value[0].layout).toEqual(level6Layout)
   })
 })
 
