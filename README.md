@@ -2,8 +2,8 @@
 
 Trang web tìm bố cục process center, refiner và amp để tạo ra nhiều năng lượng nhất trong căn cứ New R.I của chế độ
 Reclamation Algorithm 3 (Relaunch Anchor) trong game Arknights. Bố cục nằm trên bản đồ căn cứ của cấp đang chọn. Bản
-đồ lấy từ data game: lưới 31 x 19, trong đó chỉ một phần ô đặt được công trình, và mỗi công trình chiếm 1 ô. Mọi
-tính toán chạy ngay trong trình duyệt, được chia cho một nhóm Web Worker, và trang hiện tiến độ theo thời gian thực. Trang lưu bố
+đồ lấy từ data game: lưới 31 x 19, trong đó chỉ một số ô đặt được công trình, và mỗi công trình chiếm 1 ô. Mọi
+tính toán chạy ngay trong trình duyệt, chia cho một nhóm Web Worker, còn trang thì hiện tiến độ theo thời gian thực. Trang lưu bố
 cục tốt nhất mà nó tìm được cho mỗi cấu hình vào IndexedDB của trình duyệt.
 
 Trang chạy tại https://ra3-energy-planner.nazzinoz.workers.dev. Chỉ muốn xem bố cục tốt nhất cho cấu hình mặc định
@@ -34,7 +34,7 @@ của nó vào ô "Bố cục mồi" rồi chạy cấu hình ứng với bố c
 được của bản đồ (`fitToBoard`); nếu không có cách nào để nó nằm gọn thì trang bỏ bố cục đó. Trang dùng cả bố cục mồi
 lẫn kết quả đã lưu làm mốc ban đầu, và xét bố cục mồi trước. Trang cũng giảm số center của bố cục mồi như với các bố
 cục khác, rồi ghi nó theo quy tắc ở mục Kết quả đã lưu. Cấu hình mặc định của mỗi cấp căn cứ có bố cục mẫu trong `layouts/`. Khi chạy
-một cấu hình mặc định mà không có bố cục mồi, trang lấy bố cục mẫu đầu tiên của cấu hình đó làm bố cục mồi. Nhờ vậy, ở trình duyệt chưa chạy lần nào, trang vẫn ra ngay
+một cấu hình mặc định mà không có bố cục mồi, trang lấy bố cục mẫu đầu tiên của cấu hình đó làm bố cục mồi. Nhờ vậy, dù chưa chạy lần nào trên trình duyệt đó, trang vẫn ra ngay
 bố cục tốt nhất đã biết.
 
 Phần Kotlin ở `src/experiments` dùng chung mô hình với trang, và dùng OR-Tools CP-SAT để chứng minh số center ít
@@ -53,7 +53,7 @@ Các file sau trong `web/src/` là bản port của file cùng tên trong `src/e
 `JsonCodec`, `Anneal`, `ZoneBound`, `ZonePack`, `Search`, `Centers`, `CenterReduce`, `AmpConfigs`, `AmpFilter`,
 `FullZoneFilter`, `CenterSweep`. Các file chỉ có bản TS là `Solver.ts` (một lượt chạy), `Planner.ts` (quản lý lượt
 chạy và quy tắc ghi kết quả), `Storage.ts` (IndexedDB), `App.tsx` (giao diện), `Transform.ts` (dời, xoay, lật bố cục trên trang), `Jobs.ts` và `worker.ts` (chia việc
-cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song, không vào bản build).
+cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song, không có trong bản build).
 
 `fixtures/` chứa các ca test dùng chung cho cả bản Kotlin lẫn bản TS. `layouts/` chứa bố cục mẫu đã chứng minh là tối
 ưu cho cấu hình mặc định của cấp 2 tới 12. Trang đóng gói các bố cục này để dùng làm bố cục mồi.
@@ -66,7 +66,7 @@ Mỗi lần tìm ra bố cục tốt hơn, trang tìm cách giảm số center c
 
 - [`docs/model.md`](docs/model.md): bản đồ căn cứ, khi nào refiner hoạt động, center và amp tác dụng ra sao.
 - [`docs/search.md`](docs/search.md): các giai đoạn của một lượt chạy, bước dựng theo vùng amp, bộ duyệt, bước giảm center và bước thử cách đặt amp.
-- [`docs/bounds.md`](docs/bounds.md): mức trần, cận theo sức chứa vùng, cận chia kho theo vùng, và các năng lượng tối ưu đã chứng minh.
+- [`docs/bounds.md`](docs/bounds.md): mức trần, cận theo sức chứa vùng, cận chia kho theo vùng, và các mức năng lượng tối ưu đã chứng minh.
 - [`docs/min-centers.md`](docs/min-centers.md): chứng minh số center ít nhất bằng CP-SAT (lệnh `offsets`, `sweep`) và các số đã biết.
 - [`docs/failed-approaches.md`](docs/failed-approaches.md): những hướng đã thử mà không giúp được gì.
 - [`docs/testing.md`](docs/testing.md): các ca test, cách kiểm tra trên trang và cách chụp giao diện.
@@ -82,12 +82,13 @@ bản đồ thì trang bỏ qua. Khoá của mỗi kết quả ghép từ số l
 (`base2`, `base4`, `base6`, `base8`), nên các cấp căn cứ dùng chung bản đồ cũng dùng chung kết quả.
 
 Kết quả được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Kết quả mới ghi đè
-kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì giữ bố cục nào cần ít center hơn; bằng cả số center
-thì giữ bố cục đã lưu.
+kết quả đã lưu khi năng lượng cao hơn. Nếu năng lượng bằng nhau thì giữ bố cục cần ít center hơn; nếu số center cũng
+bằng nhau thì giữ bố cục đã lưu.
 
 Khi xem một kết quả đã lưu, bạn có thể dời, xoay trái, xoay phải, lật ngang và lật dọc cả bố cục bằng các nút tương
 ứng. Các phép này không đổi năng lượng hay số center, chỉ đổi chỗ đặt trên bản đồ, nên bạn dùng chúng để chọn một bố
-cục nhìn vừa mắt. Xoay và lật giữ nguyên tâm của bố cục, nên bố cục có thể tràn ra ngoài bản đồ; khi đó trang vẽ
+cục nhìn vừa mắt. Nếu `layouts/` có bố cục mẫu cho cấu hình đó, cùng năng lượng và cùng số center với kết quả, thì
+nút ‹ › chuyển lần lượt qua từng bố cục mẫu. Xoay và lật giữ nguyên tâm của bố cục, nên bố cục có thể tràn ra ngoài bản đồ; khi đó trang vẽ
 thêm cả phần tràn ra ngoài. Mỗi lần bấm chỉ
 đổi bản nháp trên màn hình; công trình nào đè lên ô không đặt được hay nằm ngoài bản đồ thì có viền đỏ, và khi đó nút
 "Lưu" bị khoá. Bấm "Lưu" thì bản nháp thay cho bố cục của kết quả, "Huỷ" thì quay về bố cục đã lưu. Bố cục bạn lưu theo
@@ -102,9 +103,9 @@ trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của n�
 `provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-capacity` nếu
 chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Kết quả còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`) và
 `centersProven`. `centersProven` là `true` khi mọi refiner hoạt động và số center bằng cận dưới. Nếu cấu hình có
-trong bảng `PROVEN_CENTER_BOUNDS` và năng lượng đạt mốc ghi ở đó cho cấu hình này, thì cận dưới là cận đã chứng minh
-riêng cho cấu hình đó, ghi trong bảng; không thì cận dưới là cận đơn giản, tính từ số refiner cần mỗi loại center (xem
-[`docs/min-centers.md`](docs/min-centers.md)).
+trong bảng `PROVEN_CENTER_BOUNDS` và năng lượng đạt mức ghi trong bảng cho cấu hình đó, thì cận dưới là cận đã chứng
+minh riêng cho cấu hình đó, ghi trong bảng. Nếu không thì cận dưới là cận đơn giản, tính từ số refiner cần đến từng
+loại center (xem [`docs/min-centers.md`](docs/min-centers.md)).
 
 ## Deploy
 

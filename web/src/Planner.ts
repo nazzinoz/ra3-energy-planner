@@ -102,23 +102,27 @@ interface Current {
   sweepTimer: ReturnType<typeof setTimeout> | null
 }
 
-// Bố cục của cấu hình mặc định trong layouts/, dùng làm bố cục mồi khi trang không có bố cục mồi user dán vào. Mỗi
-// file là một danh sách bố cục; bố cục mồi là bố cục đầu.
+// Bố cục của cấu hình mặc định trong layouts/. Mỗi file là một danh sách bố cục cùng năng lượng và cùng số center; bố
+// cục đầu là bố cục mồi khi trang không có bố cục mồi user dán vào, cả danh sách là các bố cục mẫu để user lật qua chọn.
 const LAYOUT_FILES = import.meta.glob<{ levels: number[]; buildings: unknown; layouts: unknown[] }>('../../layouts/*.json', {
   eager: true,
   import: 'default',
 })
 
-export function sampleLayout(key: string): Layout | null {
+export function sampleLayouts(key: string): Layout[] {
   for (const name of Object.keys(LAYOUT_FILES).sort()) {
     const file = LAYOUT_FILES[name]
     try {
-      if (resultKey(parseInput({ baseLevel: file.levels[0], buildings: file.buildings })) === key) return parseLayout(file.layouts[0])
+      if (resultKey(parseInput({ baseLevel: file.levels[0], buildings: file.buildings })) === key) return file.layouts.map(parseLayout)
     } catch {
       // File hỏng thì bỏ qua.
     }
   }
-  return null
+  return []
+}
+
+export function sampleLayout(key: string): Layout | null {
+  return sampleLayouts(key)[0] ?? null
 }
 
 // Bố cục có đúng bộ công trình (loại và cấp) của cấu hình.
