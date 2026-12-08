@@ -1,9 +1,9 @@
 # RA3 Energy Planner
 
-Trang web tìm bố cục process center, refiner và amp để tạo ra nhiều năng lượng nhất trong căn cứ New R.I của
-Reclamation Algorithm 3 (Relaunch Anchor, Arknights). Bố cục nằm trên bản đồ căn cứ của cấp đang chọn, lấy từ
-data game: lưới 31 x 19, trong đó chỉ một phần ô đặt được công trình, và mỗi công trình chiếm 1 ô. Mọi tính toán
-chạy ngay trong trình duyệt, chia cho một nhóm Web Worker, và trang hiện tiến độ theo thời gian thực. Trang lưu bố
+Trang web tìm bố cục process center, refiner và amp để tạo ra nhiều năng lượng nhất trong căn cứ New R.I của chế độ
+Reclamation Algorithm 3 (Relaunch Anchor) trong game Arknights. Bố cục nằm trên bản đồ căn cứ của cấp đang chọn. Bản
+đồ lấy từ data game: lưới 31 x 19, trong đó chỉ một phần ô đặt được công trình, và mỗi công trình chiếm 1 ô. Mọi
+tính toán chạy ngay trong trình duyệt, được chia cho một nhóm Web Worker, và trang hiện tiến độ theo thời gian thực. Trang lưu bố
 cục tốt nhất mà nó tìm được cho mỗi cấu hình vào IndexedDB của trình duyệt.
 
 Trang chạy tại https://ra3-energy-planner.nazzinoz.workers.dev. Chỉ muốn xem bố cục tốt nhất cho cấu hình mặc định
@@ -20,25 +20,25 @@ npm --prefix web run dev
 Rồi mở địa chỉ Vite in ra. `npm --prefix web run build` build ra thư mục tĩnh `web/dist/`. Thư mục này đặt trên
 host nào cũng chạy được, ở gốc domain hay ở một đường dẫn con đều được. Chạy test bằng `npm --prefix web test`.
 
-Trên trang, chọn cấp New R.I và màn RA cao nhất đã qua; bảng công trình tự điền số lượng tối đa và cấp
+Trên trang, chọn cấp căn cứ và màn RA cao nhất đã qua; bảng công trình tự điền số lượng tối đa và cấp
 cao nhất mà căn cứ cho phép. Sửa số lượng và cấp cho khớp với căn cứ của bạn rồi bấm "Chạy". Cấu hình nào không
 thể có trong game thì trang báo lỗi ngay lúc nhập và khoá nút "Chạy". Các trường hợp đó là: màn RA thấp hơn màn mà
 cấp căn cứ đó yêu cầu, công trình chưa mở bán, tổng số lượng một loại (tính chung mọi cấp) vượt giới hạn, hoặc cấp
-công trình vượt cấp tối đa của căn cứ. Đổi cấp căn cứ thì trang hiện bản đồ của cấp đó, ô không đặt được tô xám.
-Bấm "Tạm dừng" thì mọi việc đang chạy bị huỷ; bấm "Tiếp tục" thì những việc đó được giao lại và mỗi việc chạy lại
-từ đầu. Bấm "Chạy" lần nữa thì lượt cũ dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
+công trình cao hơn cấp mà căn cứ cho phép. Đổi cấp căn cứ thì trang hiện bản đồ của cấp đó, ô không đặt được tô xám.
+Bấm "Tạm dừng" thì trang huỷ mọi phần việc worker đang chạy; bấm "Tiếp tục" thì trang giao lại các phần việc đó cho
+worker, và phần nào cũng chạy lại từ đầu. Bấm "Chạy" lần nữa thì lượt cũ dừng lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
 
-Nếu có bố cục tìm được ở chỗ khác, chẳng hạn bố cục do lệnh `fixed` trong `src/experiments` in ra, thì dán JSON của
-nó vào ô "Bố cục mồi" rồi chạy cấu hình ứng với bố cục đó. JSON có thể là chính bố cục, hoặc bố cục bọc trong
+Nếu bạn đã tìm được bố cục ở chỗ khác, chẳng hạn bố cục do lệnh `fixed` trong `src/experiments` in ra, thì dán JSON
+của nó vào ô "Bố cục mồi" rồi chạy cấu hình ứng với bố cục đó. JSON có thể là chính bố cục, hoặc bố cục bọc trong
 `{"layout": ...}`. Bố cục mồi đặt ở toạ độ nào cũng được: trang thử dời, xoay và lật nó để nằm gọn trên các ô đặt
-được của bản đồ (`fitToBoard`); không cách nào nằm gọn thì trang bỏ bố cục đó. Trang dùng cả bố cục mồi lẫn kết quả
-đã lưu làm mốc ban đầu, và xét bố cục mồi trước. Bố cục mồi cũng qua bước giảm center như các bố cục khác, rồi được
-ghi theo quy tắc ở mục Kết quả đã lưu. Cấu hình mặc định của mỗi cấp căn cứ có bố cục mẫu trong `layouts/`. Khi chạy
+được của bản đồ (`fitToBoard`); nếu không có cách nào để nó nằm gọn thì trang bỏ bố cục đó. Trang dùng cả bố cục mồi
+lẫn kết quả đã lưu làm mốc ban đầu, và xét bố cục mồi trước. Trang cũng giảm số center của bố cục mồi như với các bố
+cục khác, rồi ghi nó theo quy tắc ở mục Kết quả đã lưu. Cấu hình mặc định của mỗi cấp căn cứ có bố cục mẫu trong `layouts/`. Khi chạy
 một cấu hình mặc định mà không có bố cục mồi, trang lấy bố cục mẫu đầu tiên của cấu hình đó làm bố cục mồi. Nhờ vậy, ở trình duyệt chưa chạy lần nào, trang vẫn ra ngay
 bố cục tốt nhất đã biết.
 
 Phần Kotlin ở `src/experiments` dùng chung mô hình với trang, và dùng OR-Tools CP-SAT để chứng minh số center ít
-nhất. Phần này cần JDK 17 trở lên; Gradle wrapper tự tải Gradle và thư viện ở lần chạy
+nhất cần có. Phần này cần JDK 17 trở lên; Gradle wrapper tự tải Gradle và thư viện ở lần chạy
 đầu. Chạy test bằng `.\gradlew.bat test` (macOS hay Linux thì `./gradlew test`), chạy thí nghiệm bằng
 `.\gradlew.bat experiment --args="..."` (danh sách lệnh ở đầu `Experiments.kt`).
 
@@ -61,8 +61,8 @@ cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song,
 ## Cách hoạt động
 
 Mỗi lượt chạy tính cận trên năng lượng, rồi tìm bố cục bằng ba cách: dựng bố cục theo vùng amp, simulated annealing,
-và duyệt theo phương pháp sinh. Bố cục nào chạm cận thì lượt chạy kết thúc và kết quả được đánh dấu là tối ưu. Mỗi
-lần tìm ra bố cục tốt hơn, trang giảm số center của bố cục đó rồi mới lưu. Chi tiết nằm trong `docs/`:
+và duyệt theo phương pháp sinh. Bố cục nào chạm cận trên thì lượt chạy kết thúc và kết quả được đánh dấu là tối ưu.
+Mỗi lần tìm ra bố cục tốt hơn, trang tìm cách giảm số center của bố cục đó rồi mới lưu. Chi tiết nằm trong `docs/`:
 
 - [`docs/model.md`](docs/model.md): bản đồ căn cứ, khi nào refiner hoạt động, center và amp tác dụng ra sao.
 - [`docs/search.md`](docs/search.md): các giai đoạn của một lượt chạy, bước dựng theo vùng amp, bộ duyệt, bước giảm center và bước thử cách đặt amp.
@@ -75,24 +75,25 @@ lần tìm ra bố cục tốt hơn, trang giảm số center của bố cục �
 
 Mỗi cấu hình có một kết quả trong IndexedDB của trình duyệt. Trình duyệt nào giữ kết quả của riêng trình duyệt đó,
 và xoá dữ liệu trình duyệt thì mất hết kết quả. Nút "Xuất ra file" ghi mọi kết quả ra một file JSON, nút "Nhập từ
-file" đọc lại. Khi nhập, trang chỉ tin phần cấu hình và bố cục: năng lượng thì tính lại, cờ `proven` chỉ giữ nếu
-năng lượng ghi trong file khớp với số tính lại, còn kết quả nào có bố cục không đúng bộ công trình hoặc nằm ngoài
-bản đồ thì bỏ qua. Khoá của mỗi kết quả ghép từ số lượng và cấp của từng công trình, cuối cùng là tên bản đồ, ví dụ
+file" đọc lại. Khi nhập, trang chỉ tin phần cấu hình và bố cục: năng lượng thì tính lại, còn cờ `proven` chỉ giữ
+nếu năng lượng ghi trong file khớp với số tính lại. Kết quả nào có bố cục không khớp bộ công trình hoặc nằm ngoài
+bản đồ thì trang bỏ qua. Khoá của mỗi kết quả ghép từ số lượng và cấp của từng công trình, cuối cùng là tên bản đồ, ví dụ
 `wood-12x5_stone-12x5_..._effAmp-2x5_base8`. Tên bản đồ được đặt theo cấp căn cứ thấp nhất dùng bản đồ đó
 (`base2`, `base4`, `base6`, `base8`), nên các cấp căn cứ dùng chung bản đồ cũng dùng chung kết quả.
 
-Kết quả được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Chỉ khi năng lượng cao
-hơn thì kết quả mới ghi đè lên kết quả đã lưu; năng lượng bằng nhau thì giữ bố cục nào cần ít center hơn, bằng cả số
-center thì giữ bố cục đã lưu.
+Kết quả được ghi mỗi khi tìm ra bố cục tốt hơn, khi tạm dừng, khi dừng và khi lượt chạy xong. Kết quả mới ghi đè
+kết quả đã lưu khi năng lượng cao hơn. Năng lượng bằng nhau thì giữ bố cục nào cần ít center hơn; bằng cả số center
+thì giữ bố cục đã lưu.
 
-Khi xem một kết quả đã lưu, các nút dời, xoay trái, xoay phải, lật ngang và lật dọc biến hình cả bố cục. Các phép này
-không đổi năng lượng hay số center, chỉ đổi chỗ đặt trên bản đồ, nên dùng để chọn một bố cục nhìn vừa mắt. Xoay và
-lật giữ nguyên tâm của khối, nên khối có thể tràn ra ngoài bản đồ; khi đó bảng vẽ thêm phần tràn ra. Mỗi lần bấm chỉ
+Khi xem một kết quả đã lưu, bạn có thể dời, xoay trái, xoay phải, lật ngang và lật dọc cả bố cục bằng các nút tương
+ứng. Các phép này không đổi năng lượng hay số center, chỉ đổi chỗ đặt trên bản đồ, nên bạn dùng chúng để chọn một bố
+cục nhìn vừa mắt. Xoay và lật giữ nguyên tâm của bố cục, nên bố cục có thể tràn ra ngoài bản đồ; khi đó trang vẽ
+thêm cả phần tràn ra ngoài. Mỗi lần bấm chỉ
 đổi bản nháp trên màn hình; công trình nào đè lên ô không đặt được hay nằm ngoài bản đồ thì có viền đỏ, và khi đó nút
-"Lưu" bị khoá. Bấm "Lưu" thì bản nháp thay cho bố cục của kết quả, "Huỷ" thì quay về bố cục đã lưu. Bố cục đã lưu như vậy
-không bị lượt chạy sau thay mất, trừ khi lượt đó tìm ra bố cục tốt hơn. Lượt chạy
-nào cũng duyệt lại từ đầu, nên số node đã duyệt và tiến độ k/N của bộ duyệt (bố cục thứ k trên tổng số N, xem
-[`docs/search.md`](docs/search.md)) là số của lượt gần nhất. Trang còn lưu trạng thái chạy dở của bước thử các cách
+"Lưu" bị khoá. Bấm "Lưu" thì bản nháp thay cho bố cục của kết quả, "Huỷ" thì quay về bố cục đã lưu. Bố cục bạn lưu theo
+cách này không bị lượt chạy sau ghi đè, trừ khi lượt đó tìm ra bố cục tốt hơn. Kết quả còn ghi số node đã duyệt và
+tiến độ k/N của bộ duyệt (bố cục thứ k trên tổng số N, xem [`docs/search.md`](docs/search.md)); lượt chạy nào cũng
+duyệt lại từ đầu, nên đây là số của lượt chạy gần nhất. Trang còn lưu trạng thái chạy dở của bước thử các cách
 đặt amp. Dữ liệu của trang giới hạn ở 50 MB. Nếu ghi vượt mức đó thì trang tự xoá các trạng thái chạy dở cũ nhất
 trước, chứ không bao giờ tự xoá kết quả. Xoá rồi mà vẫn thiếu chỗ thì trang mở bảng để bạn tự chọn mục cần xoá.
 
@@ -102,7 +103,7 @@ trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của n�
 chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Kết quả còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`) và
 `centersProven`. `centersProven` là `true` khi mọi refiner hoạt động và số center bằng cận dưới. Nếu cấu hình có
 trong bảng `PROVEN_CENTER_BOUNDS` và năng lượng đạt mốc ghi ở đó cho cấu hình này, thì cận dưới là cận đã chứng minh
-riêng trong bảng; không thì cận dưới là cận đơn giản, tính từ số refiner cần mỗi loại center (xem
+riêng cho cấu hình đó, ghi trong bảng; không thì cận dưới là cận đơn giản, tính từ số refiner cần mỗi loại center (xem
 [`docs/min-centers.md`](docs/min-centers.md)).
 
 ## Deploy
@@ -133,4 +134,4 @@ không liên quan tới hai công ty này.
 Mã nguồn (`web/`, `src/`), ca test trong `fixtures/`, bố cục trong `layouts/`, tài liệu trong `docs/`, và config với
 tài liệu ở thư mục gốc đều phát hành theo [the Unlicense](LICENSE). License này không áp dụng cho `data/`, vì đó là số
 liệu và bản đồ lấy từ data game. Nó cũng không áp dụng cho Gradle wrapper (`gradlew`, `gradlew.bat`,
-`gradle/wrapper/`), vì phần này theo Apache License 2.0 của Gradle.
+`gradle/wrapper/`), vì Gradle wrapper theo Apache License 2.0 của Gradle.
