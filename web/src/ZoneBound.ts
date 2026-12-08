@@ -1,5 +1,5 @@
 // Bản TS của src/experiments/kotlin/ra3/ZoneBound.kt: cận trên "chia kho cho các vùng", dùng khi mọi amp giống hệt nhau
-// (cùng loại, cùng cấp). Lập luận ghi ở đầu ZoneBound.kt và trong README.md.
+// (cùng loại, cùng cấp). Lập luận ghi ở đầu ZoneBound.kt và trong docs/bounds.md.
 import { popcount } from './Anneal.ts'
 import type { Piece } from './Model.ts'
 

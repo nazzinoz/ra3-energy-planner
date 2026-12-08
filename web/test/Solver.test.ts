@@ -1,4 +1,4 @@
-// Các ca của mục Kiểm tra sau khi sửa solver trong CLAUDE.md, cho bản TS. Phần cận và packZones lấy từ
+// Các ca trong docs/testing.md, cho bản TS. Phần cận và packZones lấy từ
 // fixtures/solver.json, dùng chung với src/test/kotlin/ra3/FixtureTest.kt.
 import { afterAll, describe, expect, it } from 'vitest'
 import fixture from '../../fixtures/solver.json' with { type: 'json' }

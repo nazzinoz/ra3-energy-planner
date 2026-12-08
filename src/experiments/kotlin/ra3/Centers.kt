@@ -20,7 +20,7 @@ fun centerLowerBound(pieces: List<Piece>): Int = CENTER_LABELS.indices.sumOf { t
     (needing + 3) / 4
 }
 
-// Cận dưới số center đã chứng minh riêng cho một cấu hình bằng máy (src/experiments, README mục Số center ít nhất):
+// Cận dưới số center đã chứng minh riêng cho một cấu hình bằng máy (src/experiments, docs/min-centers.md):
 // cấp 6 và cấp 7 bằng mô hình theo độ lệch hai amp, cấp 8, cấp 10 và cấu hình 6510 (refiner tối đa căn cứ cấp 10, 3
 // Energy Amp cấp 2, 2 Efficient Energy Amp cấp 5) bằng cách duyệt mọi cách đặt amp. Cận chỉ đúng với bố cục có năng
 // lượng không thấp hơn energy.

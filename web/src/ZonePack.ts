@@ -1,5 +1,5 @@
 // Bản TS của src/experiments/kotlin/ra3/ZonePack.kt: cận trên "sức chứa vùng" và bước dựng bố cục bằng cách xếp các vùng amp
-// rời nhau. Lập luận ghi ở đầu ZonePack.kt và trong README.md; comment ở đây chỉ tóm tắt.
+// rời nhau. Lập luận ghi ở đầu ZonePack.kt và trong docs/bounds.md, docs/search.md; comment ở đây chỉ tóm tắt.
 import { popcount } from './Anneal.ts'
 import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, baseEnergyOf, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model.ts'
 
