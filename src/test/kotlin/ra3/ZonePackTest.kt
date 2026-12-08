@@ -165,7 +165,9 @@ class ZonePackTest {
         assertTrue(filter(32).passes(known))
         val overlapping = arrayOf(AmpSpot(0, 0, 0), AmpSpot(0, 2, 0), AmpSpot(1, 10, 0), AmpSpot(1, 15, 0), AmpSpot(1, 20, 0))
         assertTrue(!filter(40).passes(overlapping))
-        println("6510 cận lãng phí ở cách đặt 32 center: ${filter(32).also { it.passes(known) }.bestBound / 6.0}")
+        // passes dừng ở tổ hợp mẫu đầu tiên không vượt ngân sách; ngân sách -1 bắt nó duyệt hết để bestBound là cận nhỏ nhất.
+        val exhaustive = FullZoneFilter(radii, mapOf(3 to zoneCapacity(3)), 24, 8, -1, full).also { it.passes(known) }
+        println("6510 cận lãng phí nhỏ nhất ở cách đặt 32 center: ${exhaustive.bestBound / 6.0}")
     }
 
     // 7 Wood Refiner cấp 5 và 4 Stone Refiner cấp 3 cùng giá trị 30, một vùng chứa được 10: chỉ biết 10 trong 11
