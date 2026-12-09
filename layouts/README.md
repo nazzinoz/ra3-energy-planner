@@ -4,13 +4,16 @@
 chơi đã qua đúng màn RA cần để lên cấp căn cứ đó, và mọi công trình đã mở bán đều được đặt đủ số lượng tối đa, nâng lên
 cấp tối đa. Các cấp căn cứ có cùng cấu hình và cùng bản đồ dùng chung một file.
 
-Mỗi file chứa một danh sách bố cục (`layouts`). Các bố cục trong danh sách có cùng năng lượng và cùng số process
-center. Trang web lấy bố cục đầu tiên làm bố cục mồi, và bản vẽ ở phần dưới cũng là bố cục này; file ghi bản vẽ đó ở
-trường `boardText`. Ở cấp 6, chạy lệnh `placesweep` với cờ `all` thì tìm ra 59 bố cục còn lại. Các bố cục này đặt amp
-giống bố cục đầu tiên, nhưng nằm ở chỗ khác trên bản đồ và xếp refiner khác. Ở cấp 8 và cấp 10, các bố cục còn lại do
-lệnh `placebuild` dựng bằng CP-SAT. Lệnh `sweep` báo những cách đặt amp nào có thể chỉ cần số process center ít nhất,
-rồi `placebuild` thử từng cách đó ở mọi chỗ trên bản đồ. Ở cấp 10, lệnh chỉ tìm được 24 bố cục ngoài bố cục đầu tiên,
-và file giữ cả 24. Ở cấp 8, lệnh tìm được 1317 bố cục, và file lấy 59 bố cục, chia đều cho các cách đặt amp.
+Mỗi file chứa một danh sách bố cục (`layouts`). Các bố cục trong danh sách tạo ra cùng một lượng năng lượng và cần cùng
+số process center. Trang web dùng bố cục đầu tiên làm bố cục mồi, tức là điểm xuất phát cho lượt tìm. Bản vẽ ở phần
+dưới cũng là bố cục này, và nằm ở trường `boardText` của file. Chạy lệnh `placesweep` với cờ `all` thì tìm thêm được 59
+bố cục ở cấp 6 và 57 bố cục ở cấp 7. Các bố cục này đặt amp giống bố cục đầu tiên, nhưng cả bố cục nằm ở chỗ khác trên
+bản đồ, và refiner xếp theo cách khác. Ở cấp 8 và cấp 10, lệnh `placebuild` dùng CP-SAT để dựng các bố cục còn lại.
+Lệnh `sweep` loại những cách đặt amp chắc chắn cần nhiều process center hơn mức ít nhất, rồi `placebuild` thử từng cách
+còn lại ở mọi chỗ trên bản đồ. Ở cấp 10, `placebuild` chỉ tìm được 24 bố cục ngoài bố cục đầu tiên, và file giữ cả 24.
+Ở cấp 8, `placebuild` tìm được 1317 bố cục, và file giữ 59 trong số đó: kết quả của mọi cách đặt amp được gộp vào một
+danh sách, rồi cứ cách đều một khoảng thì lấy ra một bố cục. Vì vậy cách đặt amp nào ra được nhiều bố cục thì có nhiều
+bố cục được giữ lại hơn.
 
 Bố cục nào cũng đã được chứng minh là cho năng lượng tối ưu. Ở những dòng có chữ "ít nhất" trong bảng, số process
 center cũng đã được chứng minh là không thể ít hơn.
@@ -21,7 +24,7 @@ center cũng đã được chứng minh là không thể ít hơn.
 | 4 | 252 | 3, ít nhất | 1 | [level-04.json](level-04.json) |
 | 5 | 396 | 4, ít nhất | 1 | [level-05.json](level-05.json) |
 | 6 | 1672 | 14, ít nhất | 60 | [level-06.json](level-06.json) |
-| 7 | 2182 | 20, ít nhất | 1 | [level-07.json](level-07.json) |
+| 7 | 2182 | 20, ít nhất | 58 | [level-07.json](level-07.json) |
 | 8, 9 | 4212 | 27, ít nhất | 60 | [level-08-09.json](level-08-09.json) |
 | 10, 11, 12 | 6690 | 24, ít nhất | 25 | [level-10-12.json](level-10-12.json) |
 
