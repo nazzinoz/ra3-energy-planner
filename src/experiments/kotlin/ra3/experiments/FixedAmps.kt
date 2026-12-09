@@ -9,6 +9,9 @@
 //
 // zoneCapacity, fullTwo, fullThree lấy từ CoveredAtBound: vùng của amp cố định có loại trong zoneCapacity phải đầy,
 // không có chung refiner, và chứa ít nhất fullTwo refiner cần từ hai loại center, fullThree refiner cần ba loại.
+//
+// board: chỉ dùng ô đặt được của bản đồ đó, để dựng bố cục thật (placebuild). Khi đó mô hình không còn là relaxation
+// trên mặt phẳng vô hạn, nên cận dưới nó báo ra không dùng làm chứng minh được.
 package ra3.experiments
 
 import com.google.ortools.sat.BoolVar
@@ -46,6 +49,7 @@ fun fixedAmpsBound(
     minGain: Double? = null,
     fullTwo: Int = 0,
     fullThree: Int = 0,
+    board: ra3.Board? = null,
 ): FixedAmpsResult {
     val refiners = pieces.filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
     if (minGain == null) {
@@ -64,9 +68,11 @@ fun fixedAmpsBound(
     for (a in amps) zone.addAll(diamond(a.x, a.y, a.piece.radius))
     freeAmps.forEachIndexed { i, f -> for (p in freePositions[i]) zone.addAll(diamond(p.first, p.second, f.piece.radius)) }
     zone.removeAll(fixedCells)
+    if (board != null) zone.removeAll { !board.isOpen(it.first, it.second) }
     val cells = LinkedHashSet<Pair<Int, Int>>(zone)
     for (c in zone) for ((ox, oy) in sides) cells.add((c.first + ox) to (c.second + oy))
     cells.removeAll(fixedCells)
+    if (board != null) cells.removeAll { !board.isOpen(it.first, it.second) }
 
     val model = CpModel()
     val r = Array(refiners.size) { HashMap<Pair<Int, Int>, BoolVar>().also { m -> for (c in zone) m[c] = model.newBoolVar("") } }

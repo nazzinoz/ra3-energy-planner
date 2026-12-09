@@ -1,16 +1,19 @@
 # Bố cục mẫu
 
-Đây là các bố cục tạo ra nhiều năng lượng nhất ở cấu hình mặc định của từng cấp căn cứ. Ở cấu hình mặc định, mọi
-công trình đã mở bán đều được đặt đủ số lượng tối đa và nâng lên cấp tối đa, còn người chơi thì đã qua đúng màn RA
-cần để lên cấp căn cứ đó. Các cấp căn cứ có cùng cấu hình và cùng bản đồ dùng chung một file.
+Đây là các bố cục tạo ra nhiều năng lượng nhất ở cấu hình mặc định của từng cấp căn cứ. Ở cấu hình mặc định, người
+chơi đã qua đúng màn RA cần để lên cấp căn cứ đó, và mọi công trình đã mở bán đều được đặt đủ số lượng tối đa, nâng lên
+cấp tối đa. Các cấp căn cứ có cùng cấu hình và cùng bản đồ dùng chung một file.
 
-Mỗi file chứa một danh sách bố cục (`layouts`), bố cục nào cũng có năng lượng và số process center như nhau. Bố cục
-đầu tiên là bố cục mà trang web lấy làm bố cục mồi, cũng là bố cục được vẽ ở phần dưới (trường `boardText` trong
-file). Ở cấp 6, lệnh `placesweep` chạy với cờ `all` tìm ra 59 bố cục còn lại. Các bố cục này xếp amp giống bố cục
-đầu tiên, nhưng nằm ở chỗ khác trên bản đồ và xếp refiner khác.
+Mỗi file chứa một danh sách bố cục (`layouts`). Các bố cục trong danh sách có cùng năng lượng và cùng số process
+center. Trang web lấy bố cục đầu tiên làm bố cục mồi, và bản vẽ ở phần dưới cũng là bố cục này; file ghi bản vẽ đó ở
+trường `boardText`. Ở cấp 6, chạy lệnh `placesweep` với cờ `all` thì tìm ra 59 bố cục còn lại. Các bố cục này đặt amp
+giống bố cục đầu tiên, nhưng nằm ở chỗ khác trên bản đồ và xếp refiner khác. Ở cấp 8 và cấp 10, các bố cục còn lại do
+lệnh `placebuild` dựng bằng CP-SAT. Lệnh `sweep` báo những cách đặt amp nào có thể chỉ cần số process center ít nhất,
+rồi `placebuild` thử từng cách đó ở mọi chỗ trên bản đồ. Ở cấp 10, lệnh chỉ tìm được 24 bố cục ngoài bố cục đầu tiên,
+và file giữ cả 24. Ở cấp 8, lệnh tìm được 1317 bố cục, và file lấy 59 bố cục, chia đều cho các cách đặt amp.
 
-Bố cục nào cũng đã được chứng minh là cho năng lượng tối ưu. Ở những dòng ghi "ít nhất" trong bảng, số process
-center cũng đã được chứng minh là ít nhất.
+Bố cục nào cũng đã được chứng minh là cho năng lượng tối ưu. Ở những dòng có chữ "ít nhất" trong bảng, số process
+center cũng đã được chứng minh là không thể ít hơn.
 
 | Cấp căn cứ | Năng lượng | Process center | Số bố cục | File |
 | --- | --- | --- | --- | --- |
@@ -19,11 +22,11 @@ center cũng đã được chứng minh là ít nhất.
 | 5 | 396 | 4, ít nhất | 1 | [level-05.json](level-05.json) |
 | 6 | 1672 | 14, ít nhất | 60 | [level-06.json](level-06.json) |
 | 7 | 2182 | 20, ít nhất | 1 | [level-07.json](level-07.json) |
-| 8, 9 | 4212 | 27, ít nhất | 1 | [level-08-09.json](level-08-09.json) |
-| 10, 11, 12 | 6690 | 24, ít nhất | 1 | [level-10-12.json](level-10-12.json) |
+| 8, 9 | 4212 | 27, ít nhất | 60 | [level-08-09.json](level-08-09.json) |
+| 10, 11, 12 | 6690 | 24, ít nhất | 25 | [level-10-12.json](level-10-12.json) |
 
-Trong bản vẽ, mỗi ô có một ký hiệu. Công trình: `W` là Wood Refiner, `S` là Stone Refiner, `I` là Iron Ore Refiner, `WS` là Wood-Stone Refiner, `SI` là Stone-Iron Refiner, `E` là Efficient Refiner, `A` là Energy Amp, `A+` là Efficient Energy Amp. Process center: `w` là gỗ, `s` là đá, `i` là quặng sắt. Ô trống còn đặt
-được công trình thì ghi `.`, ô không đặt được thì ghi `#`. Trong file JSON, toạ độ (x, y) tính từ góc trên bên trái của bản đồ, x là cột.
+Trong bản vẽ, mỗi ô có một ký hiệu. Công trình: `W` là Wood Refiner, `S` là Stone Refiner, `I` là Iron Ore Refiner, `WS` là Wood-Stone Refiner, `SI` là Stone-Iron Refiner, `E` là Efficient Refiner, `A` là Energy Amp, `A+` là Efficient Energy Amp. Process center: `w` là gỗ, `s` là đá, `i` là quặng sắt. Ô trống nào còn đặt
+được công trình thì ghi bằng `.`, ô nào không đặt được thì ghi bằng `#`. Trong file JSON, toạ độ (x, y) tính từ góc trên bên trái của bản đồ, x là cột.
 
 ## Cấp căn cứ 2, 3
 
