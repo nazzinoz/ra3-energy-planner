@@ -7,6 +7,7 @@
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
 //   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="placebuild <cấp> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
@@ -60,6 +61,7 @@ import ra3.boardFor
 import ra3.defaultStage
 import ra3.deployLimit
 import ra3.evaluateLayout
+import ra3.fits
 import ra3.isUnlocked
 import ra3.layoutToText
 import ra3.maxBuildingLevel
@@ -84,6 +86,7 @@ fun main(args: Array<String>) {
         "sweep" -> sweepMain(args.drop(1))
         "ampreduce" -> ampReduceMain(args.drop(1))
         "placesweep" -> placeSweepMain(args.drop(1))
+        "placebuild" -> placeBuildMain(args.drop(1))
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
@@ -508,6 +511,76 @@ private fun placeSweepMain(args: List<String>) {
             println("ra ${best.centers.size} center, đã ghi ${file.path}")
             return
         }
+    }
+}
+
+// placebuild <cấp> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>...: như placesweep nhưng mỗi chỗ đặt dựng bố
+// cục bằng mô hình của fixed (fixedAmpsBound) giới hạn trên ô đặt được của bản đồ, thay cho anneal. Mô hình chỉ xếp
+// các refiner phải nằm trong vùng amp (coveredAtBound); refiner còn lại (cấp 8 có 4 Wood Refiner) đặt sau vào ô trống
+// đầu tiên kề đủ loại center nó cần, không thêm center. Kết quả từng chỗ ghi dần vào
+// .local/placebuild-<cấp>-<cách đặt>.txt (số ô, chỗ đặt, trạng thái của solver, số center hoặc x, giây); chạy lại thì
+// bỏ qua những chỗ đã có trong file. Bố cục nào qua evaluateLayout (mọi refiner hoạt động, năng lượng bằng cận của
+// coveredAtBound) thì ghi thêm một dòng {"spot":..., "layout":...} vào file -layouts.jsonl cùng tên.
+private fun placeBuildMain(args: List<String>) {
+    val baseLevel = args[0].toInt()
+    val maxCenters = args[1].toInt()
+    val seconds = args[2].toDouble()
+    val top = args.firstOrNull { it.startsWith("top=") }?.substringAfter("=")?.toInt() ?: Int.MAX_VALUE
+    val problem = sweepProblem(baseLevel.toString())
+    val target = problem.cover.energy
+    // Refiner không nằm trong cover: lấy theo số lượng từng loại, vì cover.refiners là Piece của một danh sách khác.
+    val leftover = defaultPieces(baseLevel).filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.flatMap { (key, list) ->
+        list.drop(problem.cover.refiners.count { (it.id to it.level) == key })
+    }
+    val board = boardFor(baseLevel)
+    val specs = args.drop(3).filter { ":" in it && "=" !in it }.map {
+        val (id, x, y) = it.split(":")
+        Triple(problem.ampPieces[problem.typeOf(id)], x.toInt(), y.toInt())
+    }
+    val placements = allPlacementsOnBoard(specs, board)
+    val name = specs.joinToString("-") { "${it.first.id}_${it.second}_${it.third}" }
+    val resultFile = java.io.File(".local/placebuild-$baseLevel-$name.txt")
+    val layoutsFile = java.io.File(resultFile.path.removeSuffix(".txt") + "-layouts.jsonl")
+    val done = if (resultFile.exists()) resultFile.readLines().mapNotNull { it.split("\t").getOrNull(1) }.toSet() else emptySet()
+    println("${placements.size} chỗ đặt hợp lệ, đã chạy ${done.size} chỗ, mốc $target, ${leftover.size} refiner đặt sau, ghi vào ${resultFile.path}")
+    val pieceOf = specs.associate { (it.first.id to it.first.level) to it.first }
+    val sides = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+    for ((index, placement) in placements.take(top).withIndex()) {
+        val (amps, open) = placement
+        val spec = amps.joinToString(" ") { "${it.id}:${it.x}:${it.y}" }
+        if (spec in done) continue
+        val result = fixedAmpsBound(problem.pieces, amps.map { PlacedAmp(it.x, it.y, pieceOf.getValue(it.id to it.level)) }, seconds,
+            workers = Runtime.getRuntime().availableProcessors(), maxCenters = maxCenters, zoneCapacity = problem.capacity,
+            minGain = problem.minGain, fullTwo = problem.cover.fullTwo, fullThree = problem.cover.fullThree, board = board)
+        // Đặt refiner còn lại vào ô trống đầu tiên (theo hàng rồi cột) kề đủ loại center nó cần.
+        val built = result.layout?.let { partial ->
+            val used = HashSet((partial.pieces.map { it.x to it.y } + partial.centers.map { it.x to it.y }))
+            val centerAt = partial.centers.associate { (it.x to it.y) to it.type }
+            val placed = ArrayList(partial.pieces)
+            for (p in leftover) {
+                val cell = (0 until ra3.GRID_HEIGHT).flatMap { y -> (0 until ra3.GRID_WIDTH).map { x -> x to y } }.firstOrNull { c ->
+                    board.isOpen(c.first, c.second) && c !in used && (0 until 3).all { t ->
+                        (p.needMask shr t) and 1 == 0 || sides.any { (ox, oy) -> centerAt[(c.first + ox) to (c.second + oy)] == t }
+                    }
+                } ?: return@let null
+                used.add(cell)
+                placed.add(PlacedPiece(cell.first, cell.second, p.id, p.level))
+            }
+            Layout(placed, partial.centers)
+        }
+        val layout = built?.takeIf { val e = evaluateLayout(it); e.inactive == 0 && e.energy >= target - 1e-6 && it.fits(board) }
+        val centers = layout?.centers?.size?.toString() ?: "x"
+        resultFile.appendText("$open\t$spec\t${result.status}\t$centers\t${"%.1f".format(result.seconds)}\n")
+        println("${index + 1}/${placements.size}: $open ô, $spec: ${result.status}, $centers center, %.1fs".format(result.seconds))
+        if (layout == null) continue
+        val json = buildString {
+            append("{\"spot\":\"$spec\",\"layout\":{\"pieces\":[")
+            append(layout.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" })
+            append("],\"centers\":[")
+            append(layout.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" })
+            append("]}}")
+        }
+        layoutsFile.appendText(json + "\n")
     }
 }
 
