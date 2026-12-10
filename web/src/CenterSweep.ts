@@ -222,6 +222,7 @@ export async function sweepCenters(
     onProgress({ limit, candidates: -1, tried: 0, centers: best.centers.length, lowerBound })
     const candidates = await enumerate(limit)
     if (candidates === null) break
+    onProgress({ limit, candidates: candidates.length, tried: 0, centers: best.centers.length, lowerBound })
     let index = 0
     while (index < candidates.length && best.centers.length > limit) {
       if (expired()) return best

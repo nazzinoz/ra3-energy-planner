@@ -2,6 +2,8 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { minimizeCenters } from '../src/Centers.ts'
 import { denseCenters, reduceCenters, reduceCentersAtAmps } from '../src/CenterReduce.ts'
+import { sweepCenters } from '../src/CenterSweep.ts'
+import { localRunner, type Runner } from '../src/Jobs.ts'
 import { RECTANGLE, boardFor, evaluateLayout, fits, toPieces, type Layout } from '../src/Model.ts'
 import { packZones } from '../src/ZonePack.ts'
 import { defaultInput } from './helpers.ts'
@@ -24,6 +26,31 @@ describe('minimizeCenters', () => {
     expect(evaluation.energy).toBeCloseTo(evaluateLayout(layout).energy, 9)
     expect(minimized.centers.length).toBeLessThanOrEqual(layout.centers.length)
     expect(distinctCells(minimized)).toBe(true)
+  })
+})
+
+describe('sweepCenters', () => {
+  // Liệt kê xong một mức thì báo ngay số cách đặt amp, trước khi sàng bất kỳ cách nào. Lượt sàng trả về null để test chỉ chạy
+  // phần liệt kê; cận dưới 0 để có mức nào cũng xét.
+  it('báo tiến độ ngay sau khi liệt kê', async () => {
+    const pieces = toPieces({ baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] })
+    const layout = packZones(pieces, RECTANGLE)!
+    const log: string[] = []
+    const runner: Runner = {
+      parallelism: 1,
+      now: () => Date.now(),
+      run: (name, args, onEvent) => {
+        if (name !== 'reduceAtAmpsOnce') return localRunner.run(name, args, onEvent)
+        log.push('screen')
+        return Promise.resolve(null as never)
+      },
+    }
+    await sweepCenters(runner, pieces, RECTANGLE, layout, 0, 60_000, {
+      onProgress: (p) => log.push(`${p.limit}:${p.candidates}:${p.tried}`),
+    })
+    const starts = log.flatMap((entry, i) => (entry.endsWith(':-1:0') ? [i] : []))
+    expect(starts.length).toBeGreaterThan(0)
+    for (const i of starts) expect(log[i + 1]).toMatch(new RegExp(`^${log[i].split(':')[0]}:\\d+:0$`))
   })
 })
 
