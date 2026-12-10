@@ -97,7 +97,10 @@ function defaultCounts(base: number, stage: number): Record<string, number[]> {
 const baseLevel = signal(10)
 const stage = signal(defaultStage(10))
 const counts = signal(defaultCounts(10, defaultStage(10)))
-const timeLimitMinutes = signal(20)
+const timeLimitMinutes = signal(5)
+// Dưới mức này, thời gian tối đa có thể ngắn hơn thời gian sàng rồi chạy đầy đủ một cách đặt amp: lượt chạy bị cắt
+// giữa chừng, cách đó không tính là đã thử, nên lần "Chạy tiếp" nào cũng làm lại đúng cách đó.
+const SHORT_TIME_LIMIT_MINUTES = 3
 const seedText = signal('')
 const configMessage = signal('')
 
@@ -158,6 +161,7 @@ function ConfigPanel() {
   const key = resultKey(input.value)
   const hasSweep = storage.items.value.some((i) => i.kind === 'sweep' && i.key === key)
   const errors = [...inputErrors.value, ...(configMessage.value ? [configMessage.value] : [])]
+  const shortTimeLimit = timeLimitMinutes.value < SHORT_TIME_LIMIT_MINUTES
   return (
     <section class="panel">
       <h2>Cấu hình</h2>
@@ -179,10 +183,18 @@ function ConfigPanel() {
             type="number"
             min={1}
             value={timeLimitMinutes.value}
+            class={shortTimeLimit ? 'warn' : undefined}
+            aria-describedby={shortTimeLimit ? 'time-limit-warn' : undefined}
             onChange={(e) => (timeLimitMinutes.value = Math.max(1, Math.trunc(+e.currentTarget.value) || 1))}
           />
         </label>
       </div>
+      {shortTimeLimit && (
+        <p id="time-limit-warn" class="field-warn" role="status">
+          Dưới {SHORT_TIME_LIMIT_MINUTES} phút có thể không đủ để thử xong một cách đặt amp. Khi đó bấm "Chạy tiếp" bao nhiêu lần
+          cũng bị dừng ở đúng cách đó.
+        </p>
+      )}
       <div class="row" style="margin-top:10px">
         <button
           disabled={inputErrors.value.length > 0}
