@@ -107,6 +107,7 @@ fun sweepCenters(
         if (best.centers.size <= limit) break
         onProgress(CenterSweepProgress(limit, -1, 0, best.centers.size, lowerBound))
         val candidates = enumerate(limit) ?: break
+        onProgress(CenterSweepProgress(limit, candidates.size, 0, best.centers.size, lowerBound))
         var index = 0
         while (index < candidates.size && best.centers.size > limit) {
             if (expired()) return best
