@@ -92,7 +92,7 @@ mọi cách đặt amp mà các vùng chạm nhau, giữ những cách qua đư�
 center, rồi xếp chúng theo số ô có g = 0 giảm dần. Mỗi cách đặt được thử bằng hai lượt simulated annealing ngắn,
 amp đứng yên, center xuất phát dày đặc quanh các amp. Lượt ngắn nào ra không quá số center tốt nhất hiện có thì
 cách đặt đó được chạy tiếp simulated annealing đầy đủ, 16 lượt x 3 vòng. Bố cục tốt nhất xuống tới N thì bước này
-dừng, vì các mức dưới N đã thử hết; hết thời gian tối đa nhập trên trang (mặc định 20 phút, không tính lúc tạm
+dừng, vì các mức dưới N đã thử hết; hết thời gian tối đa nhập trên trang (mặc định 5 phút, không tính lúc tạm
 dừng) thì cũng dừng. Trạng thái của bước này được lưu lại, nên lần sau bấm "Chạy tiếp" với cùng cấu hình thì nó
 làm tiếp từ chỗ đã dừng, kể cả khi lần trước dừng giữa lúc liệt kê. Bộ lọc ở đây chỉ để chọn
 cách đặt nào thử trước, nên bước này không chứng minh được số center ít nhất. Cách đặt mà các vùng tách thành
