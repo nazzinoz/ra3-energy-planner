@@ -2,18 +2,22 @@
 
 Đây là các bố cục tạo ra nhiều năng lượng nhất ở cấu hình mặc định của từng cấp căn cứ. Ở cấu hình mặc định, người
 chơi đã qua đúng màn RA cần để lên cấp căn cứ đó, và mọi công trình đã mở bán đều được đặt đủ số lượng tối đa, nâng lên
-cấp tối đa. Các cấp căn cứ có cùng cấu hình và cùng bản đồ dùng chung một file.
+cấp tối đa. Ngoài ra còn có bố cục cho trường hợp người chơi đã qua màn RA cao hơn: qua RA-8 thì căn cứ cấp 2 tới 5 có
+thêm 1 Energy Amp, qua RA-15 thì căn cứ cấp 6 và 7 có thêm 1 Efficient Energy Amp. File của các cấu hình này ghi màn RA
+ở trường `stage`. Các cấp căn cứ có cùng cấu hình và cùng bản đồ dùng chung một file.
 
 Mỗi file chứa một danh sách bố cục (`layouts`). Các bố cục trong danh sách tạo ra cùng một lượng năng lượng và cần cùng
 số process center. Trang web dùng bố cục đầu tiên làm bố cục mồi, tức là điểm xuất phát cho lượt tìm. Bản vẽ ở phần
 dưới cũng là bố cục này, và nằm ở trường `boardText` của file. Chạy lệnh `placesweep` với cờ `all` thì tìm thêm được 59
-bố cục ở cấp 6 và 57 bố cục ở cấp 7. Các bố cục này đặt amp giống bố cục đầu tiên, nhưng cả bố cục nằm ở chỗ khác trên
+bố cục ở cấp 6 và 57 bố cục ở cấp 7. Các bố cục này xếp amp với nhau giống bố cục đầu tiên, nhưng cả cụm nằm ở chỗ khác trên
 bản đồ, và refiner xếp theo cách khác. Ở cấp 8 và cấp 10, lệnh `placebuild` dùng CP-SAT để dựng các bố cục còn lại.
 Lệnh `sweep` loại những cách đặt amp chắc chắn cần nhiều process center hơn mức ít nhất, rồi `placebuild` thử từng cách
 còn lại ở mọi chỗ trên bản đồ. Ở cấp 10, `placebuild` chỉ tìm được 24 bố cục ngoài bố cục đầu tiên, và file giữ cả 24.
 Ở cấp 8, `placebuild` tìm được 1317 bố cục, và file giữ 59 trong số đó: kết quả của mọi cách đặt amp được gộp vào một
 danh sách, rồi cứ cách đều một khoảng thì lấy ra một bố cục. Vì vậy cách đặt amp nào ra được nhiều bố cục thì có nhiều
-bố cục được giữ lại hơn.
+bố cục được giữ lại hơn. Với các cấu hình đã qua RA-8 hay RA-15, trang tìm ra bố cục đầu tiên, còn các bố cục khác do
+`placebuild` dựng, riêng căn cứ cấp 5 qua RA-8 thì do `placesweep` tìm. Mỗi file này giữ 59 bố cục ngoài bố cục đầu
+tiên, chọn theo cùng cách như ở cấp 8.
 
 Bố cục nào cũng đã được chứng minh là cho năng lượng tối ưu. Ở những dòng có chữ "ít nhất" trong bảng, số process
 center cũng đã được chứng minh là không thể ít hơn.
@@ -27,6 +31,11 @@ center cũng đã được chứng minh là không thể ít hơn.
 | 7 | 2182 | 20, ít nhất | 58 | [level-07.json](level-07.json) |
 | 8, 9 | 4212 | 27, ít nhất | 60 | [level-08-09.json](level-08-09.json) |
 | 10, 11, 12 | 6690 | 24, ít nhất | 25 | [level-10-12.json](level-10-12.json) |
+| 2, 3, qua RA-8 | 72 | 2, ít nhất | 60 | [level-02-03-ra8.json](level-02-03-ra8.json) |
+| 4, qua RA-8 | 295,2 | 6, ít nhất | 60 | [level-04-ra8.json](level-04-ra8.json) |
+| 5, qua RA-8 | 468 | 6, ít nhất | 60 | [level-05-ra8.json](level-05-ra8.json) |
+| 6, qua RA-15 | 1746,4 | 16, ít nhất | 60 | [level-06-ra15.json](level-06-ra15.json) |
+| 7, qua RA-15 | 2280,4 | 27, ít nhất | 60 | [level-07-ra15.json](level-07-ra15.json) |
 
 Trong bản vẽ, mỗi ô có một ký hiệu. Công trình: `W` là Wood Refiner, `S` là Stone Refiner, `I` là Iron Ore Refiner, `WS` là Wood-Stone Refiner, `SI` là Stone-Iron Refiner, `E` là Efficient Refiner, `A` là Energy Amp, `A+` là Efficient Energy Amp. Process center: `w` là gỗ, `s` là đá, `i` là quặng sắt. Ô trống nào còn đặt
 được công trình thì ghi bằng `.`, ô nào không đặt được thì ghi bằng `#`. Trong file JSON, toạ độ (x, y) tính từ góc trên bên trái của bản đồ, x là cột.
@@ -207,6 +216,136 @@ W  w  E  S  s  S  E  w  W  .  .  .  #  #  #  .  #  #  #  .  .  .  .  .  .  .  . 
 .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  .  #  #  #  .  .  .  .  SI i  E  w  WS .  .  .
 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  SI s  WS .  .  .  .
 #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  S  .  .  .  .  .
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+```
+
+## Cấp căn cứ 2, 3 qua RA-8
+
+4 Wood Refiner cấp 1, 1 Energy Amp cấp 1. Năng lượng 72, 2 process center.
+
+```text
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  W  A  .  W  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  w  W  W  w  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #
+```
+
+## Cấp căn cứ 4 qua RA-8
+
+8 Wood Refiner cấp 2, 4 Stone Refiner cấp 2, 1 Energy Amp cấp 1. Năng lượng 295,2; 6 process center.
+
+```text
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  W  W  w  W  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  w  W  W  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  s  S  W  A  W  S  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  S  W  w  s  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  s  S  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+```
+
+## Cấp căn cứ 5 qua RA-8
+
+8 Wood Refiner cấp 2, 4 Stone Refiner cấp 2, 4 Iron Ore Refiner cấp 2, 1 Energy Amp cấp 2. Năng lượng 468, 6 process center.
+
+```text
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  I  i  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  .  W  .  s  S  I  .  W  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  .  W  w  W  S  A  S  W  w  W
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  W  .  I  S  s  .  W  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  i  I  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+```
+
+## Cấp căn cứ 6 qua RA-15
+
+12 Wood Refiner cấp 3, 8 Stone Refiner cấp 3, 8 Iron Ore Refiner cấp 3, 4 Wood-Stone Refiner cấp 3, 4 Stone-Iron Refiner cấp 3, 2 Energy Amp cấp 3, 1 Efficient Energy Amp cấp 1. Năng lượng 1746,4; 16 process center.
+
+```text
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  .  W  .  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  .  W  w  W  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  W  .  W  S  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  W  w  W  A+ s  S  .  .  S  s  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  W  .  W  S  S  .  i  I  SI i
+.  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  .  .  .  .  .  W  w  W  s  WS I  A  I  I
+.  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #  #  .  .  .  .  W  .  WS w  WS I  i  .
+.  .  .  .  .  .  .  .  .  .  .  .  #  #  #  .  #  #  #  .  .  .  .  .  s  S  WS s  SI .  .
+.  .  .  .  .  .  .  .  .  .  .  .  #  #  #  .  #  #  #  .  .  .  .  I  S  A  I  SI i  .  .
+.  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  i  SI I  i  .  .  .  .
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  s  S  .  .  .  .  .
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
+```
+
+## Cấp căn cứ 7 qua RA-15
+
+12 Wood Refiner cấp 3, 8 Stone Refiner cấp 3, 8 Iron Ore Refiner cấp 3, 4 Wood-Stone Refiner cấp 3, 4 Stone-Iron Refiner cấp 3, 4 Efficient Refiner cấp 3, 2 Energy Amp cấp 3, 1 Efficient Energy Amp cấp 1. Năng lượng 2280,4; 27 process center.
+
+```text
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  .  S  s  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  w  W  S  S  .  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  W  S  s  S  W  .  .  .  .  #  #  #
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  W  w  W  A+ W  w  W  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  W  W  w  W  W  i  .  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  .  .  S  W  S  s  E  w  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  s  S  i  SI I  i  .  .  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  #  #  #  .  .  w  E  I  A  I  WS w  .  .  .
+#  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  #  .  .  .  s  i  I  WS s  E  i  .  .
+.  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  .  .  .  .  .  .  .  WS w  i  I  SI s  .
+.  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #  #  .  .  .  .  .  s  E  I  A  I  WS w
+.  .  .  .  .  .  .  .  .  .  .  .  #  #  #  .  #  #  #  .  .  .  .  .  .  i  SI I  i  .  .
+.  .  .  .  .  .  .  .  .  .  .  .  #  #  #  .  #  #  #  .  .  .  .  .  .  .  s  SI i  .  .
+.  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+#  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
 #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
 #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #
 #  #  #  #  #  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  #  #  #  #  #  #

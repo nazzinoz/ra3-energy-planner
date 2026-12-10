@@ -102,7 +102,7 @@ interface Current {
   sweepTimer: ReturnType<typeof setTimeout> | null
 }
 
-// Bố cục của cấu hình mặc định trong layouts/. Mỗi file là một danh sách bố cục cùng năng lượng và cùng số center; bố
+// Bố cục của cấu hình mặc định, ở màn RA cấp căn cứ yêu cầu hoặc màn RA cao hơn, trong layouts/. Mỗi file là một danh sách bố cục cùng năng lượng và cùng số center; bố
 // cục đầu là bố cục mồi khi trang không có bố cục mồi user dán vào, cả danh sách là các bố cục mẫu để user lật qua chọn.
 const LAYOUT_FILES = import.meta.glob<{ levels: number[]; buildings: unknown; layouts: unknown[] }>('../../layouts/*.json', {
   eager: true,

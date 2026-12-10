@@ -5,9 +5,9 @@
 //   .\gradlew.bat experiment --args="fixed <cấu hình> <giây> [max=<số center>] [out=<file>] <id:x:y>... [id@x0:y0:x1:y1]..."
 //   .\gradlew.bat experiment --args="sweep <cấu hình> <số center> <giây mỗi cách> <số lượt song song> <luồng mỗi lượt> [count] [sample=<số cách>] [out=<file>]"
 //   .\gradlew.bat experiment --args="centersweep <cấp> [noreduce]"
-//   .\gradlew.bat experiment --args="ampreduce <cấp> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
-//   .\gradlew.bat experiment --args="placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>..."
-//   .\gradlew.bat experiment --args="placebuild <cấp> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="ampreduce <cấu hình> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="placesweep <cấu hình> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="placebuild <cấu hình> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
@@ -17,9 +17,10 @@
 // amp khả thi đứng hạng mấy trong thứ tự thử của bước đó ở cấp 10.
 //
 // fixed: số center ít nhất ở năng lượng tối ưu với amp đặt cố định (FixedAmps.kt), in bố cục tìm được và ghi ra file
-// nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), docs/min-centers.md. <cấu hình> của hai lệnh
-// này là một cấp căn cứ (cấu hình mặc định của cấp đó) hoặc đường dẫn tới file JSON có baseLevel và buildings, ví dụ
-// một kết quả xuất từ trang; file có energy thì năng lượng đó phải bằng cận của coveredAtBound.
+// nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), docs/min-centers.md. <cấu hình> của fixed, sweep,
+// ampreduce, placesweep và placebuild là một cấp căn cứ (cấu hình mặc định của cấp đó) hoặc đường dẫn tới file JSON có baseLevel
+// và buildings, ví dụ một kết quả xuất từ trang; với fixed, sweep và placebuild, file có energy thì năng lượng đó phải bằng cận của
+// coveredAtBound.
 //
 // free: tìm bố cục ít center nhất của cấu hình mặc định một cấp, năng lượng không thấp hơn mốc, trên cửa sổ
 // rộng x cao với amp đặt tự do. Kết quả là một bố cục có thật (kiểm tra lại bằng evaluateLayout), nhưng cận
@@ -37,6 +38,7 @@ import com.google.ortools.sat.CpModel
 import com.google.ortools.sat.CpSolver
 import com.google.ortools.sat.CpSolverSolutionCallback
 import com.google.ortools.sat.LinearExpr
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import ra3.AmpFilter
 import ra3.AmpSpot
@@ -130,19 +132,29 @@ class SweepProblem(val label: String, val cover: CoveredAtBound, allPieces: List
     }
 }
 
-// spec là một cấp căn cứ (cấu hình mặc định) hoặc đường dẫn file JSON có baseLevel và buildings. label dùng đặt tên
-// file trong .local: số cấp, hoặc inputKey của cấu hình trong file.
-fun sweepProblem(spec: String): SweepProblem {
+// spec là một cấp căn cứ (cấu hình mặc định) hoặc đường dẫn file JSON có baseLevel và buildings, ví dụ một kết quả xuất
+// từ trang. Trả về cấu hình, nội dung file (null nếu spec là cấp) và label dùng đặt tên file trong .local: số cấp, hoặc
+// inputKey của cấu hình trong file.
+class InputSpec(val input: Input, val json: JsonObject?, val label: String)
+
+fun inputSpec(spec: String): InputSpec {
     val level = spec.toIntOrNull()
-    val json = if (level == null) compactJson.parseToJsonElement(java.io.File(spec).readText()).jsonObject else null
-    val input = if (json == null) defaultInput(level!!) else parseInput(json)
-    val pieces = toPieces(input)
+    if (level != null) return InputSpec(defaultInput(level), null, level.toString())
+    val json = compactJson.parseToJsonElement(java.io.File(spec).readText()).jsonObject
+    val input = parseInput(json)
+    return InputSpec(input, json, inputKey(input))
+}
+
+fun sweepProblem(spec: String): SweepProblem {
+    val parsed = inputSpec(spec)
+    val json = parsed.json
+    val pieces = toPieces(parsed.input)
     val cover = coveredAtBound(pieces) ?: error("coveredAtBound không áp dụng được với cấu hình này")
     val saved = json?.double("energy")
     if (saved != null && abs(saved - cover.energy) > 1e-6) {
         error("năng lượng trong file ($saved) khác cận ${cover.energy}: cận chưa chứng minh được năng lượng tối ưu")
     }
-    return SweepProblem(level?.toString() ?: inputKey(input), cover, pieces)
+    return SweepProblem(parsed.label, cover, pieces)
 }
 
 fun fullZoneFactory(problem: SweepProblem, maxCenters: Int): (() -> (Array<AmpSpot>) -> Boolean)? {
@@ -395,14 +407,15 @@ private fun rankPlaceOnBoard(spots: Array<AmpSpot>, radii: IntArray, board: ra3.
     return Triple(best, bestOpen, ties)
 }
 
-// ampreduce <cấp> <mốc> <vòng lặp> <id:x:y>...: chạy reduceCentersAtAmps trên lưới chữ nhật với amp cố định (toạ độ
+// ampreduce <cấu hình> <mốc> <vòng lặp> <id:x:y>...: chạy reduceCentersAtAmps trên lưới chữ nhật với amp cố định (toạ độ
 // tương đối, tự dời vào lưới), hoặc trên bản đồ của cấp căn cứ nếu có board, xuất phát từ denseCenters. Thử xem anneal không dùng CP-SAT có ra được số center ít nhất
 // mà CP-SAT tìm ra trên cùng lưới không.
 private fun ampReduceMain(args: List<String>) {
-    val baseLevel = args[0].toInt()
+    val input = inputSpec(args[0]).input
+    val baseLevel = input.baseLevel
     val target = args[1].toDouble()
     val iterations = args[2].toInt()
-    val pieces = defaultPieces(baseLevel)
+    val pieces = toPieces(input)
     val ampPieces = pieces.filter { it.kind == Kind.AMP }
     fun opt(name: String, default: Int) = args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")?.toInt() ?: default
     val restarts = opt("r", 16)
@@ -440,19 +453,20 @@ private fun ampReduceMain(args: List<String>) {
     }
 }
 
-// placesweep <cấp> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>...: đặt một cách
+// placesweep <cấu hình> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>...: đặt một cách
 // đặt amp (toạ độ tương đối, như dòng kết quả của sweep) lên bản đồ của cấp căn cứ ở mọi chỗ hợp lệ, xếp theo số ô đặt
 // được giảm dần như placeOnBoard, rồi chạy reduceCentersAtAmps như ampreduce ở từng chỗ, mỗi seed một lượt. Kết quả
-// từng chỗ ghi dần vào .local/placesweep-<cấp>-<cách đặt>.txt (số ô, chỗ đặt, số center của từng seed, x nếu không ra
+// từng chỗ ghi dần vào .local/placesweep-<cấp hoặc khoá cấu hình>-<cách đặt>.txt (số ô, chỗ đặt, số center của từng seed, x nếu không ra
 // bố cục đạt mốc); chạy lại thì bỏ qua những chỗ đã có trong file. top=: chỉ xét chừng ấy chỗ đầu. stop=: chỗ nào ra
 // không quá số center này thì ghi bố cục ra file .json cùng tên, dạng bố cục mồi cho trang, rồi dừng. all (đi cùng
 // stop=): chạy hết mọi chỗ, mỗi bố cục không quá số center đó ghi thêm một dòng vào file -layouts.jsonl cùng tên,
 // dạng {"spot":..., "seed":..., "layout":...}; các seed ra cùng một bố cục ở một chỗ thì chỉ ghi một dòng.
 private fun placeSweepMain(args: List<String>) {
-    val baseLevel = args[0].toInt()
+    val parsed = inputSpec(args[0])
+    val baseLevel = parsed.input.baseLevel
     val target = args[1].toDouble()
     val iterations = args[2].toInt()
-    val pieces = defaultPieces(baseLevel)
+    val pieces = toPieces(parsed.input)
     val ampPieces = pieces.filter { it.kind == Kind.AMP }
     fun opt(name: String) = args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")?.toInt()
     val seeds = opt("s") ?: 1
@@ -467,7 +481,7 @@ private fun placeSweepMain(args: List<String>) {
     }
     val placements = allPlacementsOnBoard(specs, board)
     val name = specs.joinToString("-") { "${it.first.id}_${it.second}_${it.third}" }
-    val resultFile = java.io.File(".local/placesweep-$baseLevel-$name.txt")
+    val resultFile = java.io.File(".local/placesweep-${parsed.label}-$name.txt")
     val done = if (resultFile.exists()) resultFile.readLines().mapNotNull { it.split("\t").getOrNull(1) }.toSet() else emptySet()
     println("${placements.size} chỗ đặt hợp lệ, đã chạy ${done.size} chỗ, ghi vào ${resultFile.path}")
     for ((index, placement) in placements.take(top).withIndex()) {
@@ -514,22 +528,23 @@ private fun placeSweepMain(args: List<String>) {
     }
 }
 
-// placebuild <cấp> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>...: như placesweep nhưng mỗi chỗ đặt dựng bố
+// placebuild <cấu hình> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>...: như placesweep nhưng mỗi chỗ đặt dựng bố
 // cục bằng mô hình của fixed (fixedAmpsBound) giới hạn trên ô đặt được của bản đồ, thay cho anneal. Mô hình chỉ xếp
 // các refiner phải nằm trong vùng amp (coveredAtBound); refiner còn lại (cấp 8 có 4 Wood Refiner) đặt sau vào ô trống
 // đầu tiên kề đủ loại center nó cần, không thêm center. Kết quả từng chỗ ghi dần vào
-// .local/placebuild-<cấp>-<cách đặt>.txt (số ô, chỗ đặt, trạng thái của solver, số center hoặc x, giây); chạy lại thì
+// .local/placebuild-<cấp hoặc khoá cấu hình>-<cách đặt>.txt (số ô, chỗ đặt, trạng thái của solver, số center hoặc x, giây); chạy lại thì
 // bỏ qua những chỗ đã có trong file. Bố cục nào qua evaluateLayout (mọi refiner hoạt động, năng lượng bằng cận của
 // coveredAtBound) thì ghi thêm một dòng {"spot":..., "layout":...} vào file -layouts.jsonl cùng tên.
 private fun placeBuildMain(args: List<String>) {
-    val baseLevel = args[0].toInt()
+    val parsed = inputSpec(args[0])
+    val baseLevel = parsed.input.baseLevel
     val maxCenters = args[1].toInt()
     val seconds = args[2].toDouble()
     val top = args.firstOrNull { it.startsWith("top=") }?.substringAfter("=")?.toInt() ?: Int.MAX_VALUE
-    val problem = sweepProblem(baseLevel.toString())
+    val problem = sweepProblem(args[0])
     val target = problem.cover.energy
     // Refiner không nằm trong cover: lấy theo số lượng từng loại, vì cover.refiners là Piece của một danh sách khác.
-    val leftover = defaultPieces(baseLevel).filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.flatMap { (key, list) ->
+    val leftover = toPieces(parsed.input).filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.flatMap { (key, list) ->
         list.drop(problem.cover.refiners.count { (it.id to it.level) == key })
     }
     val board = boardFor(baseLevel)
@@ -539,7 +554,7 @@ private fun placeBuildMain(args: List<String>) {
     }
     val placements = allPlacementsOnBoard(specs, board)
     val name = specs.joinToString("-") { "${it.first.id}_${it.second}_${it.third}" }
-    val resultFile = java.io.File(".local/placebuild-$baseLevel-$name.txt")
+    val resultFile = java.io.File(".local/placebuild-${parsed.label}-$name.txt")
     val layoutsFile = java.io.File(resultFile.path.removeSuffix(".txt") + "-layouts.jsonl")
     val done = if (resultFile.exists()) resultFile.readLines().mapNotNull { it.split("\t").getOrNull(1) }.toSet() else emptySet()
     println("${placements.size} chỗ đặt hợp lệ, đã chạy ${done.size} chỗ, mốc $target, ${leftover.size} refiner đặt sau, ghi vào ${resultFile.path}")

@@ -3,11 +3,11 @@
 Trang web tìm bố cục process center, refiner và amp để tạo ra nhiều năng lượng nhất trong căn cứ New R.I của chế độ
 Reclamation Algorithm 3 (Relaunch Anchor) trong game Arknights. Bố cục nằm trên bản đồ căn cứ của cấp đang chọn. Bản
 đồ lấy từ data game: lưới 31 x 19, trong đó chỉ một số ô đặt được công trình, và mỗi công trình chiếm 1 ô. Mọi
-tính toán chạy ngay trong trình duyệt, chia cho một nhóm Web Worker, còn trang thì hiện tiến độ theo thời gian thực. Trang lưu bố
+tính toán chạy ngay trong trình duyệt: trang chia việc cho một nhóm Web Worker và hiện tiến độ theo thời gian thực. Trang lưu bố
 cục tốt nhất mà nó tìm được cho mỗi cấu hình vào IndexedDB của trình duyệt.
 
 Trang chạy tại https://ra3-energy-planner.nazzinoz.workers.dev. Chỉ muốn xem bố cục tốt nhất cho cấu hình mặc định
-của từng cấp căn cứ thì mở [`layouts/`](layouts/README.md).
+của từng cấp căn cứ, hay cho cấu hình khi đã qua RA-8 hoặc RA-15, thì mở [`layouts/`](layouts/README.md).
 
 ## Chạy
 
@@ -30,11 +30,12 @@ worker, và phần nào cũng chạy lại từ đầu. Bấm "Chạy" lần n�
 
 Nếu bạn đã tìm được bố cục ở chỗ khác, chẳng hạn bố cục do lệnh `fixed` trong `src/experiments` in ra, thì dán JSON
 của nó vào ô "Bố cục mồi" rồi chạy cấu hình ứng với bố cục đó. JSON có thể là chính bố cục, hoặc bố cục bọc trong
-`{"layout": ...}`. Bố cục mồi đặt ở toạ độ nào cũng được: trang thử dời, xoay và lật nó để nằm gọn trên các ô đặt
-được của bản đồ (`fitToBoard`); nếu không có cách nào để nó nằm gọn thì trang bỏ bố cục đó. Trang dùng cả bố cục mồi
+`{"layout": ...}`. Bố cục mồi đặt ở toạ độ nào cũng được. Trang thử dời, xoay và lật nó để nằm gọn trên các ô đặt
+được của bản đồ (`fitToBoard`); không có cách nào như vậy thì trang bỏ bố cục đó. Trang dùng cả bố cục mồi
 lẫn kết quả đã lưu làm mốc ban đầu, và xét bố cục mồi trước. Trang cũng giảm số center của bố cục mồi như với các bố
-cục khác, rồi ghi nó theo quy tắc ở mục Kết quả đã lưu. Cấu hình mặc định của mỗi cấp căn cứ có bố cục mẫu trong `layouts/`. Khi chạy
-một cấu hình mặc định mà không có bố cục mồi, trang lấy bố cục mẫu đầu tiên của cấu hình đó làm bố cục mồi. Nhờ vậy, dù chưa chạy lần nào trên trình duyệt đó, trang vẫn ra ngay
+cục khác, rồi ghi nó theo quy tắc ở mục Kết quả đã lưu. Trong `layouts/` có sẵn bố cục mẫu cho cấu hình mặc định của mỗi cấp căn cứ, và
+cho cấu hình khi đã qua RA-8 (căn cứ cấp 2 tới 5) hoặc RA-15 (căn cứ cấp 6, 7). Khi chạy một cấu hình có bố cục mẫu mà không có bố cục
+mồi, trang lấy bố cục mẫu đầu tiên của cấu hình đó làm bố cục mồi. Nhờ vậy, dù chưa chạy lần nào trên trình duyệt đó, trang vẫn ra ngay
 bố cục tốt nhất đã biết.
 
 Phần Kotlin ở `src/experiments` dùng chung mô hình với trang, và dùng OR-Tools CP-SAT để chứng minh số center ít
@@ -56,7 +57,7 @@ chạy và quy tắc ghi kết quả), `Storage.ts` (IndexedDB), `App.tsx` (giao
 cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song, không có trong bản build).
 
 `fixtures/` chứa các ca test dùng chung cho cả bản Kotlin lẫn bản TS. `layouts/` chứa bố cục mẫu đã chứng minh là tối
-ưu cho cấu hình mặc định của cấp 2 tới 12. Trang đóng gói các bố cục này để dùng làm bố cục mồi.
+ưu cho cấu hình mặc định của cấp 2 tới 12, và cho cấu hình khi đã qua RA-8 hoặc RA-15 của cấp 2 tới 7. Trang đóng gói các bố cục này để dùng làm bố cục mồi.
 
 ## Cách hoạt động
 
@@ -89,29 +90,29 @@ Khi xem một kết quả đã lưu, bạn có thể dời, xoay trái, xoay ph�
 ứng. Các phép này không đổi năng lượng hay số center, chỉ đổi chỗ đặt trên bản đồ, nên bạn dùng chúng để chọn một bố
 cục nhìn vừa mắt. Nếu `layouts/` có bố cục mẫu cho cấu hình đó, cùng năng lượng và cùng số center với kết quả, thì
 nút ‹ › chuyển lần lượt qua từng bố cục mẫu. Xoay và lật giữ nguyên tâm của bố cục, nên bố cục có thể tràn ra ngoài bản đồ; khi đó trang vẽ
-thêm cả phần tràn ra ngoài. Mỗi lần bấm chỉ
-đổi bản nháp trên màn hình; công trình nào đè lên ô không đặt được hay nằm ngoài bản đồ thì có viền đỏ, và khi đó nút
-"Lưu" bị khoá. Bấm "Lưu" thì bản nháp thay cho bố cục của kết quả, "Huỷ" thì quay về bố cục đã lưu. Bố cục bạn lưu theo
-cách này không bị lượt chạy sau ghi đè, trừ khi lượt đó tìm ra bố cục tốt hơn. Kết quả còn ghi số node đã duyệt và
-tiến độ k/N của bộ duyệt (bố cục thứ k trên tổng số N, xem [`docs/search.md`](docs/search.md)); lượt chạy nào cũng
-duyệt lại từ đầu, nên đây là số của lượt chạy gần nhất. Trang còn lưu trạng thái chạy dở của bước thử các cách
+thêm cả phần tràn ra ngoài. Mỗi lần bấm các nút này, kể cả nút ‹ ›,
+trang chỉ đổi bản nháp trên màn hình. Công trình nào đè lên ô không đặt được hay nằm ngoài bản đồ thì có viền đỏ, và
+lúc đó nút "Lưu" bị khoá. Bấm "Lưu" thì bản nháp thay cho bố cục của kết quả, "Huỷ" thì quay về bố cục đã lưu. Bố cục bạn lưu theo
+cách này không bị lượt chạy sau ghi đè, trừ khi lượt đó tìm ra bố cục tốt hơn. Trong kết quả còn có số node đã duyệt và
+tiến độ k/N của bộ duyệt, tức là bố cục thứ k trên tổng số N (xem [`docs/search.md`](docs/search.md)). Lượt chạy nào
+cũng duyệt lại từ đầu, nên hai số này là của lượt chạy gần nhất. Trang còn lưu trạng thái chạy dở của bước thử các cách
 đặt amp. Dữ liệu của trang giới hạn ở 50 MB. Nếu ghi vượt mức đó thì trang tự xoá các trạng thái chạy dở cũ nhất
 trước, chứ không bao giờ tự xoá kết quả. Xoá rồi mà vẫn thiếu chỗ thì trang mở bảng để bạn tự chọn mục cần xoá.
 
 Mỗi kết quả chứa bố cục (`layout`), bản vẽ bằng chữ để dán vào tin nhắn (`layoutText`), năng lượng, mức
 trần (`ceiling`), cận trên tốt nhất (`upperBound`) và nguồn của nó (`upperBoundSource`), `proven` và
 `provenBy`, cùng các giả định của mô hình. `provenBy` là `ceiling` nếu chạm mức trần, `zone-capacity` nếu
-chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Kết quả còn ghi số center của bố cục (`centers`), cận dưới cho số center (`centersLowerBound`) và
-`centersProven`. `centersProven` là `true` khi mọi refiner hoạt động và số center bằng cận dưới. Nếu cấu hình có
-trong bảng `PROVEN_CENTER_BOUNDS` và năng lượng đạt mức ghi trong bảng cho cấu hình đó, thì cận dưới là cận đã chứng
-minh riêng cho cấu hình đó, ghi trong bảng. Nếu không thì cận dưới là cận đơn giản, tính từ số refiner cần đến từng
-loại center (xem [`docs/min-centers.md`](docs/min-centers.md)).
+chạm cận theo sức chứa vùng, `zone-split` nếu chạm cận chia kho theo vùng, `exhaustive` nếu đã duyệt hết. Trong kết quả còn có số center của bố cục (`centers`), cận dưới cho số center
+(`centersLowerBound`) và `centersProven`. `centersProven` là `true` khi mọi refiner hoạt động và số center bằng cận
+dưới. Nếu cấu hình có trong bảng `PROVEN_CENTER_BOUNDS` và năng lượng đạt mức bảng ghi cho cấu hình đó, thì cận dưới
+lấy luôn số ghi trong bảng, là cận đã chứng minh riêng cho cấu hình đó. Nếu không thì cận dưới là cận đơn giản, tính
+từ chỗ mỗi loại center có bao nhiêu refiner cần tới nó (xem [`docs/min-centers.md`](docs/min-centers.md)).
 
 ## Deploy
 
-Trang chạy trên Cloudflare Workers dạng static assets. Worker `ra3-energy-planner` nối với repo GitHub
-`nazzinoz/ra3-energy-planner` qua Workers Builds: push lên `main` là Cloudflare chạy build command
-`npm --prefix web ci && npm --prefix web run build` rồi `npx wrangler deploy`. Root directory của build là gốc repo
+Trang chạy trên Cloudflare Workers dạng static assets. Worker `ra3-energy-planner` liên kết với repo GitHub
+`nazzinoz/ra3-energy-planner` qua Workers Builds. Khi có push lên `main`, Cloudflare chạy build command
+`npm --prefix web ci && npm --prefix web run build`, rồi chạy `npx wrangler deploy`. Root directory của build là gốc repo
 chứ không phải `web/`, vì lúc build Vite import cả `data/` và `layouts/` ở thư mục cha. `wrangler.jsonc` ở gốc repo
 chỉ cho upload `./web/dist`, nên chỉ những gì Vite đưa vào bản build mới lên trang.
 
@@ -127,7 +128,7 @@ trình thì lấy theo bản Global (thư mục `en/`). Giá, số lượng đ�
 
 Cảm ơn [ashleney](https://github.com/ashleney) đã duy trì repo ArknightsAssets/ArknightsGamedata.
 
-Tên "Arknights" và mọi nội dung trong game thuộc về Hypergryph / Yostar. Đây là một tool do fan làm,
+Tên "Arknights" và mọi nội dung trong game thuộc về Hypergryph / Yostar. Đây là một công cụ do fan làm,
 không liên quan tới hai công ty này.
 
 ## License
