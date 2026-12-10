@@ -24,6 +24,11 @@ export function centerLowerBound(pieces: Piece[]): number {
 // Cận dưới số center đã chứng minh riêng bằng máy (src/experiments); chỉ đúng với bố cục có năng lượng không thấp hơn
 // energy. Phải giống PROVEN_CENTER_BOUNDS trong Centers.kt.
 const PROVEN_CENTER_BOUNDS = new Map<string, { energy: number; centers: number }>([
+  ['wood-4x1_amp-1x1', { energy: 72, centers: 2 }],
+  ['wood-8x2_stone-4x2_amp-1x1', { energy: 295.2, centers: 6 }],
+  ['wood-8x2_stone-4x2_iron-4x2_amp-1x2', { energy: 468, centers: 6 }],
+  ['wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_amp-2x3_effAmp-1x1', { energy: 1746.4, centers: 16 }],
+  ['wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_efficient-4x3_amp-2x3_effAmp-1x1', { energy: 2280.4, centers: 27 }],
   ['wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_amp-2x3', { energy: 1672, centers: 14 }],
   ['wood-12x3_stone-8x3_iron-8x3_woodStone-4x3_stoneIron-4x3_efficient-4x3_amp-2x3', { energy: 2182, centers: 20 }],
   ['wood-12x4_stone-12x4_iron-12x4_woodStone-6x4_stoneIron-6x4_efficient-6x4_amp-3x4_effAmp-1x4', { energy: 4212, centers: 27 }],

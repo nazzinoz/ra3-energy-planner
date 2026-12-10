@@ -82,6 +82,40 @@
       "simple": 23, "atEnergy": [[6510, 31], [6500, 23]]
     },
     {
+      "note": "Căn cứ cấp 2 qua RA-8: 4 Wood Refiner cấp 1 và 1 Energy Amp cấp 1.",
+      "input": { "baseLevel": 2, "stage": 8, "buildings": [{ "id": "wood", "count": 4, "level": 1 }, { "id": "amp", "count": 1, "level": 1 }] },
+      "simple": 1, "atEnergy": [[72, 2], [70, 1]]
+    },
+    {
+      "note": "Căn cứ cấp 4 qua RA-8.",
+      "input": { "baseLevel": 4, "stage": 8, "buildings": [
+        { "id": "wood", "count": 8, "level": 2 }, { "id": "stone", "count": 4, "level": 2 }, { "id": "amp", "count": 1, "level": 1 } ] },
+      "simple": 3, "atEnergy": [[295.2, 6], [290, 3]]
+    },
+    {
+      "note": "Căn cứ cấp 5 qua RA-8.",
+      "input": { "baseLevel": 5, "stage": 8, "buildings": [
+        { "id": "wood", "count": 8, "level": 2 }, { "id": "stone", "count": 4, "level": 2 }, { "id": "iron", "count": 4, "level": 2 },
+        { "id": "amp", "count": 1, "level": 2 } ] },
+      "simple": 4, "atEnergy": [[468, 6], [460, 4]]
+    },
+    {
+      "note": "Căn cứ cấp 6 qua RA-15.",
+      "input": { "baseLevel": 6, "stage": 15, "buildings": [
+        { "id": "wood", "count": 12, "level": 3 }, { "id": "stone", "count": 8, "level": 3 }, { "id": "iron", "count": 8, "level": 3 },
+        { "id": "woodStone", "count": 4, "level": 3 }, { "id": "stoneIron", "count": 4, "level": 3 },
+        { "id": "amp", "count": 2, "level": 3 }, { "id": "effAmp", "count": 1, "level": 1 } ] },
+      "simple": 11, "atEnergy": [[1746.4, 16], [1700, 11]]
+    },
+    {
+      "note": "Căn cứ cấp 7 qua RA-15.",
+      "input": { "baseLevel": 7, "stage": 15, "buildings": [
+        { "id": "wood", "count": 12, "level": 3 }, { "id": "stone", "count": 8, "level": 3 }, { "id": "iron", "count": 8, "level": 3 },
+        { "id": "woodStone", "count": 4, "level": 3 }, { "id": "stoneIron", "count": 4, "level": 3 }, { "id": "efficient", "count": 4, "level": 3 },
+        { "id": "amp", "count": 2, "level": 3 }, { "id": "effAmp", "count": 1, "level": 1 } ] },
+      "simple": 14, "atEnergy": [[2280.4, 27], [2200, 14]]
+    },
+    {
       "note": "5 Wood Refiner cần 2 center gỗ.",
       "input": { "baseLevel": 10, "buildings": [{ "id": "wood", "count": 5, "level": 1 }, { "id": "amp", "count": 1, "level": 1 }] },
       "simple": 2

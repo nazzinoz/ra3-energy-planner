@@ -54,9 +54,10 @@ describe('fixture dùng chung', () => {
   })
 })
 
-// Mỗi file trong layouts/ là danh sách bố cục của cấu hình mặc định; cùng kiểm tra như savedLayouts trong FixtureTest.kt.
+// Mỗi file trong layouts/ là danh sách bố cục của cấu hình mặc định ở màn RA stage của file (không có stage thì là màn
+// RA cấp căn cứ yêu cầu); cùng kiểm tra như savedLayouts trong FixtureTest.kt.
 describe('layouts/', () => {
-  const defaultBuildings = (level: number) => defaultInput(level).buildings
+  const defaultBuildings = (level: number, stage: number | undefined) => defaultInput(level, stage).buildings
 
   it('có file', () => expect(Object.keys(savedLayouts).length).toBeGreaterThan(0))
 
@@ -70,7 +71,7 @@ describe('layouts/', () => {
     )
     expect(distinct.size).toBe(layouts.length)
     for (const level of saved.levels as number[]) {
-      expect(saved.buildings.map((b: any) => ({ id: b.id, count: b.count, level: b.level }))).toEqual(defaultBuildings(level))
+      expect(saved.buildings.map((b: any) => ({ id: b.id, count: b.count, level: b.level }))).toEqual(defaultBuildings(level, saved.stage))
       expect(boardFor(level).name).toBe(saved.board)
       layouts.forEach((layout, index) => expect(fits(layout, boardFor(level)), `#${index}`).toBe(true))
     }

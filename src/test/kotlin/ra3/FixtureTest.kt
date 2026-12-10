@@ -76,9 +76,10 @@ class FixtureTest {
         }
     }
 
-    // Mỗi file trong layouts/ là danh sách bố cục của cấu hình mặc định: bộ công trình phải khớp cấu hình mặc định của
-    // mọi cấp trong file, và bố cục nào đánh giá lại cũng phải ra đúng năng lượng và số center, không refiner nào tắt,
-    // nằm gọn trên bản đồ. Không có hai bố cục trùng nhau.
+    // Mỗi file trong layouts/ là danh sách bố cục của cấu hình mặc định ở màn RA stage của file (không có stage thì là
+    // màn RA cấp căn cứ yêu cầu): bộ công trình phải khớp cấu hình đó ở mọi cấp trong file, và bố cục nào đánh giá lại
+    // cũng phải ra đúng năng lượng và số center, không refiner nào tắt, nằm gọn trên bản đồ. Không có hai bố cục trùng
+    // nhau.
     @Test
     fun savedLayouts() {
         val files = File("layouts").listFiles { f -> f.extension == "json" }!!.sorted()
@@ -92,7 +93,8 @@ class FixtureTest {
             }.toSet()
             assertEquals(layouts.size, distinct.size, file.name)
             for (level in saved["levels"]!!.jsonArray.map { it.jsonPrimitive.int }) {
-                assertEquals(buildingTriples(saved), defaultInput(level).buildings.map { Triple(it.id, it.count, it.level) }, file.name)
+                val input = saved["stage"]?.let { defaultInput(level, it.jsonPrimitive.int) } ?: defaultInput(level)
+                assertEquals(buildingTriples(saved), input.buildings.map { Triple(it.id, it.count, it.level) }, file.name)
                 assertEquals(saved.string("board"), boardFor(level).name, file.name)
                 for ((index, layout) in layouts.withIndex()) assertTrue(layout.fits(boardFor(level)), "${file.name} #$index")
             }
@@ -241,8 +243,7 @@ class FixtureTest {
         Triple(b.string("id")!!, b["count"]!!.jsonPrimitive.int, b["level"]!!.jsonPrimitive.int)
     }
 
-    private fun defaultInput(level: Int): Input {
-        val stage = defaultStage(level)
+    private fun defaultInput(level: Int, stage: Int = defaultStage(level)): Input {
         return Input(level, stage, BUILDINGS.filter { isUnlocked(it, level, stage) }
             .map { BuildingInput(it.id, deployLimit(it, level), maxBuildingLevel(it, level)) })
     }
