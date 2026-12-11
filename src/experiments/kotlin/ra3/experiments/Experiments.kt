@@ -8,10 +8,13 @@
 //   .\gradlew.bat experiment --args="ampreduce <cấu hình> <mốc> <vòng lặp> [r=<lượt>] [k=<vòng>] [s=<số seed>] [board] [out=<file>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="placesweep <cấu hình> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="placebuild <cấu hình> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>..."
+//   .\gradlew.bat experiment --args="ampstart <cấu hình> <mốc> <vòng lặp> <file bố cục> [line=<dòng>] [drop=<số center>] [dense] [s=<số seed>] [r=<lượt>] [k=<vòng>]"
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
 // sweepprofile: đo thời gian và số cách qua từng bộ lọc của sweep.
+//
+// ampstart: anneal có tìm lại được một bố cục đã biết không, xuất phát từ bố cục đó bỏ bớt vài center.
 //
 // centersweep, ampreduce: thử bước giảm center (CenterSweep.kt, bản TS chạy trên trang). sweeprank: cách đặt
 // amp khả thi đứng hạng mấy trong thứ tự thử của bước đó ở cấp 10.
@@ -89,6 +92,7 @@ fun main(args: Array<String>) {
         "ampreduce" -> ampReduceMain(args.drop(1))
         "placesweep" -> placeSweepMain(args.drop(1))
         "placebuild" -> placeBuildMain(args.drop(1))
+        "ampstart" -> ampStartMain(args.drop(1))
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
@@ -450,6 +454,48 @@ private fun ampReduceMain(args: List<String>) {
             java.io.File(arg.substringAfter("=")).writeText(json)
             println("đã ghi ${arg.substringAfter("=")}")
         }
+    }
+}
+
+// ampstart <cấu hình> <mốc> <vòng lặp> <file bố cục> [line=<dòng>] [drop=<số center>] [dense] [s=<số seed>] [r=<lượt>]
+// [k=<vòng>]: đọc một bố cục trên bản đồ của cấp căn cứ, từ file {"layout": ...} hoặc từ dòng thứ line (đếm từ 1) của
+// file .jsonl do placesweep, placebuild ghi. Trước hết in số center khi anneal xếp lại refiner quanh đúng các center của
+// bố cục (0 vòng lặp), để biết anneal có coi bố cục đó là đạt mốc không. Rồi với mỗi seed, bỏ ngẫu nhiên drop center khỏi
+// bố cục và chạy reduceCentersAtAmps với amp giữ nguyên chỗ, như ampreduce, xem anneal có tìm lại được số center cũ không.
+// dense: xuất phát từ denseCenters thay cho bố cục, như ampreduce, để so với amp đặt ở cùng chỗ.
+private fun ampStartMain(args: List<String>) {
+    val input = inputSpec(args[0]).input
+    val target = args[1].toDouble()
+    val iterations = args[2].toInt()
+    val file = java.io.File(args[3])
+    fun opt(name: String, default: Int) = args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")?.toInt() ?: default
+    val line = opt("line", 1)
+    val drop = opt("drop", 0)
+    val seeds = opt("s", 1)
+    val restarts = opt("r", 16)
+    val rounds = opt("k", 3)
+    val dense = "dense" in args
+    val text = if (file.name.endsWith(".jsonl")) file.readLines().filter { it.isNotBlank() }[line - 1] else file.readText()
+    val layout = ra3.parseLayout(compactJson.parseToJsonElement(text).jsonObject["layout"]!!)
+    val pieces = toPieces(input)
+    val board = boardFor(input.baseLevel)
+    val amps = layout.pieces.filter { ra3.BUILDING_BY_ID.getValue(it.id).kind == Kind.AMP }
+    val check = evaluateLayout(layout)
+    println("bố cục gốc: ${layout.centers.size} center, năng lượng ${check.energy}, refiner tắt ${check.inactive}, " +
+        "amp ${amps.joinToString(" ") { "${it.id}:${it.x}:${it.y}" }}")
+    val own = ra3.reduceAtAmpsOnce(pieces, board, amps, layout.centers, target, 0, 600_000, 0) { 0L }
+    println("anneal xếp lại refiner quanh đúng các center đó: ${own?.centers?.size?.let { "$it center" } ?: "không đạt mốc"}")
+    for (seed in 0 until seeds) {
+        val kept = if (dense) ra3.denseCenters(amps, board) else layout.centers.shuffled(java.util.Random(seed.toLong())).drop(drop)
+        val start = System.nanoTime()
+        val result = ra3.reduceCentersAtAmps(pieces, board, amps, kept, target, restarts = restarts, rounds = rounds,
+            iterations = iterations, timeLimitMs = 600_000, seed = seed)
+        val seconds = (System.nanoTime() - start) / 1e9
+        fun key(centers: List<PlacedCenter>) = centers.mapTo(HashSet()) { "${it.x}:${it.y}:${it.type}" }
+        val same = result?.let { key(it.centers) == key(layout.centers) } ?: false
+        val from = if (dense) "từ center dày đặc" else "bỏ $drop center"
+        println("seed $seed: $from, ${result?.centers?.size?.let { "ra $it center" } ?: "không đạt mốc"}" +
+            "${if (same) ", trùng bố cục gốc" else ""}, %.1fs".format(seconds))
     }
 }
 
