@@ -9,20 +9,22 @@
 //   .\gradlew.bat experiment --args="placesweep <cấu hình> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="placebuild <cấu hình> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="ampstart <cấu hình> <mốc> <vòng lặp> <file bố cục> [line=<dòng>] [drop=<số center>] [dense] [s=<số seed>] [r=<lượt>] [k=<vòng>] [out=<file>]"
+//   .\gradlew.bat experiment --args="centerretype <cấu hình> <số center> <giây mỗi bố cục> [out=<file>] <file .jsonl>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
 // sweepprofile: đo thời gian và số cách qua từng bộ lọc của sweep.
 //
-// ampstart: anneal có tìm lại được một bố cục đã biết không, xuất phát từ bố cục đó bỏ bớt vài center.
+// ampstart: anneal có tìm lại được một bố cục đã biết không, xuất phát từ bố cục đó bỏ bớt vài center. centerretype:
+// giữ các ô đặt center của một bố cục, chọn lại loại center và refiner bằng CP-SAT thì có bớt được center không.
 //
 // centersweep, ampreduce: thử bước giảm center (CenterSweep.kt, bản TS chạy trên trang). sweeprank: cách đặt
 // amp khả thi đứng hạng mấy trong thứ tự thử của bước đó ở cấp 10.
 //
 // fixed: số center ít nhất ở năng lượng tối ưu với amp đặt cố định (FixedAmps.kt), in bố cục tìm được và ghi ra file
 // nếu có out=. sweep: kiểm tra mọi cách đặt amp (AmpSweep.kt), docs/min-centers.md. <cấu hình> của fixed, sweep,
-// ampreduce, placesweep và placebuild là một cấp căn cứ (cấu hình mặc định của cấp đó) hoặc đường dẫn tới file JSON có baseLevel
-// và buildings, ví dụ một kết quả xuất từ trang; với fixed, sweep và placebuild, file có energy thì năng lượng đó phải bằng cận của
+// ampreduce, placesweep, placebuild và centerretype là một cấp căn cứ (cấu hình mặc định của cấp đó) hoặc đường dẫn tới file JSON có baseLevel
+// và buildings, ví dụ một kết quả xuất từ trang; với fixed, sweep, placebuild và centerretype, file có energy thì năng lượng đó phải bằng cận của
 // coveredAtBound.
 //
 // free: tìm bố cục ít center nhất của cấu hình mặc định một cấp, năng lượng không thấp hơn mốc, trên cửa sổ
@@ -93,6 +95,7 @@ fun main(args: Array<String>) {
         "placesweep" -> placeSweepMain(args.drop(1))
         "placebuild" -> placeBuildMain(args.drop(1))
         "ampstart" -> ampStartMain(args.drop(1))
+        "centerretype" -> centerRetypeMain(args.drop(1))
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
@@ -521,6 +524,51 @@ private fun ampStartMain(args: List<String>) {
         outFile?.appendText("{\"seed\":$seed,\"layout\":{\"pieces\":[" +
             result.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" } +
             "],\"centers\":[" + result.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" } + "]}}\n")
+    }
+}
+
+// centerretype <cấu hình> <số center> <giây mỗi bố cục> [out=<file>] <file .jsonl>...: với mỗi bố cục trong các file
+// .jsonl (mỗi dòng có "layout", như file ampstart, placebuild ghi), giữ amp ở nguyên chỗ và chỉ cho đặt center ở các ô
+// bố cục đó đang đặt center, rồi dựng lại bằng mô hình của placebuild (fixedAmpsBound có board) với không quá <số
+// center>: CP-SAT chọn ô nào giữ center, loại center và chỗ đặt refiner. Xem từ một bố cục anneal tìm được, chỉ chọn lại
+// loại center và refiner thì có bớt được center không. INFEASIBLE nghĩa là trong mô hình đó, giữ các ô ấy thì không bớt
+// được. Chỉ chạy được khi mọi refiner nằm trong bài toán của placebuild (không có refiner đặt sau). out=: mỗi bố cục qua
+// evaluateLayout ghi thêm một dòng {"source":..., "line":..., "layout":...} vào file này.
+private fun centerRetypeMain(args: List<String>) {
+    val parsed = inputSpec(args[0])
+    val maxCenters = args[1].toInt()
+    val seconds = args[2].toDouble()
+    val outFile = args.firstOrNull { it.startsWith("out=") }?.substringAfter("=")?.let { java.io.File(it) }
+    val files = args.drop(3).filter { !it.startsWith("out=") }.map { java.io.File(it) }
+    val problem = sweepProblem(args[0])
+    val target = problem.cover.energy
+    val refinerCount = toPieces(parsed.input).count { it.kind == Kind.REFINER }
+    require(refinerCount == problem.cover.refiners.size) { "có ${refinerCount - problem.cover.refiners.size} refiner đặt sau, lệnh này chưa xử lý" }
+    val board = boardFor(parsed.input.baseLevel)
+    println("mốc $target, không quá $maxCenters center")
+    for (file in files) {
+        for ((index, text) in file.readLines().filter { it.isNotBlank() }.withIndex()) {
+            val layout = ra3.parseLayout(compactJson.parseToJsonElement(text).jsonObject["layout"]!!)
+            val amps = layout.pieces.filter { ra3.BUILDING_BY_ID.getValue(it.id).kind == Kind.AMP }.map { p ->
+                PlacedAmp(p.x, p.y, problem.ampPieces.first { it.id == p.id && it.level == p.level })
+            }
+            val cells = layout.centers.mapTo(HashSet()) { it.x to it.y }
+            val result = fixedAmpsBound(problem.pieces, amps, seconds, workers = Runtime.getRuntime().availableProcessors(),
+                maxCenters = maxCenters, zoneCapacity = problem.capacity, minGain = problem.minGain,
+                fullTwo = problem.cover.fullTwo, fullThree = problem.cover.fullThree, board = board, centerCells = cells)
+            val built = result.layout?.takeIf { val e = evaluateLayout(it); e.inactive == 0 && e.energy >= target - 1e-6 && it.fits(board) }
+            println("${file.name} dòng ${index + 1}: bố cục ${layout.centers.size} center, ${result.status}, " +
+                "${built?.centers?.size?.let { "ra $it center" } ?: if (result.layout != null) "bố cục không qua evaluateLayout" else "x"}, " +
+                "%.1fs".format(result.seconds))
+            if (built == null) continue
+            val kept = built.centers.mapTo(HashSet()) { it.x to it.y }
+            println("  bỏ ô ${cells.filter { it !in kept }.joinToString(" ") { "${it.first}:${it.second}" }}, " +
+                "đổi loại ${built.centers.count { c -> layout.centers.any { it.x == c.x && it.y == c.y && it.type != c.type } }} center")
+            layoutToText(built).forEach { println("  $it") }
+            outFile?.appendText("{\"source\":\"${file.name}\",\"line\":${index + 1},\"layout\":{\"pieces\":[" +
+                built.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" } +
+                "],\"centers\":[" + built.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" } + "]}}\n")
+        }
     }
 }
 

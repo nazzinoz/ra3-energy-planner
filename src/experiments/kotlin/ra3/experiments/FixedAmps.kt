@@ -12,6 +12,9 @@
 //
 // board: chỉ dùng ô đặt được của bản đồ đó, để dựng bố cục thật (placebuild). Khi đó mô hình không còn là relaxation
 // trên mặt phẳng vô hạn, nên cận dưới nó báo ra không dùng làm chứng minh được.
+//
+// centerCells: center chỉ đặt được ở các ô này (centerretype). Cũng như board, cận dưới khi đó không dùng làm chứng
+// minh được.
 package ra3.experiments
 
 import com.google.ortools.sat.BoolVar
@@ -50,6 +53,7 @@ fun fixedAmpsBound(
     fullTwo: Int = 0,
     fullThree: Int = 0,
     board: ra3.Board? = null,
+    centerCells: Set<Pair<Int, Int>>? = null,
 ): FixedAmpsResult {
     val refiners = pieces.filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
     if (minGain == null) {
@@ -79,6 +83,7 @@ fun fixedAmpsBound(
     val cen = Array(3) { HashMap<Pair<Int, Int>, BoolVar>().also { m -> for (c in cells) m[c] = model.newBoolVar("") } }
     val amp = Array(freeAmps.size) { i -> HashMap<Pair<Int, Int>, BoolVar>().also { m -> for (p in freePositions[i]) m[p] = model.newBoolVar("") } }
     for (i in freeAmps.indices) model.addExactlyOne(amp[i].values)
+    if (centerCells != null) for (t in 0 until 3) for ((c, v) in cen[t]) if (c !in centerCells) model.addEquality(v, 0L)
     for (c in cells) {
         model.addAtMostOne(refiners.indices.mapNotNull { r[it][c] } + (0 until 3).map { cen[it].getValue(c) } + freeAmps.indices.mapNotNull { amp[it][c] })
     }
