@@ -10,7 +10,8 @@ import { FullZoneFilter } from '../src/FullZoneFilter.ts'
 import { parseInput, parseLayout } from '../src/JsonCodec.ts'
 import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, toPieces, type Input, type Piece } from '../src/Model.ts'
 import { Search } from '../src/Search.ts'
-import { Cancelled, runSolver, type SolverMessage } from '../src/Solver.ts'
+import { Expired, type Exec } from '../src/Jobs.ts'
+import { Cancelled, runSolver, SolverControl, type SolverMessage } from '../src/Solver.ts'
 import { zoneSplitBound } from '../src/ZoneBound.ts'
 import { coveredAtBound, packZones, zoneCapacity, zoneCapacityBound } from '../src/ZonePack.ts'
 import { defaultInput } from './helpers.ts'
@@ -214,5 +215,35 @@ describe('runSolver', () => {
     expect(await outcome).toBe('cancelled')
     await until(() => pool.stats().activeTasks === 0, 10_000)
     expect(messages.some((m) => m.type === 'error' || m.type === 'done')).toBe(false)
+  })
+})
+
+describe('SolverControl', () => {
+  // Huỷ signal của một lời gọi run thì việc đó bị huỷ và run ném Expired; signal đã huỷ từ trước thì không giao việc.
+  // cancel() trả về chính promise đã bị reject, như workerpool, để test bắt được listener trả giá trị đó cho EventTarget.
+  it('huỷ việc theo signal', async () => {
+    let started = 0
+    let cancelled = 0
+    const exec: Exec = () => {
+      started++
+      let fail = (_: Error) => {}
+      const promise = new Promise<never>((_, reject) => (fail = reject))
+      promise.catch(() => {})
+      const cancel = () => {
+        cancelled++
+        fail(new Error('cancelled'))
+        return promise
+      }
+      return { promise, cancel }
+    }
+    const control = new SolverControl(exec, 1)
+    const abort = new AbortController()
+    const running = control.run('packZones', [[], boardFor(6)], undefined, abort.signal)
+    while (started === 0) await new Promise((resolve) => setTimeout(resolve, 0))
+    abort.abort()
+    await expect(running).rejects.toBeInstanceOf(Expired)
+    expect(cancelled).toBe(1)
+    await expect(control.run('packZones', [[], boardFor(6)], undefined, abort.signal)).rejects.toBeInstanceOf(Expired)
+    expect(started).toBe(1)
   })
 })

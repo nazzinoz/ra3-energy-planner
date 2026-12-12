@@ -4,8 +4,9 @@
 //
 // Như bản Kotlin, liệt kê chia theo việc của AmpConfigEnumerator, sàng một nhóm cách đặt cùng lúc rồi xét kết quả theo
 // thứ tự; mọi việc giao qua runner (Jobs.ts). Liệt kê giao việc nối tiếp (worker rảnh là giao việc kế) và gộp kết quả
-// theo thứ tự việc. Giới hạn thời gian đo bằng runner.now(), không tính thời gian tạm dừng; khác bản Kotlin, hạn còn được
-// xét trước lượt chạy đầy đủ và giữa các vòng của nó, nên chỉ lố tối đa một vòng.
+// theo thứ tự việc. Giới hạn thời gian đo bằng runner.now(), không tính thời gian tạm dừng. Khác bản Kotlin, tới hạn thì
+// mọi việc đang chạy bị huỷ qua signal của runner: việc liệt kê bị huỷ thì lần chạy tiếp làm lại, nhóm đang sàng và cách
+// đang chạy đầy đủ không tính là đã thử.
 //
 // Trạng thái (SweepState) được gửi ra sau mỗi nhóm và định kỳ trong lúc liệt kê; truyền lại nó thì bước này chạy tiếp
 // từ chỗ đã dừng, kể cả khi lần trước dừng giữa lúc liệt kê, nên giới hạn thời gian ngắn hơn bước liệt kê vẫn tiến được
@@ -14,7 +15,7 @@ import { AmpConfigEnumerator, canonicalKey, type AmpConfigJob, type AmpSpot } fr
 import { AmpFilter } from './AmpFilter.ts'
 import { denseCenters, reduceCentersAtAmps } from './CenterReduce.ts'
 import { FullZoneFilter } from './FullZoneFilter.ts'
-import type { Runner } from './Jobs.ts'
+import { Expired, type Runner } from './Jobs.ts'
 import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedPiece } from './Model.ts'
 import { zoneCapacity } from './ZonePack.ts'
 
@@ -140,6 +141,20 @@ export async function sweepCenters(
   const saveState = (limit: number) =>
     onState({ target, limit, tried: [...tried], best, elapsedMs: elapsedBefore + runner.now() - startedAt, enumeration: enumerationProgress })
 
+  // Tới hạn thì huỷ signal. runner.now() đứng yên khi tạm dừng, nên hẹn giờ lại tới khi đồng hồ của runner thật sự tới hạn.
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const arm = () => {
+    const left = deadline - runner.now()
+    if (left <= 0) abort.abort()
+    else timer = setTimeout(arm, left)
+  }
+  const timed: Runner = {
+    parallelism: runner.parallelism,
+    now: () => runner.now(),
+    run: (name, args, onEvent) => runner.run(name, args, onEvent, abort.signal),
+  }
+
   const valid = (layout: Layout | null): layout is Layout => {
     if (layout === null) return false
     const check = evaluateLayout(layout)
@@ -179,7 +194,7 @@ export async function sweepCenters(
         while (!failed && running < maxRunning && submitted < jobs.length && !expired()) {
           const index = submitted++
           running++
-          runner.run('enumerateAmpJob', [enumeration, jobs[index]]).then(
+          timed.run('enumerateAmpJob', [enumeration, jobs[index]]).then(
             (list) => {
               running--
               results.set(index, list)
@@ -197,6 +212,10 @@ export async function sweepCenters(
             },
             (error) => {
               running--
+              if (error instanceof Expired) {
+                pump()
+                return
+              }
               failed = true
               reject(error)
             },
@@ -217,72 +236,85 @@ export async function sweepCenters(
     return untried(sorted)
   }
 
-  for (let limit = resume?.limit ?? lowerBound; limit < best.centers.length; limit++) {
-    if (best.centers.length <= limit) break
-    onProgress({ limit, candidates: -1, tried: 0, centers: best.centers.length, lowerBound })
-    const candidates = await enumerate(limit)
-    if (candidates === null) break
-    onProgress({ limit, candidates: candidates.length, tried: 0, centers: best.centers.length, lowerBound })
-    let index = 0
-    while (index < candidates.length && best.centers.length > limit) {
-      if (expired()) return best
-      const chunk = candidates.slice(index, index + Math.max(1, Math.floor(runner.parallelism / SCREEN_SEEDS)))
-      const amps = chunk.map((c) => placeOnBoard(c.spots, kindPieces, radii, board))
-      const screened = await Promise.all(
-        amps.map((placed) =>
-          placed === null
-            ? Promise.resolve([])
-            : Promise.all(
-                Array.from({ length: SCREEN_SEEDS }, (_, s) =>
-                  runner.run('reduceAtAmpsOnce', [pieces, board, placed, denseCenters(placed, board), target, SCREEN_ITERATIONS, RUN_TIME_LIMIT_MS, 1_000 * s + 17]),
-                ),
-              ),
-        ),
-      )
-      // Hết giờ trước hay giữa lượt chạy đầy đủ của một cách thì cách đó không tính là đã thử, và các cách sau nó trong
-      // nhóm cũng vậy: lần chạy tiếp thử lại chúng, lượt đầy đủ dùng lại đúng hạt vì tried.size như cũ.
-      let interrupted = false
-      let processed = 0
-      for (let i = 0; i < chunk.length; i++) {
-        tried.add(chunk[i].key)
-        processed++
-        const placed = amps[i]
-        if (placed === null) continue
-        let layout: Layout | null = null
-        for (const result of screened[i]) if (valid(result) && (layout === null || result.centers.length < layout.centers.length)) layout = result
-        if (layout === null) continue
-        if (layout.centers.length < best.centers.length) {
-          best = layout
-          onBetter(best)
+  arm()
+  try {
+    for (let limit = resume?.limit ?? lowerBound; limit < best.centers.length; limit++) {
+      if (best.centers.length <= limit) break
+      onProgress({ limit, candidates: -1, tried: 0, centers: best.centers.length, lowerBound })
+      const candidates = await enumerate(limit)
+      if (candidates === null) break
+      onProgress({ limit, candidates: candidates.length, tried: 0, centers: best.centers.length, lowerBound })
+      let index = 0
+      while (index < candidates.length && best.centers.length > limit) {
+        if (expired()) return best
+        const chunk = candidates.slice(index, index + Math.max(1, Math.floor(runner.parallelism / SCREEN_SEEDS)))
+        const amps = chunk.map((c) => placeOnBoard(c.spots, kindPieces, radii, board))
+        let screened: (Layout | null)[][]
+        try {
+          screened = await Promise.all(
+            amps.map((placed) =>
+              placed === null
+                ? Promise.resolve([])
+                : Promise.all(
+                    Array.from({ length: SCREEN_SEEDS }, (_, s) =>
+                      timed.run('reduceAtAmpsOnce', [pieces, board, placed, denseCenters(placed, board), target, SCREEN_ITERATIONS, RUN_TIME_LIMIT_MS, 1_000 * s + 17]),
+                    ),
+                  ),
+            ),
+          )
+        } catch (error) {
+          // Hết giờ giữa lúc sàng thì cả nhóm chưa tính là đã thử.
+          if (!(error instanceof Expired)) throw error
+          saveState(limit)
+          return best
         }
-        if (layout.centers.length > best.centers.length || best.centers.length <= limit) continue
-        if (expired()) {
-          tried.delete(chunk[i].key)
-          interrupted = true
-          break
+        // Hết giờ trước hay giữa lượt chạy đầy đủ của một cách thì cách đó không tính là đã thử, và các cách sau nó trong
+        // nhóm cũng vậy: lần chạy tiếp thử lại chúng, lượt đầy đủ dùng lại đúng hạt vì tried.size như cũ.
+        let interrupted = false
+        let processed = 0
+        for (let i = 0; i < chunk.length; i++) {
+          tried.add(chunk[i].key)
+          processed++
+          const placed = amps[i]
+          if (placed === null) continue
+          let layout: Layout | null = null
+          for (const result of screened[i]) if (valid(result) && (layout === null || result.centers.length < layout.centers.length)) layout = result
+          if (layout === null) continue
+          if (layout.centers.length < best.centers.length) {
+            best = layout
+            onBetter(best)
+          }
+          if (layout.centers.length > best.centers.length || best.centers.length <= limit) continue
+          if (expired()) {
+            tried.delete(chunk[i].key)
+            interrupted = true
+            break
+          }
+          let cut = false
+          const full = await reduceCentersAtAmps(
+            timed, pieces, board, placed, layout.centers, target, FULL_RESTARTS, FULL_ROUNDS, FULL_ITERATIONS, RUN_TIME_LIMIT_MS, tried.size,
+            () => (cut = expired()),
+          )
+          if (valid(full) && full.centers.length < best.centers.length) {
+            best = full
+            onBetter(best)
+          }
+          if (cut) {
+            tried.delete(chunk[i].key)
+            interrupted = true
+            break
+          }
         }
-        let cut = false
-        const full = await reduceCentersAtAmps(
-          runner, pieces, board, placed, layout.centers, target, FULL_RESTARTS, FULL_ROUNDS, FULL_ITERATIONS, RUN_TIME_LIMIT_MS, tried.size,
-          () => (cut = expired()),
-        )
-        if (valid(full) && full.centers.length < best.centers.length) {
-          best = full
-          onBetter(best)
-        }
-        if (cut) {
-          tried.delete(chunk[i].key)
-          interrupted = true
-          break
-        }
+        index += interrupted ? processed - 1 : processed
+        onProgress({ limit, candidates: candidates.length, tried: index, centers: best.centers.length, lowerBound })
+        saveState(limit)
+        if (interrupted) return best
       }
-      index += interrupted ? processed - 1 : processed
-      onProgress({ limit, candidates: candidates.length, tried: index, centers: best.centers.length, lowerBound })
-      saveState(limit)
-      if (interrupted) return best
     }
+    return best
+  } finally {
+    clearTimeout(timer)
   }
-  return best
 }
 
 // Một việc liệt kê: các cách đặt amp của việc job qua bộ lọc ở mức enumeration.limit, mỗi canonicalKey một lần. Bộ lọc
