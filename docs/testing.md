@@ -8,7 +8,7 @@ nặng: khi máy bận, lượt anneal có thể chạm giới hạn thời gian
 Bộ test kiểm tra những ca sau; ca nào ra khác với kết quả ghi ở đây là có lỗi:
 
 - Ca nhỏ gồm 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1: gọi `Search(...).run()` không kèm mốc năng lượng thì phải duyệt hết, ra k/N bằng 1 và năng lượng bằng 54, dù chạy tuần tự hay song song. Ca 6 Wood-Stone Refiner cấp 1 và 1 Energy Amp cấp 1 cũng vậy, phải ra 273,6.
-- Khi chạy song song, nếu `onTick` ném lỗi hoặc gặp `ReachedBound` thì phải dừng mọi nhánh rồi trả lỗi về cho bên gọi `run()`.
+- Khi chạy song song, nếu `onTick` ném lỗi ở một nhánh thì phải dừng mọi nhánh rồi trả lỗi về cho bên gọi `run()`.
 - Cấu hình mặc định của căn cứ cấp 6, không lấy kết quả đã lưu làm mốc: anneal phải ra 1672, và cận `zone-split` (cận chia các refiner cho các vùng, xem `docs/bounds.md`) cũng phải bằng 1672.
 - Cấu hình mặc định của căn cứ cấp 10: anneal phải chạm mức trần 6690.
 - Sức chứa vùng bán kính 2 và 3 phải là 10 và 20. Cận `zone-capacity` phải ra 54 ở ca nhỏ, 1672 ở cấp 6, 4212 ở cấp 8 và 6690 ở cấp 10; cận nào thấp hơn đáp án đã biết là cận sai.
