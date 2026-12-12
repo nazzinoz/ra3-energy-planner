@@ -8,12 +8,13 @@
 // mọi việc đang chạy bị huỷ qua signal của runner: việc liệt kê bị huỷ thì lần chạy tiếp làm lại, nhóm đang sàng và cách
 // đang chạy đầy đủ không tính là đã thử.
 //
-// Trạng thái (SweepState) được gửi ra sau mỗi nhóm và định kỳ trong lúc liệt kê; truyền lại nó thì bước này chạy tiếp
-// từ chỗ đã dừng, kể cả khi lần trước dừng giữa lúc liệt kê, nên giới hạn thời gian ngắn hơn bước liệt kê vẫn tiến được
-// qua nhiều lần chạy.
+// Trạng thái (SweepState) được gửi ra sau mỗi lượt sàng hay lượt chạy đầy đủ xong và định kỳ trong lúc liệt kê; truyền
+// lại nó thì bước này chạy tiếp từ chỗ đã dừng, không làm lại việc liệt kê, lượt sàng hay lượt chạy đầy đủ nào đã xong.
+// Nhờ vậy, chỉ cần giới hạn thời gian dài hơn một lượt anneal là mỗi lần chạy đều tiến thêm được. Mỗi lượt dùng đúng hạt
+// như khi chạy một mạch.
 import { AmpConfigEnumerator, canonicalKey, type AmpConfigJob, type AmpSpot } from './AmpConfigs.ts'
 import { AmpFilter } from './AmpFilter.ts'
-import { denseCenters, reduceCentersAtAmps } from './CenterReduce.ts'
+import { denseCenters, reduceCentersAtAmps, type AtAmpsProgress } from './CenterReduce.ts'
 import { FullZoneFilter } from './FullZoneFilter.ts'
 import { Expired, type Runner } from './Jobs.ts'
 import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedPiece } from './Model.ts'
@@ -54,8 +55,17 @@ export interface EnumerationProgress {
   found: PackedCandidates
 }
 
+// Các lượt đã xong của những cách đặt chưa thử xong ở mức limit: screened[key] là kết quả các lượt sàng của cách đặt key
+// theo số thứ tự hạt, full là tiến độ lượt chạy đầy đủ của cách đặt full.key.
+export interface TrialProgress {
+  limit: number
+  screened: Record<string, { seed: number; layout: Layout | null }[]>
+  full: { key: string; progress: AtAmpsProgress } | null
+}
+
 // Trạng thái để chạy tiếp: target là năng lượng của bố cục xuất phát (trạng thái chỉ dùng lại được với cùng target),
-// tried là canonicalKey các cách đặt đã thử theo thứ tự thử, elapsedMs là tổng thời gian đã chạy qua mọi lần.
+// tried là canonicalKey các cách đặt đã thử theo thứ tự thử, elapsedMs là tổng thời gian đã chạy qua mọi lần. Trạng thái
+// ghi trước khi có trial thì không có trường này.
 export interface SweepState {
   target: number
   limit: number
@@ -63,6 +73,7 @@ export interface SweepState {
   best: Layout
   elapsedMs: number
   enumeration: EnumerationProgress | null
+  trial?: TrialProgress | null
 }
 
 export interface SweepOptions {
@@ -133,13 +144,20 @@ export async function sweepCenters(
   const needThree = covered.filter((mask) => popcount(mask) === 3).length
   const tried = new Set<string>(resume?.tried ?? [])
   let enumerationProgress = resume?.enumeration ?? null
+  // Không sửa tại chỗ, chỉ thay bằng object mới, vì trạng thái đã gửi ra giữ tham chiếu tới nó.
+  let trial: TrialProgress = resume?.trial ?? { limit: -1, screened: {}, full: null }
 
   const startedAt = runner.now()
   const deadline = startedAt + timeLimitMs
   const expired = () => runner.now() >= deadline
   const elapsedBefore = resume?.elapsedMs ?? 0
-  const saveState = (limit: number) =>
-    onState({ target, limit, tried: [...tried], best, elapsedMs: elapsedBefore + runner.now() - startedAt, enumeration: enumerationProgress })
+  // Bản sao của tried để gửi ra, chỉ chép lại khi tried đổi: trạng thái được gửi ra sau mỗi lượt anneal, còn tried chỉ
+  // đổi sau mỗi cách đặt.
+  let triedList: string[] | null = null
+  const saveState = (limit: number) => {
+    triedList ??= [...tried]
+    onState({ target, limit, tried: triedList, best, elapsedMs: elapsedBefore + runner.now() - startedAt, enumeration: enumerationProgress, trial })
+  }
 
   // Tới hạn thì huỷ signal. runner.now() đứng yên khi tạm dừng, nên hẹn giờ lại tới khi đồng hồ của runner thật sự tới hạn.
   const abort = new AbortController()
@@ -152,7 +170,20 @@ export async function sweepCenters(
   const timed: Runner = {
     parallelism: runner.parallelism,
     now: () => runner.now(),
-    run: (name, args, onEvent) => runner.run(name, args, onEvent, abort.signal),
+    // Việc bị huỷ khi hết giờ hoặc khi signal của chỗ gọi bị huỷ. Gộp hai signal bằng tay vì AbortSignal.any chỉ có từ
+    // Safari 17.4; listener được gỡ khi việc xong để không dồn lại trên signal hết giờ.
+    run: (name, args, onEvent, signal) => {
+      if (signal === undefined) return runner.run(name, args, onEvent, abort.signal)
+      const both = new AbortController()
+      const cancel = () => both.abort()
+      if (abort.signal.aborted || signal.aborted) both.abort()
+      abort.signal.addEventListener('abort', cancel)
+      signal.addEventListener('abort', cancel)
+      return runner.run(name, args, onEvent, both.signal).finally(() => {
+        abort.signal.removeEventListener('abort', cancel)
+        signal.removeEventListener('abort', cancel)
+      })
+    },
   }
 
   const valid = (layout: Layout | null): layout is Layout => {
@@ -236,10 +267,45 @@ export async function sweepCenters(
     return untried(sorted)
   }
 
+  // Lượt chạy đầy đủ của cách đặt key sau khi sàng xong; true nếu hết giờ trước khi xong. Hạt của lượt chạy đầy đủ là số
+  // cách đã thử tính cả cách này, như bản Kotlin; cách này chỉ vào tried khi đã thử xong, để trạng thái gửi ra giữa chừng
+  // không coi nó là đã thử.
+  const runFull = async (limit: number, key: string, placed: PlacedPiece[] | null): Promise<boolean> => {
+    if (placed === null) return false
+    let layout: Layout | null = null
+    const screened = [...(trial.screened[key] ?? [])].sort((a, b) => a.seed - b.seed)
+    for (const { layout: result } of screened) if (valid(result) && (layout === null || result.centers.length < layout.centers.length)) layout = result
+    if (layout === null) return false
+    if (layout.centers.length < best.centers.length) {
+      best = layout
+      onBetter(best)
+    }
+    // Lượt chạy đầy đủ đã bắt đầu từ lần trước thì chạy cho xong, dù phần đã chạy đã làm best ít center hơn layout.
+    const resumeFull = trial.full?.key === key ? trial.full.progress : null
+    if (resumeFull === null && (layout.centers.length > best.centers.length || best.centers.length <= limit)) return false
+    if (expired()) return true
+    let cut = false
+    const full = await reduceCentersAtAmps(
+      timed, pieces, board, placed, layout.centers, target, FULL_RESTARTS, FULL_ROUNDS, FULL_ITERATIONS, RUN_TIME_LIMIT_MS, tried.size + 1,
+      () => (cut = expired()),
+      resumeFull,
+      (progress) => {
+        trial = { ...trial, full: { key, progress } }
+        saveState(limit)
+      },
+    )
+    if (valid(full) && full.centers.length < best.centers.length) {
+      best = full
+      onBetter(best)
+    }
+    return cut
+  }
+
   arm()
   try {
     for (let limit = resume?.limit ?? lowerBound; limit < best.centers.length; limit++) {
       if (best.centers.length <= limit) break
+      if (trial.limit !== limit) trial = { limit, screened: {}, full: null }
       onProgress({ limit, candidates: -1, tried: 0, centers: best.centers.length, lowerBound })
       const candidates = await enumerate(limit)
       if (candidates === null) break
@@ -249,63 +315,62 @@ export async function sweepCenters(
         if (expired()) return best
         const chunk = candidates.slice(index, index + Math.max(1, Math.floor(runner.parallelism / SCREEN_SEEDS)))
         const amps = chunk.map((c) => placeOnBoard(c.spots, kindPieces, radii, board))
-        let screened: (Layout | null)[][]
-        try {
-          screened = await Promise.all(
-            amps.map((placed) =>
-              placed === null
-                ? Promise.resolve([])
-                : Promise.all(
-                    Array.from({ length: SCREEN_SEEDS }, (_, s) =>
-                      timed.run('reduceAtAmpsOnce', [pieces, board, placed, denseCenters(placed, board), target, SCREEN_ITERATIONS, RUN_TIME_LIMIT_MS, 1_000 * s + 17]),
-                    ),
-                  ),
-            ),
+        // Chỉ giao các lượt sàng chưa có kết quả trong trial; lượt nào xong thì ghi ngay. Chờ mọi lượt xong hoặc bị huỷ để
+        // không lượt nào ghi vào trial sau khi hàm đã trả về; một lượt lỗi thật thì huỷ các lượt còn lại.
+        const failed = new AbortController()
+        const screenings = chunk.flatMap((c, i) => {
+          const placed = amps[i]
+          if (placed === null) return []
+          return Array.from({ length: SCREEN_SEEDS }, (_, seed) => ({ key: c.key, placed, seed })).filter(
+            ({ key, seed }) => !(trial.screened[key] ?? []).some((r) => r.seed === seed),
           )
-        } catch (error) {
-          // Hết giờ giữa lúc sàng thì cả nhóm chưa tính là đã thử.
-          if (!(error instanceof Expired)) throw error
+        })
+        const settled = await Promise.allSettled(
+          screenings.map(({ key, placed, seed }) =>
+            timed
+              .run(
+                'reduceAtAmpsOnce',
+                [pieces, board, placed, denseCenters(placed, board), target, SCREEN_ITERATIONS, RUN_TIME_LIMIT_MS, 1_000 * seed + 17],
+                undefined,
+                failed.signal,
+              )
+              .then((layout) => {
+                trial = { ...trial, screened: { ...trial.screened, [key]: [...(trial.screened[key] ?? []), { seed, layout }] } }
+                saveState(limit)
+              })
+              .catch((error) => {
+                if (!(error instanceof Expired)) failed.abort()
+                throw error
+              }),
+          ),
+        )
+        const failure = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected' && !(s.reason instanceof Expired))
+        if (failure !== undefined) throw failure.reason
+        if (settled.some((s) => s.status === 'rejected')) {
+          // Hết giờ giữa lúc sàng thì cả nhóm chưa tính là đã thử; các lượt sàng đã xong nằm lại trong trial.
           saveState(limit)
           return best
         }
         // Hết giờ trước hay giữa lượt chạy đầy đủ của một cách thì cách đó không tính là đã thử, và các cách sau nó trong
-        // nhóm cũng vậy: lần chạy tiếp thử lại chúng, lượt đầy đủ dùng lại đúng hạt vì tried.size như cũ.
+        // nhóm cũng vậy: lần chạy tiếp dùng lại kết quả sàng và phần đã chạy của lượt đầy đủ trong trial.
         let interrupted = false
         let processed = 0
         for (let i = 0; i < chunk.length; i++) {
-          tried.add(chunk[i].key)
+          const key = chunk[i].key
+          if (await runFull(limit, key, amps[i])) {
+            interrupted = true
+            break
+          }
+          tried.add(key)
+          triedList = null
+          trial = {
+            ...trial,
+            screened: Object.fromEntries(Object.entries(trial.screened).filter(([k]) => k !== key)),
+            full: trial.full?.key === key ? null : trial.full,
+          }
           processed++
-          const placed = amps[i]
-          if (placed === null) continue
-          let layout: Layout | null = null
-          for (const result of screened[i]) if (valid(result) && (layout === null || result.centers.length < layout.centers.length)) layout = result
-          if (layout === null) continue
-          if (layout.centers.length < best.centers.length) {
-            best = layout
-            onBetter(best)
-          }
-          if (layout.centers.length > best.centers.length || best.centers.length <= limit) continue
-          if (expired()) {
-            tried.delete(chunk[i].key)
-            interrupted = true
-            break
-          }
-          let cut = false
-          const full = await reduceCentersAtAmps(
-            timed, pieces, board, placed, layout.centers, target, FULL_RESTARTS, FULL_ROUNDS, FULL_ITERATIONS, RUN_TIME_LIMIT_MS, tried.size,
-            () => (cut = expired()),
-          )
-          if (valid(full) && full.centers.length < best.centers.length) {
-            best = full
-            onBetter(best)
-          }
-          if (cut) {
-            tried.delete(chunk[i].key)
-            interrupted = true
-            break
-          }
         }
-        index += interrupted ? processed - 1 : processed
+        index += processed
         onProgress({ limit, candidates: candidates.length, tried: index, centers: best.centers.length, lowerBound })
         saveState(limit)
         if (interrupted) return best

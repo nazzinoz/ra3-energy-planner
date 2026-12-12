@@ -523,11 +523,22 @@ export function reduceAtAmpsSeed(seed: number, round: number, run: number): numb
   return (seed * 7_919 + round * 1_000_003 + run * 6271 + 101) | 0
 }
 
+// Tiến độ của reduceCentersAtAmps để chạy tiếp: vòng round xuất phát từ from, best là bố cục tốt nhất của các vòng trước,
+// done là kết quả các lượt đã xong của vòng round.
+export interface AtAmpsProgress {
+  round: number
+  from: PlacedCenter[]
+  best: Layout | null
+  done: { run: number; layout: Layout | null }[]
+}
+
 // Bố cục ít center nhất tìm được với amp đứng yên ở amps, xuất phát từ startCenters. Mỗi vòng giao restarts lượt cho
 // runner cùng lúc, từ bố cục tốt nhất của vòng trước. Trả về null nếu không lượt nào xếp được mọi refiner của pieces
 // với năng lượng không thấp hơn target. stop() trả về true thì không chạy các vòng còn lại; một vòng bị runner ném Expired
-// mà stop() trả về true thì bỏ vòng đó, trả về bố cục tốt nhất của các vòng trước (bản Kotlin không có tham số này;
-// sweepCenters dùng nó để không chạy lố thời gian tối đa).
+// mà stop() trả về true thì bỏ vòng đó, trả về bố cục tốt nhất của các vòng trước. Mỗi lượt xong thì onProgress nhận tiến
+// độ mới; truyền tiến độ đó vào resume thì chạy tiếp từ đó, không giao lại lượt đã xong, và ra cùng kết quả như chạy một
+// mạch. Bản Kotlin không có stop, resume và onProgress; sweepCenters dùng chúng để không chạy lố thời gian tối đa và để
+// lần chạy tiếp không làm lại phần đã chạy.
 export async function reduceCentersAtAmps(
   runner: Runner,
   pieces: Piece[],
@@ -541,25 +552,44 @@ export async function reduceCentersAtAmps(
   timeLimitMs = 15_000,
   seed = 0,
   stop: () => boolean = () => false,
+  resume: AtAmpsProgress | null = null,
+  onProgress: (progress: AtAmpsProgress) => void = () => {},
 ): Promise<Layout | null> {
-  let best: Layout | null = null
-  let startFrom = startCenters
-  for (let round = 0; round < rounds; round++) {
+  let best = resume?.best ?? null
+  let startFrom = resume?.from ?? startCenters
+  let done = resume?.done ?? []
+  for (let round = resume?.round ?? 0; round < rounds; round++) {
     if (round > 0 && stop()) break
     const from = startFrom
-    let results: (Layout | null)[]
-    try {
-      results = await Promise.all(
-        Array.from({ length: restarts }, (_, run) =>
-          runner.run('reduceAtAmpsOnce', [pieces, board, amps, from, target, iterations, timeLimitMs, reduceAtAmpsSeed(seed, round, run)]),
-        ),
-      )
-    } catch (error) {
-      if (error instanceof Expired && stop()) break
-      throw error
+    const results = [...done]
+    const missing = Array.from({ length: restarts }, (_, run) => run).filter((run) => !results.some((r) => r.run === run))
+    // Chờ mọi lượt xong hoặc bị huỷ, để không lượt nào báo tiến độ sau khi hàm đã trả về. Một lượt lỗi thật thì huỷ các
+    // lượt còn lại để lỗi tới chỗ gọi ngay.
+    const failed = new AbortController()
+    const settled = await Promise.allSettled(
+      missing.map((run) =>
+        runner
+          .run('reduceAtAmpsOnce', [pieces, board, amps, from, target, iterations, timeLimitMs, reduceAtAmpsSeed(seed, round, run)], undefined, failed.signal)
+          .then((layout) => {
+            results.push({ run, layout })
+            onProgress({ round, from, best, done: [...results] })
+          })
+          .catch((error) => {
+            if (!(error instanceof Expired)) failed.abort()
+            throw error
+          }),
+      ),
+    )
+    const failure = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected' && !(s.reason instanceof Expired))
+    if (failure !== undefined) throw failure.reason
+    if (settled.some((s) => s.status === 'rejected')) {
+      if (stop()) break
+      throw new Expired()
     }
-    for (const result of results) if (better(result, best, target)) best = result
+    for (const result of results.sort((a, b) => a.run - b.run)) if (better(result.layout, best, target)) best = result.layout
     if (best !== null) startFrom = best.centers
+    done = []
+    onProgress({ round: round + 1, from: startFrom, best, done })
   }
   return best
 }
