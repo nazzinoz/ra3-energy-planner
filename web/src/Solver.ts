@@ -12,7 +12,7 @@ import { annealLayout } from './Anneal.ts'
 import { reduceCenters } from './CenterReduce.ts'
 import { centerLowerBoundAt } from './Centers.ts'
 import { sweepCenters, type SweepState } from './CenterSweep.ts'
-import type { Emit, Exec, JobArgs, JobName, JobResult, Runner, SearchEvent, Task } from './Jobs.ts'
+import { Expired, type Emit, type Exec, type JobArgs, type JobName, type JobResult, type Runner, type SearchEvent, type Task } from './Jobs.ts'
 import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, fitToBoard, toPieces, type Input, type Layout } from './Model.ts'
 import type { SearchProgress } from './Search.ts'
 
@@ -35,7 +35,8 @@ export class Cancelled extends Error {
 
 // Giao việc qua một Exec, và cho trang tạm dừng hoặc dừng lượt chạy. Tạm dừng thì huỷ mọi việc đang chạy, tiếp tục thì
 // giao lại đúng những việc đó: mỗi việc chạy lại cùng tham số ra cùng kết quả (trừ việc dừng vì chạm giới hạn thời
-// gian), nên chỉ mất phần đã chạy dở. Dừng thì huỷ mọi việc và mọi lời gọi run đang chờ ném Cancelled.
+// gian), nên chỉ mất phần đã chạy dở. Dừng thì huỷ mọi việc và mọi lời gọi run đang chờ ném Cancelled. signal của một
+// lời gọi run bị huỷ thì chỉ việc đó bị huỷ, và lời gọi ném Expired.
 export class SolverControl implements Runner {
   readonly parallelism: number
   private readonly exec: Exec
@@ -88,19 +89,27 @@ export class SolverControl implements Runner {
     if (this.cancelled) throw new Cancelled()
   }
 
-  async run<K extends JobName>(name: K, args: JobArgs<K>, onEvent?: Emit): Promise<JobResult<K>> {
+  async run<K extends JobName>(name: K, args: JobArgs<K>, onEvent?: Emit, signal?: AbortSignal): Promise<JobResult<K>> {
     for (;;) {
       await this.ready()
+      if (signal?.aborted) throw new Expired()
       const task = this.exec(name, args, onEvent)
+      // Không trả về giá trị của cancel(): EventTarget của Node ném lại promise bị reject mà listener trả về.
+      const onAbort = () => {
+        task.cancel()
+      }
+      signal?.addEventListener('abort', onAbort)
       this.running.add(task)
       try {
         return await task.promise
       } catch (error) {
         if (this.cancelled) throw new Cancelled()
+        if (signal?.aborted) throw new Expired()
         if (this.paused) continue
         throw error
       } finally {
         this.running.delete(task)
+        signal?.removeEventListener('abort', onAbort)
       }
     }
   }

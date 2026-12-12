@@ -2,8 +2,8 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { minimizeCenters } from '../src/Centers.ts'
 import { denseCenters, reduceCenters, reduceCentersAtAmps } from '../src/CenterReduce.ts'
-import { sweepCenters } from '../src/CenterSweep.ts'
-import { localRunner, type Runner } from '../src/Jobs.ts'
+import { sweepCenters, type SweepState } from '../src/CenterSweep.ts'
+import { Expired, localRunner, type Runner } from '../src/Jobs.ts'
 import { RECTANGLE, boardFor, evaluateLayout, fits, toPieces, type Layout } from '../src/Model.ts'
 import { packZones } from '../src/ZonePack.ts'
 import { defaultInput } from './helpers.ts'
@@ -51,6 +51,36 @@ describe('sweepCenters', () => {
     const starts = log.flatMap((entry, i) => (entry.endsWith(':-1:0') ? [i] : []))
     expect(starts.length).toBeGreaterThan(0)
     for (const i of starts) expect(log[i + 1]).toMatch(new RegExp(`^${log[i].split(':')[0]}:\\d+:0$`))
+  })
+
+  // Tới hạn thì việc đang chạy bị huỷ, kể cả khi việc đó không bao giờ tự xong: lúc liệt kê, lúc sàng hay lúc chạy đầy đủ.
+  // Việc liệt kê bị huỷ thì lần chạy tiếp làm lại; cách đặt amp đang sàng hay đang chạy đầy đủ thì không tính là đã thử.
+  it.each(['enumerate', 'screen', 'full'])('hết giờ lúc %s thì dừng đúng hạn', async (stage) => {
+    const pieces = toPieces({ baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] })
+    const layout = packZones(pieces, RECTANGLE)!
+    let hung = 0
+    const hang = (signal?: AbortSignal) => {
+      hung++
+      return new Promise<never>((_, reject) => signal?.addEventListener('abort', () => reject(new Expired())))
+    }
+    const runner: Runner = {
+      parallelism: 1,
+      now: () => Date.now(),
+      run: (name, args, onEvent, signal) => {
+        if (name === 'enumerateAmpJob') return stage === 'enumerate' ? hang(signal) : localRunner.run(name, args, onEvent)
+        if (name !== 'reduceAtAmpsOnce') return localRunner.run(name, args, onEvent)
+        const screening = (args as unknown[])[5] === 1_000_000
+        return stage === 'full' && screening ? Promise.resolve(layout as never) : hang(signal)
+      },
+    }
+    const states: SweepState[] = []
+    const started = Date.now()
+    const result = await sweepCenters(runner, pieces, RECTANGLE, layout, 0, 300, { onState: (s) => states.push(s) })
+    expect(Date.now() - started).toBeLessThan(2_000)
+    expect(hung).toBeGreaterThan(0)
+    expect(result).toBe(layout)
+    expect(states.at(-1)!.tried).toEqual([])
+    if (stage === 'enumerate') expect(states.at(-1)!.enumeration!.nextJob).toBe(0)
   })
 })
 

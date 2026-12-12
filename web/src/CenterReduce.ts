@@ -7,7 +7,7 @@
 // Math.exp của V8 có thể lệch JVM ở bit cuối, nên cùng hạt mà hai bản vẫn có thể ra số center khác nhau.
 import { Mulberry32 } from './Anneal.ts'
 import { minimizeCenters } from './Centers.ts'
-import type { Runner } from './Jobs.ts'
+import { Expired, type Runner } from './Jobs.ts'
 import { BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, evaluateLayout, isOpen, type Board, type Layout, type Piece, type PlacedCenter, type PlacedPiece } from './Model.ts'
 
 const CELLS = GRID_WIDTH * GRID_HEIGHT
@@ -525,8 +525,9 @@ export function reduceAtAmpsSeed(seed: number, round: number, run: number): numb
 
 // Bố cục ít center nhất tìm được với amp đứng yên ở amps, xuất phát từ startCenters. Mỗi vòng giao restarts lượt cho
 // runner cùng lúc, từ bố cục tốt nhất của vòng trước. Trả về null nếu không lượt nào xếp được mọi refiner của pieces
-// với năng lượng không thấp hơn target. stop() trả về true thì không chạy các vòng còn lại (bản Kotlin không có tham số
-// này; sweepCenters dùng nó để không chạy lố thời gian tối đa).
+// với năng lượng không thấp hơn target. stop() trả về true thì không chạy các vòng còn lại; một vòng bị runner ném Expired
+// mà stop() trả về true thì bỏ vòng đó, trả về bố cục tốt nhất của các vòng trước (bản Kotlin không có tham số này;
+// sweepCenters dùng nó để không chạy lố thời gian tối đa).
 export async function reduceCentersAtAmps(
   runner: Runner,
   pieces: Piece[],
@@ -546,11 +547,17 @@ export async function reduceCentersAtAmps(
   for (let round = 0; round < rounds; round++) {
     if (round > 0 && stop()) break
     const from = startFrom
-    const results = await Promise.all(
-      Array.from({ length: restarts }, (_, run) =>
-        runner.run('reduceAtAmpsOnce', [pieces, board, amps, from, target, iterations, timeLimitMs, reduceAtAmpsSeed(seed, round, run)]),
-      ),
-    )
+    let results: (Layout | null)[]
+    try {
+      results = await Promise.all(
+        Array.from({ length: restarts }, (_, run) =>
+          runner.run('reduceAtAmpsOnce', [pieces, board, amps, from, target, iterations, timeLimitMs, reduceAtAmpsSeed(seed, round, run)]),
+        ),
+      )
+    } catch (error) {
+      if (error instanceof Expired && stop()) break
+      throw error
+    }
     for (const result of results) if (better(result, best, target)) best = result
     if (best !== null) startFrom = best.centers
   }

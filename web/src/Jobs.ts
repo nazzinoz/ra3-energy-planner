@@ -108,10 +108,18 @@ export interface Task<T> {
 
 export type Exec = <K extends JobName>(name: K, args: JobArgs<K>, onEvent?: Emit) => Task<JobResult<K>>
 
+// Lỗi run ném ra khi signal của việc đã bị huỷ.
+export class Expired extends Error {
+  constructor() {
+    super('Việc bị huỷ vì hết giờ')
+  }
+}
+
 export interface Runner {
   // Số việc nên giao cùng lúc để giữ mọi worker bận.
   readonly parallelism: number
-  run<K extends JobName>(name: K, args: JobArgs<K>, onEvent?: Emit): Promise<JobResult<K>>
+  // signal bị huỷ thì việc bị huỷ và run ném Expired; runner không huỷ được giữa chừng thì chạy việc tới hết.
+  run<K extends JobName>(name: K, args: JobArgs<K>, onEvent?: Emit, signal?: AbortSignal): Promise<JobResult<K>>
   // Đồng hồ tính bằng mili giây, không tính thời gian tạm dừng.
   now(): number
 }
@@ -134,7 +142,7 @@ export const localExec: Exec = (name, args, onEvent) => {
   return { promise, cancel: () => {} }
 }
 
-// Runner chạy mọi việc tuần tự trên luồng đang gọi, không tạm dừng được.
+// Runner chạy mọi việc tuần tự trên luồng đang gọi, không tạm dừng hay huỷ được.
 export const localRunner: Runner = {
   parallelism: 1,
   run: (name, args, onEvent) => localExec(name, args, onEvent).promise,
