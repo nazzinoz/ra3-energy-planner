@@ -82,6 +82,78 @@ describe('sweepCenters', () => {
     expect(states.at(-1)!.tried).toEqual([])
     if (stage === 'enumerate') expect(states.at(-1)!.enumeration!.nextJob).toBe(0)
   })
+
+  // Hết giờ giữa lượt chạy đầy đủ, sau khi lượt sàng và 5 trên 16 lượt của vòng đầu đã xong: chạy tiếp từ trạng thái đã
+  // lưu thì không giao lại lượt nào đã xong, và tính cả hai lần thì các lượt đã giao khớp đúng với một lần chạy một mạch.
+  it('chạy tiếp không làm lại lượt đã xong', async () => {
+    const pieces = toPieces({ baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] })
+    const layout = packZones(pieces, RECTANGLE)!
+    // Mọi lượt anneal trả về ngay bố cục xuất phát; runOnce(i) trả về false thì lượt chạy đầy đủ thứ i treo tới khi bị huỷ.
+    // Đồng hồ của runner đứng yên cho tới lượt treo đầu tiên rồi nhảy qua hạn, nên kết quả không phụ thuộc tốc độ máy.
+    const sweep = async (resume: SweepState | undefined, runOnce: (fullIndex: number) => boolean) => {
+      const done: string[] = []
+      const states: SweepState[] = []
+      let fullIndex = 0
+      let clock = 0
+      const runner: Runner = {
+        parallelism: 1,
+        now: () => clock,
+        run: (name, args, onEvent, signal) => {
+          if (name !== 'reduceAtAmpsOnce') return localRunner.run(name, args, onEvent)
+          const a = args as unknown[]
+          const call = `${a[5]}:${a[7]}:${JSON.stringify(a[2])}:${JSON.stringify(a[3])}`
+          if (a[5] !== 1_000_000 && !runOnce(fullIndex++)) {
+            clock = Number.MAX_SAFE_INTEGER
+            return new Promise<never>((_, reject) => signal?.addEventListener('abort', () => reject(new Expired())))
+          }
+          done.push(call)
+          return Promise.resolve(layout as never)
+        },
+      }
+      const result = await sweepCenters(runner, pieces, RECTANGLE, layout, 0, 300, { resume, onState: (s) => states.push(s) })
+      return { result, done, states }
+    }
+
+    const whole = await sweep(undefined, () => true)
+    const first = await sweep(undefined, (i) => i < 5)
+    const saved = first.states.at(-1)!
+    expect(first.done).toHaveLength(2 + 5)
+    expect(saved.tried).toEqual([])
+    expect(saved.trial!.full!.progress.round).toBe(0)
+    expect(saved.trial!.full!.progress.done).toHaveLength(5)
+    expect(saved.trial!.screened[saved.trial!.full!.key]).toHaveLength(2)
+    const second = await sweep(saved, () => true)
+    expect(second.done.filter((call) => first.done.includes(call))).toEqual([])
+    expect([...first.done, ...second.done].sort()).toEqual([...whole.done].sort())
+    expect(second.result).toBe(layout)
+    expect(second.states.at(-1)!.tried).toEqual(whole.states.at(-1)!.tried)
+  })
+})
+
+describe('reduceCentersAtAmps', () => {
+  // Một lượt lỗi thật thì các lượt còn lại bị huỷ và lỗi tới chỗ gọi ngay, không chờ chúng tự xong.
+  it('lỗi thật thì huỷ các lượt còn lại', async () => {
+    const pieces = toPieces({ baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] })
+    const layout = packZones(pieces, RECTANGLE)!
+    const amps = layout.pieces.filter((p) => p.id === 'amp')
+    let calls = 0
+    let aborted = 0
+    const runner: Runner = {
+      parallelism: 1,
+      now: () => Date.now(),
+      run: (_name, _args, _onEvent, signal) => {
+        if (calls++ === 0) return Promise.reject(new Error('worker hỏng'))
+        return new Promise<never>((_, reject) =>
+          signal?.addEventListener('abort', () => {
+            aborted++
+            reject(new Expired())
+          }),
+        )
+      },
+    }
+    await expect(reduceCentersAtAmps(runner, pieces, RECTANGLE, amps, layout.centers, 0, 16, 3)).rejects.toThrow('worker hỏng')
+    expect(aborted).toBe(15)
+  })
 })
 
 // Các lượt chạy song song trên nhóm worker_threads; chạy tuần tự trên một luồng thì cả nhóm mất cỡ 1 tiếng rưỡi.
