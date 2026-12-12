@@ -15,7 +15,8 @@
 //
 // centerCells: center chỉ đặt được ở các ô này (centerretype). Cũng như board, cận dưới khi đó không dùng làm chứng
 // minh được. keepRefiners (đi cùng maxCenters): thay vì ít center nhất, tìm bố cục giữ được nhiều refiner nhất ở đúng ô
-// của danh sách này; objective và bound khi đó là số refiner giữ được.
+// của danh sách này; objective và bound khi đó là số refiner giữ được. onModel: gọi với mô hình đã dựng xong, ngay trước
+// khi giải (mipexport ghi mô hình ra file LP).
 package ra3.experiments
 
 import com.google.ortools.sat.BoolVar
@@ -56,6 +57,7 @@ fun fixedAmpsBound(
     board: ra3.Board? = null,
     centerCells: Set<Pair<Int, Int>>? = null,
     keepRefiners: List<PlacedPiece>? = null,
+    onModel: ((CpModel) -> Unit)? = null,
 ): FixedAmpsResult {
     require(keepRefiners == null || maxCenters != null) { "keepRefiners cần đi cùng maxCenters" }
     val refiners = pieces.filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
@@ -245,6 +247,7 @@ fun fixedAmpsBound(
         model.maximize(LinearExpr.sum(kept.toTypedArray()))
     }
 
+    onModel?.invoke(model)
     val solver = CpSolver()
     solver.parameters.maxTimeInSeconds = seconds
     solver.parameters.numWorkers = workers

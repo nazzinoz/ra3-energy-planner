@@ -10,6 +10,7 @@
 //   .\gradlew.bat experiment --args="placebuild <cấu hình> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="ampstart <cấu hình> <mốc> <vòng lặp> <file bố cục> [line=<dòng>] [drop=<số center>] [dense] [s=<số seed>] [r=<lượt>] [k=<vòng>] [out=<file>]"
 //   .\gradlew.bat experiment --args="centerretype <cấu hình> <số center> <giây mỗi bố cục> [grow=<bước>] [keep] [out=<file>] <file .jsonl>..."
+//   .\gradlew.bat experiment --args="mipexport <cấu hình> <số center> <giây> <file .jsonl> [line=<dòng>] [w=<luồng>] out=<file .lp>"
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
@@ -96,6 +97,7 @@ fun main(args: Array<String>) {
         "placebuild" -> placeBuildMain(args.drop(1))
         "ampstart" -> ampStartMain(args.drop(1))
         "centerretype" -> centerRetypeMain(args.drop(1))
+        "mipexport" -> mipExportMain(args.drop(1))
         "centersweep" -> centerSweepMain(args.drop(1))
         "sweeprank" -> sweepRankMain()
         "sweepprofile" -> sweepProfileMain(args.drop(1))
@@ -587,6 +589,36 @@ private fun centerRetypeMain(args: List<String>) {
                 "],\"centers\":[" + built.centers.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"type\":${it.type}}" } + "]}}\n")
         }
     }
+}
+
+// mipexport <cấu hình> <số center> <giây> <file .jsonl> [line=<dòng>] [w=<luồng>] out=<file .lp>: dựng mô hình của
+// placebuild (fixedAmpsBound có board, ít center nhất, không quá <số center>) với amp ở đúng chỗ của bố cục dòng line,
+// ghi mô hình ra file LP cho solver MIP khác (MipExport.kt), rồi giải bằng CP-SAT với w luồng để so thời gian.
+private fun mipExportMain(args: List<String>) {
+    val parsed = inputSpec(args[0])
+    val maxCenters = args[1].toInt()
+    val seconds = args[2].toDouble()
+    val file = java.io.File(args[3])
+    fun opt(name: String) = args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")
+    val line = opt("line")?.toInt() ?: 1
+    val workers = opt("w")?.toInt() ?: Runtime.getRuntime().availableProcessors()
+    val out = java.io.File(opt("out")!!)
+    val problem = sweepProblem(args[0])
+    val board = boardFor(parsed.input.baseLevel)
+    val text = file.readLines().filter { it.isNotBlank() }[line - 1]
+    val layout = ra3.parseLayout(compactJson.parseToJsonElement(text).jsonObject["layout"]!!)
+    val amps = layout.pieces.filter { ra3.BUILDING_BY_ID.getValue(it.id).kind == Kind.AMP }.map { p ->
+        PlacedAmp(p.x, p.y, problem.ampPieces.first { it.id == p.id && it.level == p.level })
+    }
+    val result = fixedAmpsBound(problem.pieces, amps, seconds, workers = workers, maxCenters = maxCenters,
+        zoneCapacity = problem.capacity, minGain = problem.minGain, fullTwo = problem.cover.fullTwo,
+        fullThree = problem.cover.fullThree, board = board) { model ->
+        val proto = model.model()
+        out.writeText(cpModelToLp(proto))
+        println("đã ghi ${out.path}: ${proto.variablesCount} biến, ${proto.constraintsCount} ràng buộc")
+    }
+    println("CP-SAT $workers luồng: ${result.status}, ${result.objective.toInt()} center, cận dưới ${result.bound.toInt()}, " +
+        "%.1fs".format(result.seconds))
 }
 
 // placesweep <cấu hình> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>...: đặt một cách
