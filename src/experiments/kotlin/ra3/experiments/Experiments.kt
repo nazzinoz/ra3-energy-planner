@@ -9,7 +9,7 @@
 //   .\gradlew.bat experiment --args="placesweep <cấu hình> <mốc> <vòng lặp> [s=<số seed>] [stop=<số center>] [all] [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="placebuild <cấu hình> <số center> <giây mỗi chỗ> [top=<số chỗ>] <id:x:y>..."
 //   .\gradlew.bat experiment --args="ampstart <cấu hình> <mốc> <vòng lặp> <file bố cục> [line=<dòng>] [drop=<số center>] [dense] [s=<số seed>] [r=<lượt>] [k=<vòng>] [out=<file>]"
-//   .\gradlew.bat experiment --args="centerretype <cấu hình> <số center> <giây mỗi bố cục> [grow=<bước>] [out=<file>] <file .jsonl>..."
+//   .\gradlew.bat experiment --args="centerretype <cấu hình> <số center> <giây mỗi bố cục> [grow=<bước>] [keep] [out=<file>] <file .jsonl>..."
 //   .\gradlew.bat experiment --args="sweeprank"
 //   .\gradlew.bat experiment --args="sweepprofile <cấu hình> <số center> <số cách> [bước]"
 //
@@ -527,13 +527,15 @@ private fun ampStartMain(args: List<String>) {
     }
 }
 
-// centerretype <cấu hình> <số center> <giây mỗi bố cục> [grow=<bước>] [out=<file>] <file .jsonl>...: với mỗi bố cục trong các file
+// centerretype <cấu hình> <số center> <giây mỗi bố cục> [grow=<bước>] [keep] [out=<file>] <file .jsonl>...: với mỗi bố cục trong các file
 // .jsonl (mỗi dòng có "layout", như file ampstart, placebuild ghi), giữ amp ở nguyên chỗ và chỉ cho đặt center ở các ô
 // bố cục đó đang đặt center, rồi dựng lại bằng mô hình của placebuild (fixedAmpsBound có board) với không quá <số
 // center>: CP-SAT chọn ô nào giữ center, loại center và chỗ đặt refiner. Xem từ một bố cục anneal tìm được, chỉ chọn lại
 // loại center và refiner thì có bớt được center không. INFEASIBLE nghĩa là trong mô hình đó, giữ các ô ấy thì không bớt
 // được. grow=: cho đặt center thêm ở các ô cách ô center của bố cục không quá chừng ấy bước đi ngang dọc, để biết phải
-// dời center xa tới đâu mới bớt được. Chỉ chạy được khi mọi refiner nằm trong bài toán của placebuild (không có refiner đặt sau). out=: mỗi bố cục qua
+// dời center xa tới đâu mới bớt được. Bố cục dựng được thì in các ô center bỏ, thêm, số center đổi loại và số refiner
+// khác chỗ (cùng ô, cùng loại refiner thì tính là trùng). keep: trong các bố cục không quá <số center>, tìm bố cục giữ
+// được nhiều refiner nhất ở đúng ô cũ, in số giữ được và cận trên của số đó. Chỉ chạy được khi mọi refiner nằm trong bài toán của placebuild (không có refiner đặt sau). out=: mỗi bố cục qua
 // evaluateLayout ghi thêm một dòng {"source":..., "line":..., "layout":...} vào file này.
 private fun centerRetypeMain(args: List<String>) {
     val parsed = inputSpec(args[0])
@@ -541,7 +543,8 @@ private fun centerRetypeMain(args: List<String>) {
     val seconds = args[2].toDouble()
     val outFile = args.firstOrNull { it.startsWith("out=") }?.substringAfter("=")?.let { java.io.File(it) }
     val grow = args.firstOrNull { it.startsWith("grow=") }?.substringAfter("=")?.toInt() ?: 0
-    val files = args.drop(3).filter { !it.startsWith("out=") && !it.startsWith("grow=") }.map { java.io.File(it) }
+    val keep = "keep" in args
+    val files = args.drop(3).filter { !it.startsWith("out=") && !it.startsWith("grow=") && it != "keep" }.map { java.io.File(it) }
     val problem = sweepProblem(args[0])
     val target = problem.cover.energy
     val refinerCount = toPieces(parsed.input).count { it.kind == Kind.REFINER }
@@ -560,16 +563,24 @@ private fun centerRetypeMain(args: List<String>) {
             }
             val result = fixedAmpsBound(problem.pieces, amps, seconds, workers = Runtime.getRuntime().availableProcessors(),
                 maxCenters = maxCenters, zoneCapacity = problem.capacity, minGain = problem.minGain,
-                fullTwo = problem.cover.fullTwo, fullThree = problem.cover.fullThree, board = board, centerCells = cells)
+                fullTwo = problem.cover.fullTwo, fullThree = problem.cover.fullThree, board = board, centerCells = cells,
+                keepRefiners = if (keep) layout.pieces.filter { ra3.BUILDING_BY_ID.getValue(it.id).kind != Kind.AMP } else null)
             val built = result.layout?.takeIf { val e = evaluateLayout(it); e.inactive == 0 && e.energy >= target - 1e-6 && it.fits(board) }
             println("${file.name} dòng ${index + 1}: bố cục ${layout.centers.size} center, ${result.status}, " +
                 "${built?.centers?.size?.let { "ra $it center" } ?: if (result.layout != null) "bố cục không qua evaluateLayout" else "x"}, " +
+                (if (keep && result.layout != null) "giữ ${result.objective.toInt()} refiner, cận trên ${result.bound.toInt()}, " else "") +
                 "%.1fs".format(result.seconds))
             if (built == null) continue
             val kept = built.centers.mapTo(HashSet()) { it.x to it.y }
             println("  bỏ ô ${original.filter { it !in kept }.joinToString(" ") { "${it.first}:${it.second}" }}, " +
                 "thêm ô ${kept.filter { it !in original }.joinToString(" ") { "${it.first}:${it.second}" }}, " +
                 "đổi loại ${built.centers.count { c -> layout.centers.any { it.x == c.x && it.y == c.y && it.type != c.type } }} center")
+            fun refiners(l: Layout) = l.pieces.filter { ra3.BUILDING_BY_ID.getValue(it.id).kind != Kind.AMP }
+                .mapTo(HashSet()) { "${it.x}:${it.y}:${it.id}" }
+            val before = refiners(layout)
+            val after = refiners(built)
+            println("  refiner khác chỗ: ${(before - after).size}/${before.size}, " +
+                "ô refiner mới: ${(after - before).joinToString(" ")}")
             layoutToText(built).forEach { println("  $it") }
             outFile?.appendText("{\"source\":\"${file.name}\",\"line\":${index + 1},\"layout\":{\"pieces\":[" +
                 built.pieces.joinToString(",") { "{\"x\":${it.x},\"y\":${it.y},\"id\":\"${it.id}\",\"level\":${it.level}}" } +
