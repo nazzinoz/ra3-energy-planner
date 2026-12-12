@@ -14,7 +14,8 @@
 // trên mặt phẳng vô hạn, nên cận dưới nó báo ra không dùng làm chứng minh được.
 //
 // centerCells: center chỉ đặt được ở các ô này (centerretype). Cũng như board, cận dưới khi đó không dùng làm chứng
-// minh được.
+// minh được. keepRefiners (đi cùng maxCenters): thay vì ít center nhất, tìm bố cục giữ được nhiều refiner nhất ở đúng ô
+// của danh sách này; objective và bound khi đó là số refiner giữ được.
 package ra3.experiments
 
 import com.google.ortools.sat.BoolVar
@@ -54,7 +55,9 @@ fun fixedAmpsBound(
     fullThree: Int = 0,
     board: ra3.Board? = null,
     centerCells: Set<Pair<Int, Int>>? = null,
+    keepRefiners: List<PlacedPiece>? = null,
 ): FixedAmpsResult {
+    require(keepRefiners == null || maxCenters != null) { "keepRefiners cần đi cùng maxCenters" }
     val refiners = pieces.filter { it.kind == Kind.REFINER }.groupBy { it.id to it.level }.values.map { it[0] to it.size }
     if (minGain == null) {
         require((amps.map { it.piece } + freeAmps.map { it.piece }).map { it.value }.distinct().size == 1) { "mọi amp phải cùng hệ số" }
@@ -231,7 +234,16 @@ fun fixedAmpsBound(
 
     val total = LinearExpr.sum(cen.flatMap { it.values }.toTypedArray())
     if (maxCenters != null) model.addLessOrEqual(total, maxCenters.toLong())
-    model.minimize(total)
+    if (keepRefiners == null) {
+        model.minimize(total)
+    } else {
+        // Giữ được càng nhiều refiner ở đúng ô cũ (cùng loại, cùng cấp) càng tốt; số center chỉ bị chặn bởi maxCenters.
+        val kept = keepRefiners.mapNotNull { p ->
+            val k = refiners.indexOfFirst { it.first.id == p.id && it.first.level == p.level }
+            if (k < 0) null else r[k][p.x to p.y]
+        }
+        model.maximize(LinearExpr.sum(kept.toTypedArray()))
+    }
 
     val solver = CpSolver()
     solver.parameters.maxTimeInSeconds = seconds
