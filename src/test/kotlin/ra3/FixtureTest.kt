@@ -4,12 +4,14 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -40,7 +42,37 @@ class FixtureTest {
             assertEquals(case["stage"]!!.jsonPrimitive.int, input.stage, note)
             assertEquals(case.string("inputKey"), inputKey(input), note)
             assertEquals(case.string("resultKey"), resultKey(input), note)
-            assertEquals(case["errors"]!!.jsonArray.map { it.jsonPrimitive.content }, validateInput(input), note)
+            assertEquals(case["errors"]!!.jsonArray.toList(), validateInput(input).map(::errorJson), note)
+        }
+    }
+
+    // Mã lỗi theo đúng hình dạng InputError của Model.ts.
+    private fun errorJson(error: InputError): JsonObject = buildJsonObject {
+        when (error) {
+            is InputError.StageRequired -> {
+                put("code", "stage-required")
+                put("baseLevel", error.baseLevel)
+                put("requiredStage", error.requiredStage)
+            }
+            is InputError.Locked -> {
+                put("code", "locked")
+                put("building", error.building)
+                error.requiredBaseLevel?.let { put("requiredBaseLevel", it) }
+                error.requiredStage?.let { put("requiredStage", it) }
+            }
+            is InputError.OverLimit -> {
+                put("code", "over-limit")
+                put("building", error.building)
+                put("total", error.total)
+                put("limit", error.limit)
+                put("baseLevel", error.baseLevel)
+            }
+            is InputError.OverMaxLevel -> {
+                put("code", "over-max-level")
+                put("building", error.building)
+                put("baseLevel", error.baseLevel)
+                put("maxLevel", error.maxLevel)
+            }
         }
     }
 

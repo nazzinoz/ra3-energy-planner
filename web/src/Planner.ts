@@ -4,6 +4,7 @@
 import { signal } from '@preact/signals'
 import { centerLowerBoundAt } from './Centers.ts'
 import type { SweepState } from './CenterSweep.ts'
+import { UserError } from './Errors.ts'
 import type { Exec } from './Jobs.ts'
 import { parseInput, parseLayout } from './JsonCodec.ts'
 import {
@@ -132,6 +133,13 @@ export function samePieces(layout: Layout, input: Input): boolean {
   return ofLayout.length === ofInput.length && ofLayout.every((x, i) => x === ofInput[i])
 }
 
+// Bố cục có hai công trình hay center nằm chung một ô. evaluateLayout vẫn tính từng công trình chồng lên nhau, nên bố cục
+// từ ngoài vào (nhập file, link chia sẻ, bố cục mồi) phải qua bước kiểm tra này.
+export function hasOverlap(layout: Layout): boolean {
+  const cells = [...layout.pieces, ...layout.centers].map((c) => `${c.x},${c.y}`)
+  return new Set(cells).size !== cells.length
+}
+
 function parseLayoutOrNull(element: unknown): Layout | null {
   try {
     return parseLayout(element)
@@ -205,6 +213,26 @@ export function mergeResult(previous: SavedResult | null, run: RunState, now: Da
   }
 }
 
+// Bố cục mở từ link chia sẻ so với kết quả đã lưu của cùng cấu hình: new khi chưa có kết quả; better khi năng lượng cao
+// hơn, hoặc cùng năng lượng mà ít center hơn; same khi cùng năng lượng và cùng số center; còn lại là worse.
+export type SharedVerdict = 'new' | 'better' | 'same' | 'worse'
+
+// Năng lượng làm tròn như khi ghi kết quả, để so cùng sai số với mergeResult.
+export function sharedVerdict(previous: SavedResult | null, energy: number, centers: number): SharedVerdict {
+  if (previous === null) return 'new'
+  const rounded = round6(energy)
+  if (Math.abs(rounded - previous.energy) >= EPS) return rounded > previous.energy ? 'better' : 'worse'
+  return centers < previous.centers ? 'better' : centers === previous.centers ? 'same' : 'worse'
+}
+
+// Cận trên chỉ phụ thuộc cấu hình, không phụ thuộc bố cục, nên kết quả đã lưu có cận thấp hơn thì lượt nhập hay lưu bố
+// cục chia sẻ giữ lại cận đó.
+function keepSavedBound(state: RunState, previous: SavedResult | null) {
+  if (previous === null || previous.upperBound >= state.upperBound - EPS) return
+  state.upperBound = previous.upperBound
+  state.upperBoundSource = previous.upperBoundSource
+}
+
 const byLevelThenKey = (a: SavedResult, b: SavedResult) => a.baseLevel - b.baseLevel || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
 export class Planner {
@@ -238,8 +266,9 @@ export class Planner {
   // Cấu hình không hợp lệ hoặc bố cục mồi không khớp bộ công trình thì ném lỗi, lượt đang chạy vẫn chạy tiếp.
   async start(input: Input, sweepTimeLimitMs: number, seedLayout: Layout | null = null) {
     const errors = validateInput(input)
-    if (errors.length > 0) throw new Error(errors.join('; '))
-    if (seedLayout !== null && !samePieces(seedLayout, input)) throw new Error('Bố cục mồi không có đúng bộ công trình của cấu hình')
+    if (errors.length > 0) throw new UserError('input-invalid', { errors })
+    if (seedLayout !== null && !samePieces(seedLayout, input)) throw new UserError('seed-pieces-mismatch')
+    if (seedLayout !== null && hasOverlap(seedLayout)) throw new UserError('layout-overlap')
     await this.stop()
     const key = resultKey(input)
     const saved = (await this.storage.read<SavedResult>('result', key)) ?? null
@@ -321,7 +350,7 @@ export class Planner {
 
   // Nhập một kết quả hoặc một mảng kết quả cùng dạng file xuất ra. Chỉ tin cấu hình và bố cục: năng lượng và khoá tính
   // lại, cờ proven chỉ giữ khi năng lượng ghi trong file khớp năng lượng tính lại. Bỏ qua kết quả có cấu hình không hợp
-  // lệ hay bố cục không nằm gọn trên bản đồ, không khớp bộ công trình hoặc có refiner tắt.
+  // lệ hay bố cục không nằm gọn trên bản đồ, có hai thứ chung một ô, không khớp bộ công trình hoặc có refiner tắt.
   async importResults(text: string): Promise<{ imported: number; skipped: number }> {
     const json: unknown = JSON.parse(text)
     let imported = 0
@@ -337,6 +366,7 @@ export class Planner {
         validateInput(input).length > 0 ||
         !samePieces(layout, input) ||
         !fits(layout, boardFor(input.baseLevel)) ||
+        hasOverlap(layout) ||
         evaluation.inactive > 0
       ) {
         skipped++
@@ -354,7 +384,9 @@ export class Planner {
         if (typeof item.upperBound === 'number') state.upperBound = item.upperBound
         if (typeof item.upperBoundSource === 'string') state.upperBoundSource = item.upperBoundSource
       }
-      const merged = mergeResult((await this.storage.read<SavedResult>('result', state.key)) ?? null, state)
+      const previous = (await this.storage.read<SavedResult>('result', state.key)) ?? null
+      keepSavedBound(state, previous)
+      const merged = mergeResult(previous, state)
       if (merged !== null) await this.writeResult(merged)
       imported++
     }
@@ -366,16 +398,56 @@ export class Planner {
   async saveLayout(key: string, layout: Layout): Promise<SavedResult> {
     const task = this.queue.then(async () => {
       const previous = await this.storage.read<SavedResult>('result', key)
-      if (previous === undefined) throw new Error('Không còn kết quả đã lưu cho cấu hình này')
+      if (previous === undefined) throw new UserError('saved-result-missing')
       const input = parseInput({ baseLevel: previous.baseLevel, buildings: previous.buildings })
       const evaluation = evaluateLayout(layout)
-      if (!samePieces(layout, input) || !fits(layout, boardFor(previous.baseLevel))) throw new Error('Bố cục có ô nằm ngoài chỗ đặt được')
+      if (!samePieces(layout, input) || !fits(layout, boardFor(previous.baseLevel))) throw new UserError('layout-outside-board')
       if (evaluation.inactive > 0 || Math.abs(evaluation.energy - previous.energy) > 1e-6 || layout.centers.length !== previous.centers) {
-        throw new Error('Bố cục không còn cùng năng lượng và số center với kết quả đã lưu')
+        throw new UserError('layout-changed')
       }
       const result: SavedResult = { ...previous, layout, layoutText: layoutToText(layout), updatedAt: new Date().toISOString() }
       await this.writeResult(result)
       return result
+    })
+    this.queue = task.then(
+      () => undefined,
+      (error: unknown) => {
+        if (error instanceof StorageFull) this.storageFull.value = error.need
+      },
+    )
+    return task
+  }
+
+  // Lưu bố cục mở từ link chia sẻ, giống nhập một kết quả từ file: năng lượng tính lại, không mang cờ proven. Bố cục new
+  // hay better (xem sharedVerdict) thì ghi qua mergeResult; same thì thay bố cục và giữ các trường khác như saveLayout;
+  // worse thì từ chối, không ghi gì.
+  async saveShared(input: Input, layout: Layout): Promise<SavedResult> {
+    const task = this.queue.then(async () => {
+      const errors = validateInput(input)
+      if (errors.length > 0) throw new UserError('input-invalid', { errors })
+      if (!samePieces(layout, input) || !fits(layout, boardFor(input.baseLevel))) throw new UserError('layout-outside-board')
+      if (hasOverlap(layout)) throw new UserError('layout-overlap')
+      const evaluation = evaluateLayout(layout)
+      if (evaluation.inactive > 0) throw new UserError('layout-inactive')
+      const previous = (await this.storage.read<SavedResult>('result', resultKey(input))) ?? null
+      const verdict = sharedVerdict(previous, evaluation.energy, layout.centers.length)
+      if (verdict === 'worse') throw new UserError('share-saved-better')
+      if (verdict === 'same') {
+        const result: SavedResult = { ...previous!, layout, layoutText: layoutToText(layout), updatedAt: new Date().toISOString() }
+        await this.writeResult(result)
+        return result
+      }
+      // Năng lượng làm tròn như sharedVerdict, để mergeResult không xét khác với sharedVerdict.
+      const state: RunState = {
+        ...newRunState(input, null),
+        status: 'done',
+        best: { energy: round6(evaluation.energy), layout, source: 'share', evaluation },
+      }
+      keepSavedBound(state, previous)
+      const merged = mergeResult(previous, state)
+      if (merged === null) throw new UserError('share-saved-better')
+      await this.writeResult(merged)
+      return merged
     })
     this.queue = task.then(
       () => undefined,

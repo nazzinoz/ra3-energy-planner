@@ -176,24 +176,35 @@ class InvalidInputException(message: String) : Exception(message)
 // Lỗi khiến cấu hình không đặt được trong game: màn RA thấp hơn màn bắt buộc của cấp căn cứ, công trình chưa
 // mở bán, tổng số lượng một loại vượt giới hạn đặt, hoặc cấp vượt cấp tối đa của căn cứ. Danh sách rỗng là hợp
 // lệ. Màn RA sai thì chỉ báo lỗi đó, vì điều kiện mở bán tính theo màn. normalizeInput không gọi hàm này, vì
-// test cần cả cấu hình vượt giới hạn.
-fun validateInput(input: Input): List<String> {
+// test cần cả cấu hình vượt giới hạn. Lỗi là mã lỗi kèm số liệu, trang dịch ra câu theo ngôn ngữ đang chọn.
+sealed interface InputError {
+    // Cấp căn cứ cần đã qua màn requiredStage.
+    data class StageRequired(val baseLevel: Int, val requiredStage: Int) : InputError
+
+    // Công trình chưa mở bán: mở khi căn cứ tới cấp requiredBaseLevel, hoặc khi qua màn requiredStage.
+    data class Locked(val building: String, val requiredBaseLevel: Int?, val requiredStage: Int?) : InputError
+
+    data class OverLimit(val building: String, val total: Int, val limit: Int, val baseLevel: Int) : InputError
+
+    data class OverMaxLevel(val building: String, val baseLevel: Int, val maxLevel: Int) : InputError
+}
+
+fun validateInput(input: Input): List<InputError> {
     val requiredStage = defaultStage(input.baseLevel)
-    if (input.stage < requiredStage) return listOf("Căn cứ cấp ${input.baseLevel} cần đã qua RA-$requiredStage")
+    if (input.stage < requiredStage) return listOf(InputError.StageRequired(input.baseLevel, requiredStage))
     return BUILDINGS.mapNotNull { b -> buildingError(input, b) }
 }
 
-private fun buildingError(input: Input, b: Building): String? {
+private fun buildingError(input: Input, b: Building): InputError? {
     val entries = input.buildings.filter { it.id == b.id }
     if (entries.isEmpty()) return null
     val total = entries.sumOf { it.count }
     val limit = deployLimit(b, input.baseLevel)
     val maxLevel = maxBuildingLevel(b, input.baseLevel)
     return when {
-        !isUnlocked(b, input.baseLevel, input.stage) ->
-            "${b.name} chưa mở bán (cần ${b.buy.level?.let { "căn cứ cấp $it" } ?: "qua RA-${b.buy.stage}"})"
-        total > limit -> "${b.name}: $total cái, vượt giới hạn $limit của căn cứ cấp ${input.baseLevel}"
-        entries.any { it.level > maxLevel } -> "${b.name}: căn cứ cấp ${input.baseLevel} chỉ nâng được tới cấp $maxLevel"
+        !isUnlocked(b, input.baseLevel, input.stage) -> InputError.Locked(b.id, b.buy.level, if (b.buy.level == null) b.buy.stage else null)
+        total > limit -> InputError.OverLimit(b.id, total, limit, input.baseLevel)
+        entries.any { it.level > maxLevel } -> InputError.OverMaxLevel(b.id, input.baseLevel, maxLevel)
         else -> null
     }
 }
