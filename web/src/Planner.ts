@@ -172,7 +172,7 @@ export function newRunState(input: Input, saved: SavedResult | null): RunState {
 // Kết quả cần ghi khi lượt có trạng thái run: không ghi đè kết quả đã lưu
 // có năng lượng cao hơn (trả về null), cùng năng lượng mà bố cục đã lưu không nhiều center hơn thì giữ bố cục đã lưu (bố
 // cục user tự dời, xoay hay lật không bị lượt sau thay mất), giữ cờ proven nếu kết quả đã lưu đã chứng minh cùng mức năng
-// lượng, giữ cận trên đã lưu theo boundOf.
+// lượng, giữ cận trên đã lưu theo boundOf và ghi proven khi bố cục chạm cận đó.
 export function mergeResult(previous: SavedResult | null, run: RunState, now: Date = new Date()): SavedResult | null {
   const best = run.best
   if (best === null) return null
@@ -182,9 +182,11 @@ export function mergeResult(previous: SavedResult | null, run: RunState, now: Da
   if (previousLayout !== null && !fits(previousLayout, boardFor(run.input.baseLevel))) previousLayout = null
   const sameEnergy = previousEnergy !== null && Math.abs(previousEnergy - best.energy) < EPS
   const layout = sameEnergy && previousLayout !== null && previousLayout.centers.length <= best.layout.centers.length ? previousLayout : best.layout
-  const { upperBound, upperBoundSource } = boundOf(previous, run)
-  const proven = run.proven || (previous?.proven === true && sameEnergy)
-  const provenBy = proven ? (run.provenBy ?? previous?.provenBy ?? null) : null
+  const { upperBound, upperBoundSource, fromSaved } = boundOf(previous, run)
+  // Lượt không biết cận đã lưu nên không tự dừng khi chạm nó; chạm thì ghi proven như lúc nhập hay lưu bố cục chia sẻ.
+  const reachedSaved = fromSaved && best.energy >= upperBound - EPS
+  const proven = run.proven || reachedSaved || (previous?.proven === true && sameEnergy)
+  const provenBy = proven ? (run.provenBy ?? (reachedSaved ? upperBoundSource : previous?.provenBy) ?? null) : null
   const centersLowerBound = centerLowerBoundAt(run.input, best.energy)
   const progress = run.progress ?? {}
   return {
@@ -229,16 +231,18 @@ export function sharedVerdict(previous: SavedResult | null, energy: number, cent
 
 // Cận trên chỉ phụ thuộc cấu hình, không phụ thuộc bố cục, nên cận của kết quả đã lưu thấp hơn cận của lượt thì dùng cận
 // đã lưu, trừ khi bố cục tốt nhất của lượt vượt cận đó (cận đã lưu sai).
-function boundOf(previous: SavedResult | null, run: RunState): { upperBound: number; upperBoundSource: string } {
+function boundOf(previous: SavedResult | null, run: RunState): { upperBound: number; upperBoundSource: string; fromSaved: boolean } {
   if (previous !== null && run.best !== null && previous.upperBound < run.upperBound - EPS && previous.upperBound >= run.best.energy - EPS) {
-    return { upperBound: previous.upperBound, upperBoundSource: previous.upperBoundSource }
+    return { upperBound: previous.upperBound, upperBoundSource: previous.upperBoundSource, fromSaved: true }
   }
-  return { upperBound: run.upperBound, upperBoundSource: run.upperBoundSource }
+  return { upperBound: run.upperBound, upperBoundSource: run.upperBoundSource, fromSaved: false }
 }
 
 // Lượt nhập hay lưu bố cục chia sẻ lấy cận theo boundOf; bố cục chạm cận đó thì ghi proven, provenBy là nguồn của cận.
 function keepSavedBound(state: RunState, previous: SavedResult | null) {
-  Object.assign(state, boundOf(previous, state))
+  const { upperBound, upperBoundSource } = boundOf(previous, state)
+  state.upperBound = upperBound
+  state.upperBoundSource = upperBoundSource
   if (state.proven || state.best === null || state.best.energy < state.upperBound - EPS) return
   state.proven = true
   state.provenBy = state.upperBoundSource
@@ -246,7 +250,7 @@ function keepSavedBound(state: RunState, previous: SavedResult | null) {
 
 // Kết quả đã lưu có hai thứ chung một ô (ghi từ trước khi có hasOverlap) thì năng lượng ghi trong đó không đáng tin, coi
 // như chưa có kết quả.
-function trusted(saved: SavedResult | undefined): SavedResult | null {
+export function trusted(saved: SavedResult | undefined): SavedResult | null {
   if (saved === undefined) return null
   const layout = parseLayoutOrNull(saved.layout)
   return layout !== null && hasOverlap(layout) ? null : saved

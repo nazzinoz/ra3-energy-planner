@@ -89,6 +89,13 @@ describe('mergeResult', () => {
     expect(wrong.upperBound).toBeCloseTo(saved.ceiling, 6)
     expect(wrong.upperBoundSource).toBe('ceiling')
   })
+
+  it('lượt chưa proven mà chạm cận trên đã lưu thì ghi proven, provenBy là nguồn của cận', () => {
+    const unproven = { ...saved, proven: false, provenBy: null, upperBound: 1672, upperBoundSource: 'zone-capacity' }
+    const merged = mergeResult(unproven, runWith(level6Layout))!
+    expect(merged.proven).toBe(true)
+    expect(merged.provenBy).toBe('zone-capacity')
+  })
 })
 
 describe('Storage', () => {
