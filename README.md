@@ -31,8 +31,9 @@ lại, kết quả của nó được lưu trước khi lượt mới bắt đ�
 
 Trang có tiếng Việt và tiếng Anh. Lần đầu mở, trang chọn ngôn ngữ theo trình duyệt; chọn lại ở menu cờ góc trên bên
 phải thì trang nhớ lựa chọn đó. Giao diện sáng hay tối thì mặc định theo hệ thống; chọn lại ở menu giao diện cạnh menu cờ thì
-trang cũng nhớ lựa chọn đó. Cạnh hai menu đó có nút chia sẻ link trang chủ và nút mở repo GitHub. Trên điện thoại, các
-nút chia sẻ mở bảng chia sẻ của máy; trên máy tính, chúng copy link.
+trang cũng nhớ lựa chọn đó. Cạnh hai menu đó có nút chia sẻ link trang chủ và nút mở repo GitHub. Nút chia sẻ
+này và nút "Chia sẻ bố cục" bên dưới mở hộp chia sẻ của hệ điều hành; nếu trình duyệt không có hộp đó, hoặc mở hộp đó
+bị lỗi, thì hai nút này copy link.
 
 Nút "Chia sẻ bố cục" tạo link chứa cấp căn cứ và bố cục đang xem, trong phần `#layout=` của URL. Trang suy ra bộ công
 trình của cấu hình từ bố cục, còn màn RA thì đặt ở màn thấp nhất mà cấu hình đó cần. Người nhận mở link thì trang điền
