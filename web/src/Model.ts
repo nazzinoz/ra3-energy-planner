@@ -100,6 +100,17 @@ export function defaultStage(baseLevel: number): number {
   return stage
 }
 
+// Màn RA thấp nhất mà cấp căn cứ và mọi công trình mở bán theo màn trong danh sách id cần. Chỉ có ở bản TS: link chia sẻ
+// và file kết quả không ghi màn RA nên trang phải suy ra.
+export function requiredStage(baseLevel: number, ids: string[]): number {
+  let stage = defaultStage(baseLevel)
+  for (const id of ids) {
+    const b = BUILDING_BY_ID.get(id)
+    if (b !== undefined && b.buy.level === undefined) stage = Math.max(stage, b.buy.stage!)
+  }
+  return stage
+}
+
 export function isUnlocked(building: Building, baseLevel: number, stage: number): boolean {
   return building.buy.level !== undefined ? baseLevel >= building.buy.level : stage >= building.buy.stage!
 }

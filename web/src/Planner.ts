@@ -16,6 +16,7 @@ import {
   evaluateLayout,
   fits,
   layoutToText,
+  requiredStage,
   resultKey,
   toPieces,
   validateInput,
@@ -376,7 +377,9 @@ export class Planner {
     let skipped = 0
     for (const raw of Array.isArray(json) ? json : [json]) {
       const item = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
-      const input = parseInput({ baseLevel: item.baseLevel, buildings: item.buildings })
+      // File kết quả không ghi màn RA, nên lấy màn thấp nhất mà cấu hình cần.
+      const parsed = parseInput({ baseLevel: item.baseLevel, buildings: item.buildings })
+      const input = { ...parsed, stage: requiredStage(parsed.baseLevel, parsed.buildings.map((b) => b.id)) }
       const layout = parseLayoutOrNull(item.layout)
       const evaluation = layout === null ? null : evaluateLayout(layout)
       if (

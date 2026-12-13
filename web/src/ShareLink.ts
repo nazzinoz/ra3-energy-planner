@@ -6,7 +6,7 @@
 // + cấp, x, y), số center (2 byte), mỗi center 3 byte (loại, x, y). Toạ độ phải nằm trong lưới, nên chỉ chia sẻ được bố
 // cục nằm gọn trên bản đồ.
 import { UserError } from './Errors.ts'
-import { BUILDINGS, BUILDING_BY_ID, GRID_HEIGHT, GRID_WIDTH, defaultStage, normalizeInput, type Input, type Layout } from './Model.ts'
+import { BUILDINGS, GRID_HEIGHT, GRID_WIDTH, normalizeInput, requiredStage, type Input, type Layout } from './Model.ts'
 
 const VERSION = 1
 const PREFIX = '#layout='
@@ -35,16 +35,6 @@ export function shareHash(baseLevel: number, layout: Layout): string {
   bytes.push(layout.centers.length >> 8, layout.centers.length & 255)
   for (const c of layout.centers) bytes.push(c.type, c.x, c.y)
   return PREFIX + toBase64Url(Uint8Array.from(bytes))
-}
-
-// Màn RA thấp nhất mà cấp căn cứ và mọi công trình mở bán theo màn trong bố cục cần.
-function requiredStage(baseLevel: number, layout: Layout): number {
-  let stage = defaultStage(baseLevel)
-  for (const p of layout.pieces) {
-    const b = BUILDING_BY_ID.get(p.id)!
-    if (b.buy.level === undefined) stage = Math.max(stage, b.buy.stage!)
-  }
-  return stage
 }
 
 // null khi hash không phải link chia sẻ bố cục; hash đúng tiền tố mà hỏng thì ném UserError share-link-invalid. Chưa kiểm
@@ -87,7 +77,7 @@ export function parseShareHash(hash: string): SharedLayout | null {
   if (at !== bytes.length) throw invalid
   const input = normalizeInput(
     baseLevel,
-    requiredStage(baseLevel, layout),
+    requiredStage(baseLevel, layout.pieces.map((p) => p.id)),
     layout.pieces.map((p) => ({ id: p.id, count: 1, level: p.level })),
   )
   return { input, layout }

@@ -160,6 +160,17 @@ describe('Planner.importResults', () => {
     expect(planner.results.value[0].upperBoundSource).toBe('zone-capacity')
   })
 
+  it('nhập được kết quả cấp 6 đã qua RA-15, dù file không ghi màn RA', async () => {
+    const input = defaultInput(6, 15)
+    const layout = sampleLayout(resultKey(input))!
+    const evaluation = evaluateLayout(layout)
+    const result = mergeResult(null, { ...newRunState(input, null), best: { energy: evaluation.energy, layout, source: 'test', evaluation } })!
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    expect(await planner.importResults(JSON.stringify(result))).toEqual({ imported: 1, skipped: 0 })
+    expect(planner.results.value[0].key).toBe(resultKey(input))
+  })
+
   it('Planner.start từ chối bố cục mồi có hai thứ chung một ô', async () => {
     const planner = new Planner(new Storage(memoryStore()), localExec, 1)
     await planner.load()
