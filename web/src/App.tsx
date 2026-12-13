@@ -31,7 +31,6 @@ import { parseLayout } from './JsonCodec.ts'
 import {
   BUILDINGS,
   BUILDING_BY_ID,
-  CENTER_LABELS,
   GRID_HEIGHT,
   GRID_WIDTH,
   boardFor,
@@ -63,18 +62,49 @@ const planner = new Planner(storage, poolExec(pool), WORKERS)
 
 const REPO_URL = 'https://github.com/nazzinoz/ra3-energy-planner'
 
-const LOOK: Record<string, { label: string; color: string }> = {
-  wood: { label: 'R-W', color: '#b7793f' },
-  stone: { label: 'R-S', color: '#84878d' },
-  iron: { label: 'R-I', color: '#4f7fa8' },
-  woodStone: { label: 'R-WS', color: '#9a7f45' },
-  stoneIron: { label: 'R-SI', color: '#4f8a83' },
-  efficient: { label: 'R-E', color: '#c9950c' },
-  amp: { label: 'Amp', color: '#8a5cc7' },
-  effAmp: { label: 'Amp+', color: '#c2410c' },
-}
 const CENTER_NAMES = ['Wood Process Center', 'Stone Process Center', 'Iron Ore Process Center']
 const CENTER_COLORS = ['#b7793f', '#84878d', '#4f7fa8']
+const AMP_COLORS: Record<string, string> = { amp: '#8a5cc7', effAmp: '#c2410c' }
+const ROMAN = ['I', 'II', 'III', 'IV', 'V']
+
+// Refiner tô các dải chéo theo màu của những loại center nó cần, theo thứ tự gỗ, đá, sắt; amp tô một màu. Giữa hai dải
+// có một đường mảnh cùng màu với viền hình (--edge), vẽ ở lớp trên. Mọi chỗ đổi màu đều chuyển dần qua khoảng 1px, vì
+// gradient xiên đổi màu đột ngột thì Chrome vẽ ra răng cưa.
+function fill(b: Building): string {
+  if (b.kind === 'amp') return AMP_COLORS[b.id]
+  const colors = b.needs.map((type) => CENTER_COLORS[type])
+  if (colors.length === 1) return colors[0]
+  const last = colors.length - 1
+  const at = (i: number) => ((i + 1) * 100) / colors.length
+  const bands = colors.map(
+    (color, i) => `${color} ${i === 0 ? '0%' : `calc(${at(i - 1)}% + .5px)`} ${i === last ? '100%' : `calc(${at(i)}% - .5px)`}`,
+  )
+  const lines = colors
+    .slice(0, last)
+    .map((_, i) => `transparent calc(${at(i)}% - 1px), var(--edge) calc(${at(i)}% - .25px) calc(${at(i)}% + .25px), transparent calc(${at(i)}% + 1px)`)
+  return `linear-gradient(65deg, ${lines.join(', ')}), linear-gradient(65deg, ${bands.join(', ')})`
+}
+
+// Hình của công trình: refiner vuông, amp mũi tên, kèm nhãn cấp bằng số La Mã khi có level. Mũi tên vẽ bằng SVG để có
+// viền như các hình khác.
+function Shape({ b, level }: { b: Building; level?: number }) {
+  return (
+    <>
+      {b.kind === 'amp' ? (
+        <span class="shape amp">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polygon points="50,0 100,48 74,48 74,100 26,100 26,48 0,48" fill={fill(b)} />
+          </svg>
+        </span>
+      ) : (
+        <span class="shape refiner" style={{ background: fill(b) }} />
+      )}
+      {level !== undefined && <span class="lv">{ROMAN[level - 1]}</span>}
+    </>
+  )
+}
+
+const CenterShape = ({ type }: { type: number }) => <span class="shape center" style={{ background: CENTER_COLORS[type] }} />
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toLocaleString(locale())
 
@@ -473,7 +503,9 @@ function ConfigPanel() {
               return (
                 <tr>
                   <td class={locked}>
-                    <span class="swatch" style={{ background: LOOK[b.id].color }} />
+                    <span class="swatch">
+                      <Shape b={b} />
+                    </span>
                     {b.name}
                   </td>
                   <td class={locked}>{b.buy.level !== undefined ? text.unlockAtBase(b.buy.level) : text.unlockAtStage(b.buy.stage!)}</td>
@@ -639,8 +671,8 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
       const classes = ['cell', open ? '' : center || piece ? 'bad' : empty, lit ? 'hl' : '']
       if (center) {
         cells.push(
-          <div class={[...classes, 'center'].join(' ')} style={{ background: CENTER_COLORS[center.type] }} title={CENTER_NAMES[center.type]}>
-            {CENTER_LABELS[center.type]}
+          <div class={[...classes, 'center'].join(' ')} title={CENTER_NAMES[center.type]}>
+            <CenterShape type={center.type} />
           </div>,
         )
       } else if (piece) {
@@ -650,13 +682,11 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
           cells.push(
             <div
               class={[...classes, 'piece', 'amp'].join(' ')}
-              style={{ background: LOOK[b.id].color }}
               title={text.ampTitle(b.name, piece.level, value, b.radius)}
               onMouseEnter={() => (hover.value = { x, y, radius: b.radius })}
               onMouseLeave={() => (hover.value = null)}
             >
-              {LOOK[b.id].label}
-              <span>x{value}</span>
+              <Shape b={b} level={piece.level} />
             </div>,
           )
         } else {
@@ -664,11 +694,9 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
           cells.push(
             <div
               class={[...classes, 'piece'].join(' ')}
-              style={{ background: LOOK[b.id].color }}
               title={text.refinerTitle(b.name, piece.level, value, d.factor, fmt(d.energy), d.active)}
             >
-              {LOOK[b.id].label}
-              <span>{fmt(d.energy)}</span>
+              <Shape b={b} level={piece.level} />
             </div>,
           )
         }
@@ -692,23 +720,51 @@ function Legend() {
   const text = t()
   return (
     <div class="legend">
-      {CENTER_NAMES.map((name, type) => (
+      <span class="legend-label">Center</span>
+      <div class="legend-items">
+        {text.centerShort.map((name, type) => (
+          <span>
+            <span class="swatch">
+              <CenterShape type={type} />
+            </span>
+            {name}
+          </span>
+        ))}
+      </div>
+      <span class="legend-label">Refiner</span>
+      <div class="legend-items">
+        {BUILDINGS.filter((b) => b.kind === 'refiner').map((b) => (
+          <span>
+            <span class="swatch">
+              <Shape b={b} />
+            </span>
+            {b.needs.length === CENTER_NAMES.length ? text.efficientShort : b.needs.map((type) => text.centerShort[type]).join('-')}
+          </span>
+        ))}
+      </div>
+      <span class="legend-label">Amp</span>
+      <div class="legend-items">
+        {BUILDINGS.filter((b) => b.kind === 'amp').map((b) => (
+          <span>
+            <span class="swatch">
+              <Shape b={b} />
+            </span>
+            {text.legendAmp(b.name, b.radius)}
+          </span>
+        ))}
+      </div>
+      <span />
+      <div class="legend-items">
         <span>
-          <span class="swatch" style={{ background: CENTER_COLORS[type], borderRadius: '50%' }} />
-          {CENTER_LABELS[type]}: {name}
+          <span class="lv-sample">II</span>
+          {text.legendLevel}
         </span>
-      ))}
-      {BUILDINGS.map((b) => (
         <span>
-          <span class="swatch" style={{ background: LOOK[b.id].color }} />
-          {LOOK[b.id].label}: {b.name}
+          <span class="swatch blocked" />
+          {text.legendBlocked}
         </span>
-      ))}
-      <span>{text.legendHover}</span>
-      <span>
-        <span class="swatch blocked" />
-        {text.legendBlocked}
-      </span>
+        <span>{text.legendHover}</span>
+      </div>
     </div>
   )
 }
