@@ -29,7 +29,7 @@ import {
   type Input,
   type Layout,
 } from './Model.ts'
-import { hasOverlap, Planner, sampleLayouts, sharedVerdict, type RunState, type SavedResult } from './Planner.ts'
+import { hasOverlap, Planner, sampleLayouts, sharedVerdict, trusted, type RunState, type SavedResult } from './Planner.ts'
 import { parseShareHash, shareHash } from './ShareLink.ts'
 import { STORAGE_LIMIT_BYTES, Storage, browserStore } from './Storage.ts'
 import { flipHorizontal, flipVertical, inGrid, rotateLeft, rotateRight, translate } from './Transform.ts'
@@ -803,7 +803,8 @@ function BoardPanel() {
       />
     )
   } else if (v.kind === 'shared') {
-    const previous = planner.results.value.find((r) => r.key === resultKey(v.input)) ?? null
+    // Cùng quy tắc với saveShared: kết quả đã lưu chồng ô thì coi như chưa có.
+    const previous = trusted(planner.results.value.find((r) => r.key === resultKey(v.input)))
     const shown = draft.value ?? v.layout
     title = text.sharedTitle(v.input.baseLevel)
     stats = <SharedStats input={v.input} layout={shown} previous={previous} />
