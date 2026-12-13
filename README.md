@@ -29,9 +29,9 @@ Bấm "Tạm dừng" thì trang huỷ mọi phần việc worker đang chạy; b
 worker, và phần nào cũng chạy lại từ đầu. Bấm "Dừng" thì lượt chạy kết thúc luôn. Bấm "Chạy" lần nữa thì lượt cũ dừng
 lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
 
-Trang có tiếng Việt và tiếng Anh. Lần đầu mở, trang chọn ngôn ngữ theo trình duyệt; bấm nút ngôn ngữ cạnh tiêu đề để
-đổi, và trang nhớ lựa chọn đó. Cạnh nút ngôn ngữ còn có nút "Chia sẻ trang" để chia sẻ link trang chủ, và một link
-tới repo GitHub. Trên điện thoại, các nút chia sẻ mở bảng chia sẻ của máy; trên máy tính, chúng copy link.
+Trang có tiếng Việt và tiếng Anh. Lần đầu mở, trang chọn ngôn ngữ theo trình duyệt; chọn lại ở menu cờ góc trên bên
+phải thì trang nhớ lựa chọn đó. Cạnh menu đó có nút chia sẻ link trang chủ và nút mở repo GitHub. Trên điện thoại, các
+nút chia sẻ mở bảng chia sẻ của máy; trên máy tính, chúng copy link.
 
 Nút "Chia sẻ bố cục" tạo link chứa cấp căn cứ và bố cục đang xem, trong phần `#layout=` của URL. Trang suy ra bộ công
 trình của cấu hình từ bố cục, còn màn RA thì đặt ở màn thấp nhất mà cấu hình đó cần. Người nhận mở link thì trang điền
