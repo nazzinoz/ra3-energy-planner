@@ -769,7 +769,13 @@ function BoardPanel() {
   const v = view.value
   const run = planner.run.value
   const back = run && (
-    <button onClick={() => (view.value = { kind: 'run' })} style="margin-left:8px">
+    <button
+      onClick={() => {
+        shareLinkError.value = null
+        view.value = { kind: 'run' }
+      }}
+      style="margin-left:8px"
+    >
       {text.backToRun}
     </button>
   )
@@ -835,6 +841,11 @@ function BoardPanel() {
   }
   const shareLevel = level
   const shareable = layout !== null && fits(layout, boardFor(level)) ? layout : null
+  const layoutUrl = () => homeUrl() + shareHash(shareLevel, shareable!)
+  // Thông báo chỉ hiện khi link trong đó vẫn là link của bố cục đang xem: đổi view, đổi bản nháp hay lượt chạy ra bố cục
+  // mới thì thông báo cũ ẩn đi.
+  const notice = shareNotice.value
+  const showNotice = notice?.where === 'layout' && shareable !== null && notice.url === layoutUrl()
   return (
     <section class="panel">
       {shareLinkError.value !== null && <p class="error">{errorText(shareLinkError.value)}</p>}
@@ -844,14 +855,14 @@ function BoardPanel() {
         {shareable !== null && (
           <button
             title={text.shareLayoutTitle}
-            onClick={() => void shareUrl(homeUrl() + shareHash(shareLevel, shareable), 'layout')}
+            onClick={() => void shareUrl(layoutUrl(), 'layout')}
             style="margin-left:8px"
           >
             {text.shareLayout}
           </button>
         )}
       </h2>
-      {shareNotice.value?.where === 'layout' && (
+      {showNotice && (
         <div class="row" style="margin-bottom:6px">
           <ShareNotice where="layout" />
         </div>
