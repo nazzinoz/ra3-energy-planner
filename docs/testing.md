@@ -78,3 +78,13 @@ link chia sẻ bố cục cấp 10 rồi bấm "Lưu".
 - Chỉ chuyển sang bố cục mẫu khác rồi mở link chia sẻ thì trang mở thẳng link. Đã dời bố cục rồi mới mở link thì trang
   hỏi trước khi bỏ bản nháp.
 - Dời bản nháp ra ngoài lưới thì ô giữ nguyên cỡ, bàn cờ nở thêm hàng thêm cột, và khung bàn cờ cuộn được.
+
+Sửa cách vẽ công trình trên bàn cờ (hình, màu, viền, nhãn cấp) hay cỡ ô thì chụp thêm các ca sau ở cả theme sáng lẫn
+tối, rồi cắt một vùng của bàn cờ ra phóng to để xem.
+
+- Center tròn, refiner vuông, amp hình mũi tên. Hình nào cũng có viền 1px, cùng màu với đường chia dải trên refiner nhiều
+  màu. Mép hình và đường chia dải không nhòe, không răng cưa, và chữ nằm giữa nhãn cấp.
+- Ở một cỡ cửa sổ bất kỳ, ví dụ 1800 x 900, các đường gạch chéo trên vùng ô không đặt được công trình vẫn nối liền từ
+  ô này sang ô kia.
+- Rê chuột lên Energy Amp thì vùng của nó tô màu tím, rê lên Efficient Energy Amp thì tô màu cam đỏ, tức là theo màu
+  của amp đó. Trang thử giả lập việc rê chuột bằng cách phát sự kiện `mouseenter` trên ô amp.

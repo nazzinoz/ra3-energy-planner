@@ -292,7 +292,7 @@ const en: Strings = {
     `${building} Lv ${level}: ${value} x ${factor} = ${energy}${active ? '' : ' (inactive)'}`,
   outsideMap: 'Outside the map',
   blockedCell: 'Buildings cannot be placed here',
-  centerShort: ['Wood', 'Stone', 'Iron Ore'],
+  centerShort: ['Wood', 'Stone', 'Iron'],
   efficientShort: 'Efficient',
   legendAmp: (name, radius) => `${name} (radius ${radius})`,
   legendLevel: 'building level',

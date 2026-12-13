@@ -543,7 +543,7 @@ function ConfigPanel() {
 type View = { kind: 'run' } | { kind: 'preview' } | { kind: 'saved'; key: string } | { kind: 'shared'; input: Input; layout: Layout }
 const view = signal<View>({ kind: 'run' })
 // Amp đang rê chuột vào: tô vùng của nó.
-const hover = signal<{ x: number; y: number; radius: number } | null>(null)
+const hover = signal<{ x: number; y: number; radius: number; color: string } | null>(null)
 // Bố cục user đang dời, xoay hay lật từ kết quả hay bố cục chia sẻ đang xem, chưa lưu; null khi chưa biến hình gì.
 const draft = signal<Layout | null>(null)
 // Kết quả lần bấm "Lưu" gần nhất: đã lưu, hoặc object lỗi để câu báo lỗi đổi theo ngôn ngữ.
@@ -683,7 +683,7 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
             <div
               class={[...classes, 'piece', 'amp'].join(' ')}
               title={text.ampTitle(b.name, piece.level, value, b.radius)}
-              onMouseEnter={() => (hover.value = { x, y, radius: b.radius })}
+              onMouseEnter={() => (hover.value = { x, y, radius: b.radius, color: fill(b) })}
               onMouseLeave={() => (hover.value = null)}
             >
               <Shape b={b} level={piece.level} />
@@ -710,7 +710,7 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
     }
   }
   return (
-    <div class="board" style={{ '--cols': maxX - minX + 1 }}>
+    <div class="board" style={{ '--cols': maxX - minX + 1, '--zone': h?.color }}>
       {cells}
     </div>
   )
