@@ -3,7 +3,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { localExec, poolExec } from '../src/Jobs.ts'
 import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, fits, isOpen, resultKey, type Layout } from '../src/Model.ts'
-import { mergeResult, newRunState, Planner, sampleLayout, sampleLayouts, sharedVerdict, type SavedResult } from '../src/Planner.ts'
+import { mergeResult, newRunState, Planner, sampleLayout, sampleLayouts, sharedVerdict, trusted, type SavedResult } from '../src/Planner.ts'
 import { pickEvictions, sizeOf, Storage, STORAGE_LIMIT_BYTES, StorageFull, type KeyValueStore } from '../src/Storage.ts'
 import { translate } from '../src/Transform.ts'
 import { defaultInput } from './helpers.ts'
@@ -96,6 +96,31 @@ describe('mergeResult', () => {
     expect(merged.proven).toBe(true)
     expect(merged.provenBy).toBe('zone-capacity')
   })
+
+  it('lượt chưa báo done mà bố cục chạm cận của chính lượt thì vẫn ghi proven', () => {
+    const merged = mergeResult(null, { ...runWith(level6Layout), upperBound: 1672, upperBoundSource: 'zone-split' })!
+    expect(merged.proven).toBe(true)
+    expect(merged.provenBy).toBe('zone-split')
+  })
+})
+
+describe('newRunState và trusted', () => {
+  const saved = mergeResult(null, runWith(level6Layout))!
+
+  it('lượt mới lấy cận của kết quả đã lưu chưa proven, trừ khi cận đó thấp hơn năng lượng đã lưu', () => {
+    const run = newRunState(level6, { ...saved, upperBound: 1672, upperBoundSource: 'zone-split' })
+    expect(run.proven).toBe(false)
+    expect(run.upperBound).toBeCloseTo(1672, 6)
+    expect(run.upperBoundSource).toBe('zone-split')
+    const wrong = newRunState(level6, { ...saved, upperBound: 1600, upperBoundSource: 'zone-split' })
+    expect(wrong.upperBound).toBeCloseTo(saved.ceiling, 6)
+    expect(wrong.upperBoundSource).toBe('ceiling')
+  })
+
+  it('kết quả đã lưu có bố cục không đọc được thì coi như chưa có', () => {
+    expect(trusted({ ...saved, layout: { pieces: 'x' } as unknown as Layout })).toBeNull()
+    expect(trusted(saved)).toBe(saved)
+  })
 })
 
 describe('Storage', () => {
@@ -165,6 +190,28 @@ describe('Planner.importResults', () => {
     await planner.importResults(JSON.stringify({ ...exported, proven: false }))
     expect(planner.results.value[0].upperBound).toBeCloseTo(1672, 6)
     expect(planner.results.value[0].upperBoundSource).toBe('zone-capacity')
+  })
+
+  it('file ghi proven mà thiếu provenBy, hay có cận trên nằm ngoài khoảng năng lượng tới mức trần, thì không giữ proven và cận đó', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await planner.importResults(JSON.stringify({ ...exported, provenBy: undefined }))
+    expect(planner.results.value[0].proven).toBe(false)
+    for (const upperBound of [1600, exported.ceiling + 1]) {
+      const other = new Planner(new Storage(memoryStore()), localExec, 1)
+      await other.load()
+      await other.importResults(JSON.stringify({ ...exported, upperBound, upperBoundSource: 'zone-split' }))
+      const [r] = other.results.value
+      expect(r.proven).toBe(false)
+      expect(r.upperBound).toBeCloseTo(exported.ceiling, 6)
+      expect(r.upperBoundSource).toBe('ceiling')
+    }
+  })
+
+  it('file không phải JSON thì ném import-not-json', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await expect(planner.importResults('{ hỏng')).rejects.toMatchObject({ code: 'import-not-json' })
   })
 
   it('nhập được kết quả cấp 6 đã qua RA-15, dù file không ghi màn RA', async () => {

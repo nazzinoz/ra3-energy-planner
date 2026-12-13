@@ -1,6 +1,6 @@
 // Giao diện của trang: bảng cấu hình, bàn cờ, quản lý dữ liệu và kết quả đã lưu. Không có bản Kotlin. Mọi tính toán nằm ở Planner.ts và nhóm worker, trang chỉ đọc signal của Planner và
 // Storage rồi vẽ. Tên hiển thị, nhãn và màu của công trình chỉ trang dùng nên chỉ có ở đây; chữ theo ngôn ngữ nằm ở I18n.ts.
-import { computed, signal } from '@preact/signals'
+import { computed, effect, signal } from '@preact/signals'
 import { IconBrandGithubFilled, IconShare } from '@tabler/icons-preact'
 import flagUS from 'flag-icons/flags/4x3/us.svg'
 import flagVN from 'flag-icons/flags/4x3/vn.svg'
@@ -270,6 +270,12 @@ const input = computed(() =>
   ),
 )
 const inputErrors = computed(() => validateInput(input.value))
+// Lỗi của lần bấm "Chạy" trước không còn đúng khi cấu hình hay bố cục mồi đổi, kể cả khi đổi do mở link chia sẻ.
+effect(() => {
+  void input.value
+  void seedText.value
+  configError.value = null
+})
 
 function setBaseLevel(level: number) {
   baseLevel.value = level
@@ -428,6 +434,12 @@ const draftNotice = signal<{ saved: true } | { error: unknown } | null>(null)
 const sampleIndex = signal<number | null>(null)
 // Lỗi khi mở link chia sẻ bố cục.
 const shareLinkError = signal<unknown>(null)
+// Thông báo của nút "Chia sẻ bố cục" thuộc về bố cục lúc bấm, nên đổi view hay bản nháp thì xoá nó.
+effect(() => {
+  void view.value
+  void draft.value
+  if (shareNotice.peek()?.where === 'layout') shareNotice.value = null
+})
 
 function resetDraft() {
   draft.value = null
@@ -452,7 +464,7 @@ function failShareLink(error: unknown) {
 
 // Mở link chia sẻ bố cục: điền cấu hình vào bảng và hiện bố cục thành bản nháp chưa lưu. Mở được hay không thì cũng xoá
 // hash khỏi URL, nên tải lại trang không mở lại link đó, còn dán lại cùng link vẫn mở được. Link hỏng thì lỗi hiện phía
-// trên bản đồ tới khi user chuyển sang xem thứ khác.
+// trên bản đồ tới khi user chuyển sang xem thứ khác. Đang có bố cục sửa dở chưa lưu thì hỏi trước khi bỏ nó.
 function openShareLink() {
   let shared
   try {
@@ -467,8 +479,9 @@ function openShareLink() {
   if (!fits(shared.layout, boardFor(shared.input.baseLevel))) return failShareLink(new UserError('layout-outside-board'))
   if (hasOverlap(shared.layout)) return failShareLink(new UserError('layout-overlap'))
   if (evaluateLayout(shared.layout).inactive > 0) return failShareLink(new UserError('layout-inactive'))
-  shareLinkError.value = null
   clearShareHash()
+  if (draft.value !== null && !confirm(t().discardDraft)) return
+  shareLinkError.value = null
   baseLevel.value = shared.input.baseLevel
   stage.value = shared.input.stage
   counts.value = countsOf(shared.input)
@@ -853,7 +866,7 @@ function TransformBar(props: {
         </button>
       </div>
       {bad > 0 && <p class="error">{text.badCells(bad)}</p>}
-      {notice !== null && <p class="muted">{'saved' in notice ? text.layoutSaved : errorText(notice.error)}</p>}
+      {notice !== null && ('saved' in notice ? <p class="muted">{text.layoutSaved}</p> : <p class="error">{errorText(notice.error)}</p>)}
     </>
   )
 }
