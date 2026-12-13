@@ -63,4 +63,17 @@ một trang thử, chép vào `web/dist/`, rồi serve bằng `vite preview`. Tr
 một server Node chỉ nhận kết nối mà không bao giờ trả lời (`require('http').createServer(()=>{}).listen(<cổng>)`), để
 trang không bao giờ load xong. Nhờ vậy Chrome chờ tới `--timeout` rồi mới lấy kết quả. Các thao tác thì hẹn giờ bằng
 `setTimeout` ngay khi script chạy, vì sự kiện `onload` của iframe `index.html` không bao giờ xảy ra. Mỗi lần chụp phải dùng một
-`--user-data-dir` mới, vì Chrome có thể treo nếu dùng lại thư mục của lần trước.
+`--user-data-dir` mới, vì Chrome có thể treo nếu dùng lại thư mục của lần trước. Chrome headless không cho cửa sổ hẹp
+hơn 500px, nên muốn chụp màn hình điện thoại thì đặt chiều rộng của iframe, ví dụ 390px.
+
+Sửa cách xếp trang, thanh công cụ của bàn cờ hay cỡ ô thì chụp lại các ca sau. Muốn có màn hình kết quả đã lưu thì mở
+link chia sẻ bố cục cấp 10 rồi bấm "Lưu".
+
+- Ở 1905 x 957, trang chia hai cột và hiện trọn bàn cờ, thanh công cụ và chú thích mà không phải cuộn. Ở 1700 x 760 thì
+  ô cỡ 30px, còn khung bàn cờ cuộn dọc. Từ 1536 trở xuống, trang xếp dọc. Ở 390px thì ô cỡ 30px, khung bàn cờ cuộn
+  ngang và tự cuộn tới giữa bố cục khi mở kết quả hay link.
+- Màn hình kết quả đã lưu: chuyển sang bố cục mẫu khác thì nút "Lưu" bị khoá còn nút "Huỷ" bấm được. Dời bố cục mẫu đó
+  thì nút "Lưu" bấm được. Dời đi rồi dời về đúng chỗ cũ thì nút "Lưu" lại bị khoá. Bấm "Huỷ" thì quay về bố cục đã lưu.
+- Chỉ chuyển sang bố cục mẫu khác rồi mở link chia sẻ thì trang mở thẳng link. Đã dời bố cục rồi mới mở link thì trang
+  hỏi trước khi bỏ bản nháp.
+- Dời bản nháp ra ngoài lưới thì ô giữ nguyên cỡ, bàn cờ nở thêm hàng thêm cột, và khung bàn cờ cuộn được.
