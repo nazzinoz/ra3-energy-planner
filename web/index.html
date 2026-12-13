@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RA3 Energy Planner</title>
+<!-- Gắn theme user đã chọn (khoá ra3-theme, xem Theme.ts) trước khi vẽ trang, để trang không chớp sai màu. -->
+<script>try { const t = localStorage.getItem('ra3-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch {}</script>
 <style>
-:root {
+/* color-scheme cho thanh cuộn, checkbox và các phần trình duyệt tự vẽ theo theme đã chọn, không theo hệ thống. */
+:root { color-scheme: light;
   --bg: #f6f6f3; --fg: #1d1d1f; --muted: #6b6b70; --line: #d6d6db; --panel: #ffffff;
   --cover: rgba(138, 92, 199, .14); --hl: rgba(194, 65, 12, .3); --ok: #15803d; --warn: #c2410c; --accent: #2563eb;
   --page-pad: 16px; --panel-pad: 12px;
@@ -15,8 +18,11 @@
   :root { --page-pad: 8px; --panel-pad: 8px; }
   select, input, textarea { font-size: 16px; }
 }
+/* Màu tối: khi user chọn tối, hoặc khi để theo hệ thống mà hệ thống đang tối. Hai khối phải giữ cùng giá trị. */
+:root[data-theme=dark] { color-scheme: dark; --bg: #16161a; --fg: #ececf1; --muted: #9a9aa3; --line: #34343c; --panel: #1f1f25;
+  --cover: rgba(167, 125, 230, .22); --hl: rgba(234, 108, 52, .4); --ok: #4ade80; --warn: #fb923c; --accent: #3b82f6; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #16161a; --fg: #ececf1; --muted: #9a9aa3; --line: #34343c; --panel: #1f1f25;
+  :root:not([data-theme=light]) { color-scheme: dark; --bg: #16161a; --fg: #ececf1; --muted: #9a9aa3; --line: #34343c; --panel: #1f1f25;
     --cover: rgba(167, 125, 230, .22); --hl: rgba(234, 108, 52, .4); --ok: #4ade80; --warn: #fb923c; --accent: #3b82f6; }
 }
 * { box-sizing: border-box; }
