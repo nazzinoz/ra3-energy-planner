@@ -220,6 +220,46 @@ describe('runSolver', () => {
     expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'ceiling', upperBound: 54 })
   })
 
+  // Bỏ cận zone-capacity, packZones và cận chia kho theo vùng, cho bộ duyệt báo duyệt hết với năng lượng tốt nhất
+  // searchBest; annealRun thay bằng hàm anneal. Lượt chạy ca nhỏ 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1.
+  const runExhausted = async (searchBest: number, anneal: (args: unknown[]) => Promise<unknown>) => {
+    const exec = poolExec(pool)
+    const stubbed: Exec = (name, args, onEvent) => {
+      if (name === 'zoneCapacityBound' || name === 'packZones') return { promise: Promise.resolve(null as never), cancel: () => {} }
+      if (name === 'zoneSplitBound') return { promise: Promise.resolve({ result: null, timedOut: false } as never), cancel: () => {} }
+      if (name === 'annealRun') return { promise: anneal(args) as Promise<never>, cancel: () => {} }
+      if (name === 'search') {
+        const progress = { nodes: 0, doneLog: 0, totalLog: 0, best: searchBest, ceiling: 54, completed: true }
+        return { promise: Promise.resolve({ progress, reached: false } as never), cancel: () => {} }
+      }
+      return exec(name, args, onEvent)
+    }
+    const messages: SolverMessage[] = []
+    const input = { baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }
+    await runSolver(input, null, new SolverControl(stubbed, WORKERS), {}, (m) => messages.push(m))
+    return messages
+  }
+  const annealZero = (args: unknown[]) => poolExec(pool)('annealRun', [args[0], args[1], args[2], 0] as never).promise
+
+  it('duyệt hết mà bộ duyệt gặp bố cục tốt hơn bố cục lượt đã nhận thì báo lỗi', { timeout: 120_000 }, async () => {
+    const messages = await runExhausted(54, annealZero)
+    expect(messages.filter((m) => m.type === 'best').at(-1)!.energy).toBeLessThan(54)
+    expect(messages.some((m) => m.type === 'done')).toBe(false)
+    expect(messages.at(-1)).toMatchObject({ type: 'error' })
+  })
+
+  it('duyệt hết mà lượt chưa nhận bố cục nào thì báo lỗi', { timeout: 120_000 }, async () => {
+    // Bố cục không có center nên mọi refiner đều tắt, lượt không nhận.
+    const noCenters = async (args: unknown[]) => ({
+      layout: { pieces: (args[0] as Piece[]).map((p, i) => ({ x: 10 + 2 * i, y: 10, id: p.id, level: p.level })), centers: [] },
+      score: 0,
+    })
+    const messages = await runExhausted(-1, noCenters)
+    expect(messages.some((m) => m.type === 'best')).toBe(false)
+    expect(messages.some((m) => m.type === 'done')).toBe(false)
+    expect(messages.at(-1)).toMatchObject({ type: 'error' })
+  })
+
   it('cận đã biết thấp hơn đáp án thì bỏ nó', { timeout: 120_000 }, async () => {
     const messages: SolverMessage[] = []
     const input = { baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }

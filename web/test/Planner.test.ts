@@ -1,7 +1,7 @@
 // Planner.ts và Storage.ts: quy tắc ghi kết quả, giới hạn dung lượng, nhập kết quả, và các
 // lượt chạy thật trên nhóm worker. IndexedDB thay bằng một kho trong bộ nhớ cùng interface.
 import { afterAll, describe, expect, it } from 'vitest'
-import { localExec, poolExec } from '../src/Jobs.ts'
+import { localExec, poolExec, type Exec } from '../src/Jobs.ts'
 import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, fits, isOpen, resultKey, type Layout } from '../src/Model.ts'
 import { mergeResult, newRunState, Planner, sampleLayout, sampleLayouts, sharedVerdict, trusted, type SavedResult } from '../src/Planner.ts'
 import { pickEvictions, sizeOf, Storage, STORAGE_LIMIT_BYTES, StorageFull, type KeyValueStore } from '../src/Storage.ts'
@@ -398,6 +398,32 @@ describe('Planner chạy trên nhóm worker', () => {
     expect(r.centers).toBe(24)
     expect(r.centersProven).toBe(true)
     expect(r.proven).toBe(true)
+  }, 180_000)
+
+  // Bỏ cận zone-capacity, packZones và cận chia kho theo vùng, cho anneal chạy 0 vòng, và cho bộ duyệt báo duyệt hết mà
+  // không ra bố cục nào: năng lượng tốt nhất còn dưới mức trần 54, nên lượt xong nhờ duyệt hết.
+  it('duyệt hết thì cận trên bằng năng lượng tốt nhất, nguồn cận là exhaustive', async () => {
+    const exec = poolExec(pool)
+    const exhausted: Exec = (name, args, onEvent) => {
+      if (name === 'zoneCapacityBound' || name === 'packZones') return { promise: Promise.resolve(null as never), cancel: () => {} }
+      if (name === 'zoneSplitBound') return { promise: Promise.resolve({ result: null, timedOut: false } as never), cancel: () => {} }
+      if (name === 'annealRun') return exec(name, [args[0], args[1], args[2], 0] as typeof args, onEvent)
+      if (name === 'search') {
+        const progress = { nodes: 0, doneLog: 0, totalLog: 0, best: 0, ceiling: 54, completed: true }
+        return { promise: Promise.resolve({ progress, reached: false } as never), cancel: () => {} }
+      }
+      return exec(name, args, onEvent)
+    }
+    const planner = new Planner(new Storage(memoryStore()), exhausted, WORKERS)
+    await planner.load()
+    await planner.start({ baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }, 60_000)
+    await waitFor(() => planner.run.value?.status === 'done', 120_000)
+    await planner.flush()
+    const [r] = planner.results.value
+    expect(r.energy).toBeLessThan(54)
+    expect(r).toMatchObject({ proven: true, provenBy: 'exhaustive', upperBoundSource: 'exhaustive', gap: 0 })
+    expect(r.upperBound).toBeCloseTo(r.energy, 6)
+    expect(planner.run.value?.upperBoundSource).toBe('exhaustive')
   }, 180_000)
 
   it('tạm dừng thì ghi bố cục tốt nhất, dừng xong ngay cả khi đang tạm dừng, lượt khác cấu hình sai thì không chạy', async () => {
