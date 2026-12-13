@@ -5,6 +5,7 @@ import type { InputError } from './Model.ts'
 export type UserErrorCode =
   | 'input-invalid'
   | 'layout-not-json'
+  | 'import-not-json'
   | 'layout-missing-int'
   | 'layout-missing-array'
   | 'layout-missing-id'

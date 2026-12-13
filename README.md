@@ -94,8 +94,9 @@ Mỗi lần tìm ra bố cục tốt hơn, trang tìm cách giảm số center c
 
 Mỗi cấu hình có một kết quả trong IndexedDB của trình duyệt. Trình duyệt nào giữ kết quả của riêng trình duyệt đó,
 và xoá dữ liệu trình duyệt thì mất hết kết quả. Nút "Xuất ra file" ghi mọi kết quả ra một file JSON, nút "Nhập từ
-file" đọc lại. Khi nhập, trang chỉ tin phần cấu hình và bố cục: năng lượng thì tính lại, còn cờ `proven` chỉ giữ
-nếu năng lượng ghi trong file khớp với số tính lại. Kết quả nào có bố cục không khớp bộ công trình, nằm ngoài bản đồ
+file" đọc lại. Khi nhập, trang chỉ tin phần cấu hình và bố cục, còn năng lượng thì tính lại. Cờ
+`proven` và cận trên trong file chỉ được giữ khi đủ ba điều: năng lượng ghi trong file khớp với số tính lại, file có
+ghi `provenBy`, và cận trên không thấp hơn năng lượng tính lại mà cũng không cao hơn mức trần. Kết quả nào có bố cục không khớp bộ công trình, nằm ngoài bản đồ
 hay có hai công trình hoặc center chung một ô thì trang bỏ qua. Nếu kết quả đang lưu có cận trên thấp hơn cận trên
 trong file thì nhập xong trang vẫn giữ cận trên đang lưu. Khoá của mỗi kết quả ghép từ số lượng và cấp của từng công trình, cuối cùng là tên bản đồ, ví dụ
 `wood-12x5_stone-12x5_..._effAmp-2x5_base8`. Tên bản đồ được đặt theo cấp căn cứ thấp nhất dùng bản đồ đó

@@ -10,12 +10,12 @@ import { FullZoneFilter } from '../src/FullZoneFilter.ts'
 import { parseInput, parseLayout } from '../src/JsonCodec.ts'
 import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, toPieces, type Input, type Piece } from '../src/Model.ts'
 import { Search } from '../src/Search.ts'
-import { Expired, type Exec } from '../src/Jobs.ts'
+import { Expired, poolExec, type Exec } from '../src/Jobs.ts'
 import { Cancelled, runSolver, SolverControl, type SolverMessage } from '../src/Solver.ts'
 import { zoneSplitBound } from '../src/ZoneBound.ts'
 import { coveredAtBound, packZones, zoneCapacity, zoneCapacityBound } from '../src/ZonePack.ts'
 import { defaultInput } from './helpers.ts'
-import { controlFor, createPool } from './pool.ts'
+import { controlFor, createPool, WORKERS } from './pool.ts'
 
 interface FixtureCase {
   note: string
@@ -186,6 +186,46 @@ describe('runSolver', () => {
     expect(bests.at(-1)!.energy).toBeCloseTo(54, 9)
     expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'ceiling' })
     expect(messages.some((m) => m.type === 'error')).toBe(false)
+  })
+
+  // Bỏ cận zone-capacity để cận lượt tự tính còn là mức trần; cận đã biết 1672 thấp hơn, và packZones chạm nó trước khi
+  // tới bước tính cận chia kho theo vùng.
+  it('cận đã biết thấp hơn cận tự tính thì dừng khi chạm nó', { timeout: 120_000 }, async () => {
+    const exec = poolExec(pool)
+    const noCapacity: Exec = (name, args, onEvent) =>
+      name === 'zoneCapacityBound' ? { promise: Promise.resolve(null as never), cancel: () => {} } : exec(name, args, onEvent)
+    const messages: SolverMessage[] = []
+    await runSolver(defaultInput(6), null, new SolverControl(noCapacity, WORKERS), { knownBound: { upperBound: 1672, source: 'zone-split' } }, (m) =>
+      messages.push(m),
+    )
+    expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'zone-split', upperBound: 1672 })
+    expect(messages.some((m) => m.type === 'progress' && m.phase === 'bound')).toBe(false)
+  })
+
+  // Bỏ cận zone-capacity, packZones và cận chia kho theo vùng, cho anneal chạy 0 vòng, để chỉ bộ duyệt chạm được mức
+  // trần; có bật bước thử cách đặt amp mà lượt chỉ được báo done một lần.
+  it('bộ duyệt chạm cận thì lượt chỉ báo done một lần', { timeout: 120_000 }, async () => {
+    const exec = poolExec(pool)
+    const onlySearch: Exec = (name, args, onEvent) => {
+      if (name === 'zoneCapacityBound' || name === 'packZones') return { promise: Promise.resolve(null as never), cancel: () => {} }
+      if (name === 'zoneSplitBound') return { promise: Promise.resolve({ result: null, timedOut: false } as never), cancel: () => {} }
+      if (name === 'annealRun') return exec(name, [args[0], args[1], args[2], 0] as typeof args, onEvent)
+      return exec(name, args, onEvent)
+    }
+    const messages: SolverMessage[] = []
+    const input = { baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }
+    await runSolver(input, null, new SolverControl(onlySearch, WORKERS), { centerSweep: true }, (m) => messages.push(m))
+    expect(messages.some((m) => m.type === 'best' && m.source === 'search')).toBe(true)
+    expect(messages.filter((m) => m.type === 'done')).toHaveLength(1)
+    expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'ceiling', upperBound: 54 })
+  })
+
+  it('cận đã biết thấp hơn đáp án thì bỏ nó', { timeout: 120_000 }, async () => {
+    const messages: SolverMessage[] = []
+    const input = { baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }
+    await runSolver(input, null, controlFor(pool), { knownBound: { upperBound: 50, source: 'zone-split' } }, (m) => messages.push(m))
+    expect(messages.filter((m) => m.type === 'best').at(-1)!.energy).toBeCloseTo(54, 9)
+    expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'ceiling', upperBound: 54 })
   })
 
   // Tạm dừng huỷ mọi việc đang chạy và không giao việc mới, đồng hồ đứng yên; tiếp tục thì giao lại; dừng thì runSolver

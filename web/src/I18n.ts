@@ -153,6 +153,7 @@ const vi = {
   cancel: 'Huỷ',
   badCells: (n: number) =>
     `${n} công trình đè lên ô không đặt được hoặc nằm ngoài bản đồ (viền đỏ). Dời tiếp tới chỗ hợp lệ rồi mới lưu được.`,
+  discardDraft: 'Bố cục đang sửa chưa lưu. Mở link mới sẽ bỏ các thay đổi đó, vẫn mở chứ?',
 
   backToRun: 'Về lượt đang chạy',
   savedTitle: (level: number) => `Kết quả đã lưu: cấp ${level}`,
@@ -217,6 +218,7 @@ const vi = {
   userError: {
     'input-invalid': '',
     'layout-not-json': 'Bố cục mồi không phải JSON hợp lệ',
+    'import-not-json': 'File không phải JSON hợp lệ',
     'layout-missing-int': 'Bố cục thiếu số nguyên {key}',
     'layout-missing-array': 'Bố cục thiếu mảng {key}',
     'layout-missing-id': 'Bố cục thiếu id',
@@ -346,6 +348,7 @@ const en: Strings = {
   cancel: 'Cancel',
   badCells: (n) =>
     `${n} buildings sit on cells where nothing can be placed, or outside the map (red outline). Move the layout to a valid spot before saving.`,
+  discardDraft: 'The layout you are editing is not saved. Opening the new link discards those changes. Open it anyway?',
 
   backToRun: 'Back to current run',
   savedTitle: (level) => `Saved result: level ${level}`,
@@ -407,6 +410,7 @@ const en: Strings = {
   userError: {
     'input-invalid': '',
     'layout-not-json': 'The seed layout is not valid JSON',
+    'import-not-json': 'The file is not valid JSON',
     'layout-missing-int': 'The layout is missing the integer {key}',
     'layout-missing-array': 'The layout is missing the array {key}',
     'layout-missing-id': 'The layout is missing an id',

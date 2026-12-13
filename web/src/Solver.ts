@@ -1,5 +1,5 @@
 // Một lượt tìm kiếm cho một cấu hình, theo ba giai đoạn:
-// 1. seed: tính cận theo sức chứa vùng, lấy mốc ban đầu từ kết quả đã lưu, từ bố cục dựng theo vùng amp
+// 1. seed: tính cận theo sức chứa vùng (dùng cận đã lưu nếu nó thấp hơn), lấy mốc ban đầu từ kết quả đã lưu, từ bố cục dựng theo vùng amp
 //    (ZonePack.ts) và từ simulated annealing; mỗi bố cục này được dời refiner để bớt center (CenterReduce.ts);
 // 2. bound: tính cận chia kho theo vùng (chỉ khi mọi amp giống nhau), có giới hạn thời gian;
 // 3. search: duyệt theo phương pháp sinh.
@@ -130,6 +130,9 @@ export interface SolverOptions {
   // Trạng thái chạy dở của sweepCenters từ lần trước, và nơi nhận trạng thái mới để lưu.
   sweepState?: SweepState
   onSweepState?: (state: SweepState) => void
+  // Cận trên đã biết từ kết quả đã lưu. Thấp hơn cận lượt tự tính thì lượt dùng nó để dừng sớm; bố cục nào vượt nó thì
+  // nó sai và bị bỏ.
+  knownBound?: { upperBound: number; source: string } | null
 }
 
 // Mọi bố cục nằm trên bản đồ của cấp căn cứ (boardFor). Lỗi khác Cancelled được gửi bằng message error; Cancelled thì
@@ -148,8 +151,24 @@ export async function runSolver(
   const amps = pieces.filter((p) => p.kind === 'amp')
   let bestEnergy = -1
   let bestLayout: Layout | null = null
+  // Cận lượt tự tính, cận đã biết, và cận đang dùng là cận thấp hơn trong hai cận đó.
+  let computedBound = ceiling
+  let computedSource = 'ceiling'
+  let known = options.knownBound != null && options.knownBound.upperBound < ceiling - EPS ? options.knownBound : null
   let upperBound = ceiling
   let upperBoundSource = 'ceiling'
+
+  // Tính lại cận đang dùng; trả về true khi nó đổi.
+  const refreshBound = () => {
+    if (known !== null && bestEnergy > known.upperBound + EPS) known = null
+    const useKnown = known !== null && known.upperBound < computedBound - EPS
+    const bound = useKnown ? known!.upperBound : computedBound
+    const source = useKnown ? known!.source : computedSource
+    const changed = bound !== upperBound || source !== upperBoundSource
+    upperBound = bound
+    upperBoundSource = source
+    return changed
+  }
 
   const progress = (phase: string, data: Record<string, number | boolean> = {}) =>
     post({ type: 'progress', phase, data: { ...data, best: bestEnergy, ceiling, baseEnergy } })
@@ -158,6 +177,7 @@ export async function runSolver(
     bestEnergy = evaluateLayout(layout).energy
     bestLayout = layout
     post({ type: 'best', energy: bestEnergy, layout, source })
+    if (refreshBound()) post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
   }
 
   const improves = (layout: Layout) => {
@@ -200,15 +220,16 @@ export async function runSolver(
 
   try {
     // Giai đoạn 1: mốc ban đầu.
+    if (refreshBound()) post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
     const seed = options.seedLayout ? fitToBoard(options.seedLayout, board) : null
     if (seed !== null) await offerBest(seed, 'seed')
     if (savedLayout !== null) await offerBest(savedLayout, 'saved')
     const capacityBound = await control.run('zoneCapacityBound', [pieces])
-    if (capacityBound !== null && capacityBound < upperBound - EPS) {
-      upperBound = capacityBound
-      upperBoundSource = 'zone-capacity'
-      post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
+    if (capacityBound !== null && capacityBound < computedBound - EPS) {
+      computedBound = capacityBound
+      computedSource = 'zone-capacity'
     }
+    if (refreshBound()) post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
     if (await finishIfReached()) return
     progress('pack')
     const packed = await control.run('packZones', [pieces, board])
@@ -224,10 +245,11 @@ export async function runSolver(
       progress('bound')
       const covered = Math.round((bestEnergy - baseEnergy) / (amps[0].value - 1))
       const { result, timedOut } = await control.run('zoneSplitBound', [pieces, covered, BOUND_TIME_LIMIT_MS])
-      if (result !== null && result.upperBound < upperBound) {
-        upperBound = result.upperBound
-        upperBoundSource = 'zone-split'
+      if (result !== null && result.upperBound < computedBound) {
+        computedBound = result.upperBound
+        computedSource = 'zone-split'
       }
+      refreshBound()
       post({ type: 'bound', upperBound, source: upperBoundSource, timedOut })
       if (await finishIfReached()) return
     }
@@ -254,13 +276,19 @@ export async function runSolver(
       if (e.type === 'progress') searchProgress(e.progress, e.rate)
       else if (improves(e.layout) !== null) accept(e.layout, 'search')
     }
-    const search = await control.run('search', [pieces, board, bestEnergy, upperBound], onSearchEvent)
-    if (search.reached) {
-      await finishIfReached()
+    for (;;) {
+      const boundUsed = upperBound
+      const search = await control.run('search', [pieces, board, bestEnergy, upperBound], onSearchEvent)
+      if (search.reached) {
+        if (await finishIfReached()) return
+        // Bộ duyệt dừng vì ra bố cục vượt cận đã biết: cận đó sai và đã bị bỏ, nên duyệt lại với cận lượt tự tính.
+        if (upperBound !== boundUsed) continue
+        throw new Error('Bộ duyệt báo chạm cận trên nhưng không có bố cục nào được nhận')
+      }
+      searchProgress(search.progress!, 0)
+      if (!(await finishIfReached())) post({ type: 'done', proven: true, provenBy: 'exhaustive', upperBound })
       return
     }
-    searchProgress(search.progress!, 0)
-    if (!(await finishIfReached())) post({ type: 'done', proven: true, provenBy: 'exhaustive', upperBound })
   } catch (error) {
     if (error instanceof Cancelled) throw error
     post({ type: 'error', message: error instanceof Error ? (error.stack ?? error.message) : String(error) })
