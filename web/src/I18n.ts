@@ -41,9 +41,7 @@ export const locale = () => (lang.value === 'vi' ? 'vi-VN' : 'en-US')
 const name = (id: string) => BUILDING_BY_ID.get(id)?.name ?? id
 
 const vi = {
-  langSwitch: 'English',
-  langSwitchTitle: 'Switch to English',
-  sharePage: 'Chia sẻ trang',
+  langMenuTitle: 'Ngôn ngữ',
   sharePageTitle: 'Chia sẻ link trang chủ',
   shareLayout: 'Chia sẻ bố cục',
   shareLayoutTitle: 'Chia sẻ link mở ra bố cục đang xem, dưới dạng bản nháp chưa lưu',
@@ -237,9 +235,7 @@ const vi = {
 type Strings = typeof vi
 
 const en: Strings = {
-  langSwitch: 'Tiếng Việt',
-  langSwitchTitle: 'Chuyển sang tiếng Việt',
-  sharePage: 'Share page',
+  langMenuTitle: 'Language',
   sharePageTitle: 'Share a link to the home page',
   shareLayout: 'Share layout',
   shareLayoutTitle: 'Share a link that opens the layout you are viewing as an unsaved draft',

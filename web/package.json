@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
+    "@tabler/icons-preact": "^3.53.0",
+    "flag-icons": "^7.6.0",
     "idb-keyval": "^6.3.0",
     "preact": "^11.2.0",
     "workerpool": "^10.0.3"

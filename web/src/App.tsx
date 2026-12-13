@@ -1,11 +1,14 @@
 // Giao diện của trang: bảng cấu hình, bàn cờ, quản lý dữ liệu và kết quả đã lưu. Không có bản Kotlin. Mọi tính toán nằm ở Planner.ts và nhóm worker, trang chỉ đọc signal của Planner và
 // Storage rồi vẽ. Tên hiển thị, nhãn và màu của công trình chỉ trang dùng nên chỉ có ở đây; chữ theo ngôn ngữ nằm ở I18n.ts.
 import { computed, signal } from '@preact/signals'
+import { IconBrandGithubFilled, IconShare } from '@tabler/icons-preact'
+import flagUS from 'flag-icons/flags/4x3/us.svg'
+import flagVN from 'flag-icons/flags/4x3/vn.svg'
 import { render, type ComponentChildren } from 'preact'
 import workerpool from 'workerpool'
 import { centerLowerBoundAt } from './Centers.ts'
 import { UserError } from './Errors.ts'
-import { errorText, formatBytes, lang, locale, setLang, t } from './I18n.ts'
+import { errorText, formatBytes, lang, locale, setLang, t, type Lang } from './I18n.ts'
 import { poolExec } from './Jobs.ts'
 import { parseLayout } from './JsonCodec.ts'
 import {
@@ -104,6 +107,10 @@ async function shareUrl(url: string, where: 'page' | 'layout') {
 
 const homeUrl = () => location.origin + location.pathname
 
+// ---------- Icon ----------
+const ShareIcon = () => <IconShare class="icon" aria-hidden="true" />
+const GitHubIcon = () => <IconBrandGithubFilled class="icon" aria-hidden="true" />
+
 function ShareNotice({ where }: { where: 'page' | 'layout' }) {
   const notice = shareNotice.value
   if (notice === null || notice.where !== where) return null
@@ -120,21 +127,108 @@ function Header() {
   return (
     <header class="header">
       <h1>RA3 Energy Planner</h1>
-      <div class="row">
-        <button title={text.langSwitchTitle} onClick={() => setLang(lang.value === 'vi' ? 'en' : 'vi')}>
-          {text.langSwitch}
+      <div class="header-actions">
+        {/* Thông báo trôi dưới cụm nút để không làm header dãn ra rồi các nút nhảy chỗ. */}
+        {shareNotice.value?.where === 'page' && (
+          <div class="header-notice">
+            <ShareNotice where="page" />
+          </div>
+        )}
+        <button
+          class="icon-button"
+          title={text.sharePageTitle}
+          aria-label={text.sharePageTitle}
+          onClick={() => void shareUrl(homeUrl(), 'page')}
+        >
+          <ShareIcon />
         </button>
-        <button title={text.sharePageTitle} onClick={() => void shareUrl(homeUrl(), 'page')}>
-          {text.sharePage}
-        </button>
-        <a class="button" href={REPO_URL} target="_blank" rel="noopener" title={text.githubTitle}>
-          GitHub
+        <a class="button icon-button" href={REPO_URL} target="_blank" rel="noopener" title={text.githubTitle} aria-label={text.githubTitle}>
+          <GitHubIcon />
         </a>
-        <ShareNotice where="page" />
+        <LangMenu />
       </div>
     </header>
   )
 }
+
+// Tên ngôn ngữ trong menu viết bằng chính ngôn ngữ đó nên không dịch. Cờ là SVG khung 4:3 của flag-icons, vì emoji cờ
+// không hiện trên Windows.
+const LANGS: { id: Lang; name: string; flag: string }[] = [
+  { id: 'vi', name: 'Tiếng Việt', flag: flagVN },
+  { id: 'en', name: 'English', flag: flagUS },
+]
+const Flag = ({ src }: { src: string }) => <img class="flag" src={src} alt="" />
+const langMenuOpen = signal(false)
+let langToggle: HTMLButtonElement | null = null
+
+// Đóng menu rồi trả focus về nút cờ, để người dùng bàn phím không bị đưa về đầu trang.
+function closeLangMenu() {
+  langMenuOpen.value = false
+  langToggle?.focus()
+}
+
+function LangMenu() {
+  const text = t()
+  const current = LANGS.find((l) => l.id === lang.value)!
+  return (
+    <div
+      class="menu-wrap lang-menu"
+      onFocusOut={(e) => {
+        // Chỉ đóng khi focus sang một phần tử khác ngoài menu (Tab). relatedTarget null là khi bấm chuột vào chỗ không
+        // nhận focus, hoặc Safari không focus nút được bấm; trường hợp đó để pointerdown bên dưới lo.
+        const next = e.relatedTarget
+        if (next instanceof Node && !e.currentTarget.contains(next)) langMenuOpen.value = false
+      }}
+    >
+      <button
+        ref={(el) => {
+          langToggle = el
+        }}
+        class="icon-button"
+        title={text.langMenuTitle}
+        aria-label={text.langMenuTitle}
+        aria-expanded={langMenuOpen.value}
+        onClick={() => {
+          langMenuOpen.value = !langMenuOpen.value
+          // Menu mở cùng chỗ với thông báo chia sẻ trang nên đóng thông báo đi.
+          if (langMenuOpen.value && shareNotice.value?.where === 'page') shareNotice.value = null
+        }}
+      >
+        <Flag src={current.flag} />
+      </button>
+      {langMenuOpen.value && (
+        <div class="menu">
+          {LANGS.map((l) => (
+            <button
+              aria-pressed={l.id === lang.value}
+              class={l.id === lang.value ? 'with-icon active' : 'with-icon'}
+              onClick={() => {
+                setLang(l.id)
+                closeLangMenu()
+              }}
+            >
+              <Flag src={l.flag} />
+              {l.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Bấm ra ngoài hoặc bấm Escape thì đóng menu ngôn ngữ và thông báo chia sẻ trang. Thông báo copy không được không tự
+// tắt theo giờ, mà nó lại nổi đè lên trang, nên phải đóng được theo cách này.
+document.addEventListener('pointerdown', (e) => {
+  const target = e.target instanceof Element ? e.target : null
+  if (langMenuOpen.value && !target?.closest('.lang-menu')) langMenuOpen.value = false
+  if (shareNotice.value?.where === 'page' && !target?.closest('.header-notice')) shareNotice.value = null
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return
+  if (langMenuOpen.value) closeLangMenu()
+  if (shareNotice.value?.where === 'page') shareNotice.value = null
+})
 
 // ---------- Cấu hình ----------
 // Số lượng mặc định: công trình đã mở bán dồn hết vào cấp tối đa của căn cứ.
@@ -855,10 +949,12 @@ function BoardPanel() {
         {v.kind !== 'run' && back}
         {shareable !== null && (
           <button
+            class="with-icon"
             title={text.shareLayoutTitle}
             onClick={() => void shareUrl(layoutUrl(), 'layout')}
             style="margin-left:8px"
           >
+            <ShareIcon />
             {text.shareLayout}
           </button>
         )}

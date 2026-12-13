@@ -23,7 +23,10 @@
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 main { max-width: 1200px; margin: 0 auto; padding: var(--page-pad); }
 h1 { font-size: 20px; margin: 0; }
-.header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 18px; margin-bottom: 4px; }
+.header { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 18px; margin-bottom: 4px; }
+.header-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.header-notice { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; width: max-content; max-width: 100%; padding: 4px 8px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 h2 { font-size: 15px; margin: 0 0 8px; }
 .sub { color: var(--muted); margin: 0 0 16px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: var(--panel-pad); margin-bottom: 16px; }
@@ -34,6 +37,18 @@ select, input, button, textarea { font: inherit; color: inherit; background: var
 textarea { width: 100%; min-height: 80px; font: 12px ui-monospace, monospace; }
 button { cursor: pointer; padding: 5px 12px; }
 a.button { color: inherit; text-decoration: none; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 5px 12px; }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.icon { width: 1.1em; height: 1.1em; flex: none; }
+.flag { height: .9em; aspect-ratio: 4 / 3; flex: none; border-radius: 2px; box-shadow: 0 0 0 1px var(--line); }
+.icon-button, a.button.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; }
+.icon-button .icon { width: 18px; height: 18px; }
+.icon-button .flag { height: 13px; }
+.menu-wrap { position: relative; }
+.menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; display: flex; flex-direction: column; min-width: 140px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
+.menu button { border: none; background: none; padding: 6px 10px; border-radius: 4px; text-align: left; white-space: nowrap; }
+.menu button:hover { background: var(--cover); }
+.menu button.active { font-weight: 600; }
 button:disabled, input:disabled { opacity: .45; cursor: default; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--muted); }
