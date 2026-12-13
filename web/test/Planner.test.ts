@@ -79,6 +79,16 @@ describe('mergeResult', () => {
     expect(merged.proven).toBe(true)
     expect(merged.provenBy).toBe('zone-capacity')
   })
+
+  it('giữ cận trên thấp hơn của kết quả đã lưu, trừ khi bố cục mới vượt cận đó', () => {
+    const kept = mergeResult({ ...saved, upperBound: 1672, upperBoundSource: 'zone-capacity' }, runWith(level6Layout))!
+    expect(kept.upperBound).toBeCloseTo(1672, 6)
+    expect(kept.upperBoundSource).toBe('zone-capacity')
+    expect(kept.gap).toBeCloseTo(0, 6)
+    const wrong = mergeResult({ ...saved, energy: 1600, upperBound: 1600, upperBoundSource: 'zone-capacity' }, runWith(level6Layout))!
+    expect(wrong.upperBound).toBeCloseTo(saved.ceiling, 6)
+    expect(wrong.upperBoundSource).toBe('ceiling')
+  })
 })
 
 describe('Storage', () => {
@@ -249,6 +259,39 @@ describe('Planner.saveShared', () => {
     expect(saved.layout).toEqual(moved)
     expect(saved.centers).toBe(14)
     expect(saved.proven).toBe(true)
+  })
+
+  // Ghi thẳng vào kho, không qua importResults, để giữ nguyên các trường như đã ghi.
+  async function plannerStoring(result: SavedResult) {
+    const storage = new Storage(memoryStore())
+    await storage.write('result', result.key, result)
+    const planner = new Planner(storage, localExec, 1)
+    await planner.load()
+    return planner
+  }
+
+  it('bố cục chạm cận trên đã lưu thì ghi proven, provenBy là nguồn của cận', async () => {
+    const planner = await plannerStoring({
+      ...exported,
+      layout: withExtraCenter(level6Layout),
+      centers: 15,
+      proven: false,
+      provenBy: null,
+      upperBound: 1672,
+      upperBoundSource: 'zone-capacity',
+    })
+    const saved = await planner.saveShared(level6, level6Layout)
+    expect(saved.centers).toBe(14)
+    expect(saved.proven).toBe(true)
+    expect(saved.provenBy).toBe('zone-capacity')
+  })
+
+  it('kết quả đã lưu có hai thứ chung một ô thì coi như chưa có; saveLayout từ chối bố cục như vậy', async () => {
+    const planner = await plannerStoring({ ...exported, layout: overlapping, energy: 9999 })
+    await expect(planner.saveLayout(exported.key, overlapping)).rejects.toThrow('layout-overlap')
+    const saved = await planner.saveShared(level6, level6Layout)
+    expect(saved.energy).toBeCloseTo(1672, 6)
+    expect(saved.layout).toEqual(level6Layout)
   })
 
   it('kết quả đã lưu tốt hơn thì từ chối, không ghi gì', async () => {

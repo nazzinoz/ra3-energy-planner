@@ -171,7 +171,7 @@ export function newRunState(input: Input, saved: SavedResult | null): RunState {
 // Kết quả cần ghi khi lượt có trạng thái run: không ghi đè kết quả đã lưu
 // có năng lượng cao hơn (trả về null), cùng năng lượng mà bố cục đã lưu không nhiều center hơn thì giữ bố cục đã lưu (bố
 // cục user tự dời, xoay hay lật không bị lượt sau thay mất), giữ cờ proven nếu kết quả đã lưu đã chứng minh cùng mức năng
-// lượng.
+// lượng, giữ cận trên đã lưu theo boundOf.
 export function mergeResult(previous: SavedResult | null, run: RunState, now: Date = new Date()): SavedResult | null {
   const best = run.best
   if (best === null) return null
@@ -181,6 +181,7 @@ export function mergeResult(previous: SavedResult | null, run: RunState, now: Da
   if (previousLayout !== null && !fits(previousLayout, boardFor(run.input.baseLevel))) previousLayout = null
   const sameEnergy = previousEnergy !== null && Math.abs(previousEnergy - best.energy) < EPS
   const layout = sameEnergy && previousLayout !== null && previousLayout.centers.length <= best.layout.centers.length ? previousLayout : best.layout
+  const { upperBound, upperBoundSource } = boundOf(previous, run)
   const proven = run.proven || (previous?.proven === true && sameEnergy)
   const provenBy = proven ? (run.provenBy ?? previous?.provenBy ?? null) : null
   const centersLowerBound = centerLowerBoundAt(run.input, best.energy)
@@ -192,9 +193,9 @@ export function mergeResult(previous: SavedResult | null, run: RunState, now: Da
     energy: round6(best.energy),
     baseEnergy: round6(run.baseEnergy),
     ceiling: round6(run.ceiling),
-    upperBound: round6(run.upperBound),
-    upperBoundSource: run.upperBoundSource,
-    gap: round6(run.upperBound - best.energy),
+    upperBound: round6(upperBound),
+    upperBoundSource,
+    gap: round6(upperBound - best.energy),
     proven,
     provenBy,
     centers: layout.centers.length,
@@ -225,12 +226,29 @@ export function sharedVerdict(previous: SavedResult | null, energy: number, cent
   return centers < previous.centers ? 'better' : centers === previous.centers ? 'same' : 'worse'
 }
 
-// Cận trên chỉ phụ thuộc cấu hình, không phụ thuộc bố cục, nên kết quả đã lưu có cận thấp hơn thì lượt nhập hay lưu bố
-// cục chia sẻ giữ lại cận đó.
+// Cận trên chỉ phụ thuộc cấu hình, không phụ thuộc bố cục, nên cận của kết quả đã lưu thấp hơn cận của lượt thì dùng cận
+// đã lưu, trừ khi bố cục tốt nhất của lượt vượt cận đó (cận đã lưu sai).
+function boundOf(previous: SavedResult | null, run: RunState): { upperBound: number; upperBoundSource: string } {
+  if (previous !== null && run.best !== null && previous.upperBound < run.upperBound - EPS && previous.upperBound >= run.best.energy - EPS) {
+    return { upperBound: previous.upperBound, upperBoundSource: previous.upperBoundSource }
+  }
+  return { upperBound: run.upperBound, upperBoundSource: run.upperBoundSource }
+}
+
+// Lượt nhập hay lưu bố cục chia sẻ lấy cận theo boundOf; bố cục chạm cận đó thì ghi proven, provenBy là nguồn của cận.
 function keepSavedBound(state: RunState, previous: SavedResult | null) {
-  if (previous === null || previous.upperBound >= state.upperBound - EPS) return
-  state.upperBound = previous.upperBound
-  state.upperBoundSource = previous.upperBoundSource
+  Object.assign(state, boundOf(previous, state))
+  if (state.proven || state.best === null || state.best.energy < state.upperBound - EPS) return
+  state.proven = true
+  state.provenBy = state.upperBoundSource
+}
+
+// Kết quả đã lưu có hai thứ chung một ô (ghi từ trước khi có hasOverlap) thì năng lượng ghi trong đó không đáng tin, coi
+// như chưa có kết quả.
+function trusted(saved: SavedResult | undefined): SavedResult | null {
+  if (saved === undefined) return null
+  const layout = parseLayoutOrNull(saved.layout)
+  return layout !== null && hasOverlap(layout) ? null : saved
 }
 
 const byLevelThenKey = (a: SavedResult, b: SavedResult) => a.baseLevel - b.baseLevel || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
@@ -271,7 +289,7 @@ export class Planner {
     if (seedLayout !== null && hasOverlap(seedLayout)) throw new UserError('layout-overlap')
     await this.stop()
     const key = resultKey(input)
-    const saved = (await this.storage.read<SavedResult>('result', key)) ?? null
+    const saved = trusted(await this.storage.read<SavedResult>('result', key))
     const stored = await this.storage.read<StoredSweep>('sweep', key)
     const current: Current = {
       key,
@@ -349,7 +367,8 @@ export class Planner {
   }
 
   // Nhập một kết quả hoặc một mảng kết quả cùng dạng file xuất ra. Chỉ tin cấu hình và bố cục: năng lượng và khoá tính
-  // lại, cờ proven chỉ giữ khi năng lượng ghi trong file khớp năng lượng tính lại. Bỏ qua kết quả có cấu hình không hợp
+  // lại, cờ proven trong file chỉ giữ khi năng lượng ghi trong file khớp năng lượng tính lại (bố cục chạm cận trên thì vẫn
+  // ghi proven, xem keepSavedBound). Bỏ qua kết quả có cấu hình không hợp
   // lệ hay bố cục không nằm gọn trên bản đồ, có hai thứ chung một ô, không khớp bộ công trình hoặc có refiner tắt.
   async importResults(text: string): Promise<{ imported: number; skipped: number }> {
     const json: unknown = JSON.parse(text)
@@ -384,7 +403,7 @@ export class Planner {
         if (typeof item.upperBound === 'number') state.upperBound = item.upperBound
         if (typeof item.upperBoundSource === 'string') state.upperBoundSource = item.upperBoundSource
       }
-      const previous = (await this.storage.read<SavedResult>('result', state.key)) ?? null
+      const previous = trusted(await this.storage.read<SavedResult>('result', state.key))
       keepSavedBound(state, previous)
       const merged = mergeResult(previous, state)
       if (merged !== null) await this.writeResult(merged)
@@ -394,7 +413,7 @@ export class Planner {
   }
 
   // Thay bố cục của kết quả đã lưu bằng bố cục user dời, xoay hay lật trên trang. Chỉ nhận bố cục đúng bộ công trình,
-  // nằm gọn trên bản đồ, cùng năng lượng và cùng số center với bố cục đã lưu, nên các trường khác của kết quả giữ nguyên.
+  // nằm gọn trên bản đồ, không có hai thứ chung một ô, cùng năng lượng và cùng số center với bố cục đã lưu, nên các trường khác của kết quả giữ nguyên.
   async saveLayout(key: string, layout: Layout): Promise<SavedResult> {
     const task = this.queue.then(async () => {
       const previous = await this.storage.read<SavedResult>('result', key)
@@ -402,6 +421,7 @@ export class Planner {
       const input = parseInput({ baseLevel: previous.baseLevel, buildings: previous.buildings })
       const evaluation = evaluateLayout(layout)
       if (!samePieces(layout, input) || !fits(layout, boardFor(previous.baseLevel))) throw new UserError('layout-outside-board')
+      if (hasOverlap(layout)) throw new UserError('layout-overlap')
       if (evaluation.inactive > 0 || Math.abs(evaluation.energy - previous.energy) > 1e-6 || layout.centers.length !== previous.centers) {
         throw new UserError('layout-changed')
       }
@@ -418,7 +438,8 @@ export class Planner {
     return task
   }
 
-  // Lưu bố cục mở từ link chia sẻ, giống nhập một kết quả từ file: năng lượng tính lại, không mang cờ proven. Bố cục new
+  // Lưu bố cục mở từ link chia sẻ, giống nhập một kết quả từ file: năng lượng tính lại, cờ proven không đi theo link mà
+  // chỉ có khi bố cục chạm cận trên (xem keepSavedBound). Bố cục new
   // hay better (xem sharedVerdict) thì ghi qua mergeResult; same thì thay bố cục và giữ các trường khác như saveLayout;
   // worse thì từ chối, không ghi gì.
   async saveShared(input: Input, layout: Layout): Promise<SavedResult> {
@@ -429,7 +450,7 @@ export class Planner {
       if (hasOverlap(layout)) throw new UserError('layout-overlap')
       const evaluation = evaluateLayout(layout)
       if (evaluation.inactive > 0) throw new UserError('layout-inactive')
-      const previous = (await this.storage.read<SavedResult>('result', resultKey(input))) ?? null
+      const previous = trusted(await this.storage.read<SavedResult>('result', resultKey(input)))
       const verdict = sharedVerdict(previous, evaluation.energy, layout.centers.length)
       if (verdict === 'worse') throw new UserError('share-saved-better')
       if (verdict === 'same') {
@@ -520,7 +541,7 @@ export class Planner {
 
   private saveResult(current: Current) {
     this.enqueue(async () => {
-      const previous = (await this.storage.read<SavedResult>('result', current.key)) ?? null
+      const previous = trusted(await this.storage.read<SavedResult>('result', current.key))
       const merged = mergeResult(previous, current.state)
       if (merged !== null) await this.writeResult(merged)
     })

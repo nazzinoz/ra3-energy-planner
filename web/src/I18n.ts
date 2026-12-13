@@ -31,8 +31,9 @@ export function setLang(value: Lang) {
   }
 }
 
+// Test chạy file này trên Node, nơi không có document.
 effect(() => {
-  document.documentElement.lang = lang.value
+  if (typeof document !== 'undefined') document.documentElement.lang = lang.value
 })
 
 export const locale = () => (lang.value === 'vi' ? 'vi-VN' : 'en-US')
