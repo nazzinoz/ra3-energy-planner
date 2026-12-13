@@ -41,13 +41,13 @@ Người nhận vẫn dời, xoay, lật được bố cục. Bấm "Huỷ" thì
 phép nào thì bấm "Huỷ" sẽ bỏ luôn bản nháp. Bấm "Lưu" thì trang ghi bố cục đó thành kết quả nếu chưa có kết quả, hoặc
 nếu bố cục tốt hơn kết quả đã lưu (năng lượng cao hơn, hay cùng năng lượng mà ít center hơn). Cùng năng lượng và cùng
 số center thì trang thay bố cục của kết quả đã lưu. Nếu kết quả đã lưu tốt hơn thì nút "Lưu" bị khoá. Cờ `proven`
-không đi theo link. Link hỏng, hay bố cục trong link có hai công trình hoặc center chung một ô, hay có refiner chưa
-hoạt động, thì trang báo lỗi phía trên bản đồ.
+không đi theo link. Nếu link hỏng, hoặc bố cục trong link có hai công trình (kể cả center) nằm chung một ô, hoặc có refiner
+chưa hoạt động, thì trang báo lỗi phía trên bản đồ.
 
 Nếu bạn đã tìm được bố cục ở chỗ khác, chẳng hạn bố cục do lệnh `fixed` trong `src/experiments` in ra, thì dán JSON
 của nó vào ô "Bố cục mồi" rồi chạy cấu hình ứng với bố cục đó. JSON có thể là chính bố cục, hoặc bố cục bọc trong
-`{"layout": ...}`. Bố cục mồi đặt ở toạ độ nào cũng được, nhưng không được có hai công trình hoặc center chung một
-ô. Trang thử dời, xoay và lật bố cục để nằm gọn trên các ô đặt được của bản đồ (`fitToBoard`). Thử mọi cách mà bố cục
+`{"layout": ...}`. Bố cục mồi đặt ở toạ độ nào cũng được, nhưng không được có hai công trình (kể cả center) nằm
+chung một ô. Trang thử dời, xoay và lật bố cục để nằm gọn trên các ô đặt được của bản đồ (`fitToBoard`). Thử mọi cách mà bố cục
 vẫn không vừa thì trang bỏ bố cục đó. Khi bắt đầu chạy, trang dùng cả bố cục mồi lẫn kết quả đã lưu làm điểm xuất phát, và xét bố cục mồi
 trước. Trang cũng tìm cách giảm số center trong bố cục mồi như với các bố cục khác, rồi lưu bố cục theo quy tắc ở mục
 Kết quả đã lưu. Trong `layouts/` có sẵn bố cục mẫu cho cấu hình mặc định của mỗi cấp căn cứ, và
@@ -75,7 +75,7 @@ dùng thấy), `ShareLink.ts` (link chia sẻ bố cục), `Transform.ts` (dời
 cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song, không có trong bản build).
 
 `fixtures/` chứa các ca test dùng chung cho cả bản Kotlin lẫn bản TS. `layouts/` chứa bố cục mẫu đã chứng minh là tối
-ưu cho cấu hình mặc định của cấp 2 tới 12, và cho cấu hình khi đã qua RA-8 hoặc RA-15 của cấp 2 tới 7. Trang đóng gói các bố cục này để dùng làm bố cục mồi.
+ưu cho cấu hình mặc định của cấp 2 tới 12, và cho cấu hình khi đã qua RA-8 (cấp 2 tới 5) hoặc RA-15 (cấp 6, 7). Trang đóng gói các bố cục này để dùng làm bố cục mồi.
 
 ## Cách hoạt động
 
@@ -97,7 +97,7 @@ và xoá dữ liệu trình duyệt thì mất hết kết quả. Nút "Xuất r
 file" đọc lại. Khi nhập, trang chỉ tin phần cấu hình và bố cục, còn năng lượng thì tính lại. Cờ
 `proven` và cận trên trong file chỉ được giữ khi đủ ba điều: năng lượng ghi trong file khớp với số tính lại, file có
 ghi `provenBy`, và cận trên không thấp hơn năng lượng tính lại mà cũng không cao hơn mức trần. Kết quả nào có bố cục không khớp bộ công trình, nằm ngoài bản đồ
-hay có hai công trình hoặc center chung một ô thì trang bỏ qua. Nếu kết quả đang lưu có cận trên thấp hơn cận trên
+hay có hai công trình (kể cả center) nằm chung một ô thì trang bỏ qua. Nếu kết quả đang lưu có cận trên thấp hơn cận trên
 trong file thì nhập xong trang vẫn giữ cận trên đang lưu. Khoá của mỗi kết quả ghép từ số lượng và cấp của từng công trình, cuối cùng là tên bản đồ, ví dụ
 `wood-12x5_stone-12x5_..._effAmp-2x5_base8`. Tên bản đồ được đặt theo cấp căn cứ thấp nhất dùng bản đồ đó
 (`base2`, `base4`, `base6`, `base8`), nên các cấp căn cứ dùng chung bản đồ cũng dùng chung kết quả.
@@ -110,10 +110,14 @@ bằng nhau thì giữ bố cục đã lưu.
 Khi xem một kết quả đã lưu, bạn có thể dời, xoay trái, xoay phải, lật ngang và lật dọc cả bố cục bằng các nút tương
 ứng. Các phép này không đổi năng lượng hay số center, chỉ đổi chỗ đặt trên bản đồ, nên bạn dùng chúng để chọn một bố
 cục nhìn vừa mắt. Nếu `layouts/` có bố cục mẫu cho cấu hình đó, cùng năng lượng và cùng số center với kết quả, thì
-nút ‹ › chuyển lần lượt qua từng bố cục mẫu. Xoay và lật giữ nguyên tâm của bố cục, nên bố cục có thể tràn ra ngoài bản đồ; khi đó trang vẽ
-thêm cả phần tràn ra ngoài. Mỗi lần bấm các nút này, kể cả nút ‹ ›,
-trang chỉ đổi bản nháp trên màn hình. Công trình nào đè lên ô không đặt được hay nằm ngoài bản đồ thì có viền đỏ, và
-lúc đó nút "Lưu" bị khoá. Bấm "Lưu" thì bản nháp thay cho bố cục của kết quả, "Huỷ" thì quay về bố cục đã lưu. Bố cục bạn lưu theo
+hai nút mũi tên cạnh chữ "Bố cục mẫu" chuyển lần lượt qua từng bố cục mẫu để xem. Xoay và lật giữ nguyên tâm của bố cục,
+nên bố cục có thể tràn ra ngoài bản đồ; khi đó trang vẽ thêm cả phần tràn ra ngoài. Bấm các nút này, kể cả hai nút
+chuyển bố cục mẫu, thì trang chỉ đổi bố cục hiện trên màn hình, chưa ghi gì vào kết quả đã lưu. Chuyển sang bố cục mẫu
+khác chỉ để xem, nên nút "Lưu" chưa bật. Nút này chỉ bật khi bạn đã dời, xoay hay lật bố cục gốc. Bố cục gốc là bố cục
+mẫu vừa chuyển tới, hoặc bố cục đã lưu nếu bạn chưa chuyển sang mẫu nào. Nút "Huỷ" thì bật khi bản đồ đang hiện một bố
+cục khác bố cục đã lưu, kể cả khi bạn chỉ chuyển sang mẫu khác. Công trình nào đè lên ô không đặt được hay nằm ngoài bản
+đồ thì có viền đỏ, và lúc đó nút "Lưu" bị khoá. Bấm "Lưu" thì bố cục trên màn hình thay cho bố cục của kết quả, còn
+"Huỷ" thì quay về bố cục đã lưu. Bố cục bạn lưu theo
 cách này không bị lượt chạy sau ghi đè, trừ khi lượt đó tìm ra bố cục tốt hơn. Trong kết quả còn có số node đã duyệt và
 vị trí k/N trong bộ duyệt, tức là bố cục thứ k trên tổng số N (xem [`docs/search.md`](docs/search.md)). Lượt chạy nào
 cũng duyệt lại từ đầu, nên hai số này là của lượt chạy gần nhất. Trang còn lưu trạng thái chạy dở của bước thử các cách

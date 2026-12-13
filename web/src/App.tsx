@@ -1,10 +1,24 @@
 // Giao diện của trang: bảng cấu hình, bàn cờ, quản lý dữ liệu và kết quả đã lưu. Không có bản Kotlin. Mọi tính toán nằm ở Planner.ts và nhóm worker, trang chỉ đọc signal của Planner và
 // Storage rồi vẽ. Tên hiển thị, nhãn và màu của công trình chỉ trang dùng nên chỉ có ở đây; chữ theo ngôn ngữ nằm ở I18n.ts.
 import { computed, effect, signal } from '@preact/signals'
-import { IconBrandGithubFilled, IconShare } from '@tabler/icons-preact'
+import {
+  IconArrowDown,
+  IconArrowLeft,
+  IconArrowRight,
+  IconArrowUp,
+  IconBrandGithubFilled,
+  IconChevronLeft,
+  IconChevronRight,
+  IconFlipHorizontal,
+  IconFlipVertical,
+  IconRotate,
+  IconRotateClockwise,
+  IconShare,
+} from '@tabler/icons-preact'
 import flagUS from 'flag-icons/flags/4x3/us.svg'
 import flagVN from 'flag-icons/flags/4x3/vn.svg'
 import { render, type ComponentChildren } from 'preact'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 import workerpool from 'workerpool'
 import { centerLowerBoundAt } from './Centers.ts'
 import { UserError } from './Errors.ts'
@@ -327,7 +341,7 @@ function ConfigPanel() {
   const hasSweep = storage.items.value.some((i) => i.kind === 'sweep' && i.key === key)
   const errors = [...inputErrors.value.map(text.inputError), ...(configError.value !== null ? [errorText(configError.value)] : [])]
   return (
-    <section class="panel">
+    <section class="panel config-panel">
       <h2>{text.config}</h2>
       <div class="row">
         <label>
@@ -430,7 +444,7 @@ const hover = signal<{ x: number; y: number; radius: number } | null>(null)
 const draft = signal<Layout | null>(null)
 // Kết quả lần bấm "Lưu" gần nhất: đã lưu, hoặc object lỗi để câu báo lỗi đổi theo ngôn ngữ.
 const draftNotice = signal<{ saved: true } | { error: unknown } | null>(null)
-// Bố cục mẫu user vừa chọn bằng nút ‹ ›; null khi chưa chọn, lúc đó trang tìm bố cục mẫu trùng với bố cục đang xem.
+// Bố cục mẫu user vừa chọn bằng hai nút chuyển bố cục mẫu; null khi chưa chọn, lúc đó trang tìm bố cục mẫu trùng với bố cục đang xem.
 const sampleIndex = signal<number | null>(null)
 // Lỗi khi mở link chia sẻ bố cục.
 const shareLinkError = signal<unknown>(null)
@@ -480,7 +494,7 @@ function openShareLink() {
   if (hasOverlap(shared.layout)) return failShareLink(new UserError('layout-overlap'))
   if (evaluateLayout(shared.layout).inactive > 0) return failShareLink(new UserError('layout-inactive'))
   clearShareHash()
-  if (draft.value !== null && !confirm(t().discardDraft)) return
+  if (draftChanged(viewingLayout(view.value)) && !confirm(t().discardDraft)) return
   shareLinkError.value = null
   baseLevel.value = shared.input.baseLevel
   stage.value = shared.input.stage
@@ -511,6 +525,20 @@ function samplesFor(result: SavedResult): { layouts: Layout[]; ids: string[] } |
   if (samples.layouts.length === 0 || Math.abs(samples.energy - result.energy) > 1e-6 || samples.centers !== result.centers) return null
   return samples
 }
+
+// Bố cục gốc mà bản nháp được so với: bố cục mẫu vừa chọn, hoặc bố cục của kết quả hay link chia sẻ đang xem. Chọn bố
+// cục mẫu chỉ để xem, nên bản nháp chỉ tính là đã sửa khi khác bố cục gốc. Ngoài hai view đó thì không có bố cục gốc,
+// và bản nháp còn sót lại (đổi cấp căn cứ hay bấm Chạy không xoá nó) không tính là đang sửa.
+function viewingLayout(v: View): Layout | null {
+  if (v.kind === 'shared') return v.layout
+  if (v.kind !== 'saved') return null
+  const saved = planner.results.value.find((r) => r.key === v.key)
+  if (saved === undefined) return null
+  const samples = samplesFor(saved)
+  return samples !== null && sampleIndex.value !== null ? samples.layouts[sampleIndex.value] : saved.layout
+}
+
+const draftChanged = (viewing: Layout | null) => draft.value !== null && viewing !== null && layoutId(draft.value) !== layoutId(viewing)
 
 // Bảng vẽ đúng lưới GRID_WIDTH x GRID_HEIGHT; bản nháp đang dời có ô ra ngoài lưới thì bảng nở thêm hàng, cột tới đó.
 function Board({ layout, level }: { layout: Layout | null; level: number }) {
@@ -582,7 +610,7 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
     }
   }
   return (
-    <div class="board" style={{ gridTemplateColumns: `repeat(${maxX - minX + 1}, var(--cell))` }}>
+    <div class="board" style={{ '--cols': maxX - minX + 1 }}>
       {cells}
     </div>
   )
@@ -741,7 +769,7 @@ function SavedStats({ r }: { r: SavedResult }) {
         <span>{text.processCenters}</span>
         {centersText(r.centers, r.centersLowerBound, r.centersProven)}
       </div>
-      <div>
+      <div class="wide">
         <span>{text.key}</span>
         <code>{r.key}</code>
       </div>
@@ -776,7 +804,7 @@ function SharedStats({ input, layout, previous }: { input: Input; layout: Layout
           <span>{text.processCenters}</span>
           {centersText(centers, lowerBound, evaluation.inactive === 0 && centers === lowerBound)}
         </div>
-        <div>
+        <div class="wide">
           <span>{text.sharedCompare}</span>
           {compare}
         </div>
@@ -800,16 +828,18 @@ function TransformBar(props: {
   const { layout, samples } = props
   const board = boardFor(props.level)
   const bad = [...layout.pieces, ...layout.centers].filter((c) => !isOpen(board, c.x, c.y)).length
-  const step = (label: string, title: string, next: Layout | null) => (
+  const step = (icon: ComponentChildren, title: string, next: Layout | null) => (
     <button
+      class="icon-button"
       title={title}
+      aria-label={title}
       disabled={next === null}
       onClick={() => {
         draft.value = next
         draftNotice.value = null
       }}
     >
-      {label}
+      {icon}
     </button>
   )
   const save = async () => {
@@ -831,39 +861,50 @@ function TransformBar(props: {
   const notice = draftNotice.value
   return (
     <>
-      {samples !== null && (
-        <div class="row" style="margin-bottom:10px">
-          <span class="muted" title={text.samplesTitle}>
-            {text.samples}
-          </span>
-          <button title={text.previousSample} onClick={() => pick(shown < 0 ? samples.layouts.length - 1 : shown - 1)}>
-            ‹
+      <div class="toolbar">
+        {samples !== null && (
+          <div class="tool-group">
+            <span class="muted" title={text.samplesTitle}>
+              {text.samples}
+            </span>
+            <button
+              class="icon-button"
+              title={text.previousSample}
+              aria-label={text.previousSample}
+              onClick={() => pick(shown < 0 ? samples.layouts.length - 1 : shown - 1)}
+            >
+              <IconChevronLeft class="icon" aria-hidden="true" />
+            </button>
+            <span>
+              {shown < 0 ? '-' : shown + 1}/{samples.layouts.length}
+            </span>
+            <button class="icon-button" title={text.nextSample} aria-label={text.nextSample} onClick={() => pick(shown + 1)}>
+              <IconChevronRight class="icon" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <div class="tool-group">
+          <span class="muted">{text.move}</span>
+          {step(<IconArrowUp class="icon" aria-hidden="true" />, text.upTitle, translate(layout, 0, -1))}
+          {step(<IconArrowDown class="icon" aria-hidden="true" />, text.downTitle, translate(layout, 0, 1))}
+          {step(<IconArrowLeft class="icon" aria-hidden="true" />, text.leftTitle, translate(layout, -1, 0))}
+          {step(<IconArrowRight class="icon" aria-hidden="true" />, text.rightTitle, translate(layout, 1, 0))}
+        </div>
+        <div class="tool-group">
+          <span class="muted">{text.rotateFlip}</span>
+          {step(<IconRotate class="icon" aria-hidden="true" />, text.rotateLeftTitle, rotateLeft(layout))}
+          {step(<IconRotateClockwise class="icon" aria-hidden="true" />, text.rotateRightTitle, rotateRight(layout))}
+          {step(<IconFlipHorizontal class="icon" aria-hidden="true" />, text.flipHTitle, flipHorizontal(layout))}
+          {step(<IconFlipVertical class="icon" aria-hidden="true" />, text.flipVTitle, flipVertical(layout))}
+        </div>
+        <div class="tool-group end">
+          <button class="primary" disabled={!props.canSave || bad > 0} onClick={save}>
+            {text.save}
           </button>
-          <span>
-            {shown < 0 ? '-' : shown + 1}/{samples.layouts.length}
-          </span>
-          <button title={text.nextSample} onClick={() => pick(shown + 1)}>
-            ›
+          <button disabled={!props.canCancel} onClick={props.onCancel}>
+            {text.cancel}
           </button>
         </div>
-      )}
-      <div class="row" style="margin-bottom:10px">
-        <span class="muted">{text.move}</span>
-        {step(text.up, text.upTitle, translate(layout, 0, -1))}
-        {step(text.down, text.downTitle, translate(layout, 0, 1))}
-        {step(text.left, text.leftTitle, translate(layout, -1, 0))}
-        {step(text.right, text.rightTitle, translate(layout, 1, 0))}
-        <span class="muted">{text.rotateFlip}</span>
-        {step(text.rotateLeft, text.rotateLeftTitle, rotateLeft(layout))}
-        {step(text.rotateRight, text.rotateRightTitle, rotateRight(layout))}
-        {step(text.flipH, text.flipHTitle, flipHorizontal(layout))}
-        {step(text.flipV, text.flipVTitle, flipVertical(layout))}
-        <button disabled={!props.canSave || bad > 0} onClick={save}>
-          {text.save}
-        </button>
-        <button disabled={!props.canCancel} onClick={props.onCancel}>
-          {text.cancel}
-        </button>
       </div>
       {bad > 0 && <p class="error">{text.badCells(bad)}</p>}
       {notice !== null && ('saved' in notice ? <p class="muted">{text.layoutSaved}</p> : <p class="error">{errorText(notice.error)}</p>)}
@@ -871,17 +912,37 @@ function TransformBar(props: {
   )
 }
 
+// Khung bàn cờ nhỏ hơn bản đồ thì cuộn sao cho các công trình và center nằm giữa khung.
+function centerOnLayout(wrap: HTMLElement) {
+  const items = wrap.querySelectorAll('.piece, .center')
+  if (items.length === 0) return
+  let left = Infinity
+  let right = -Infinity
+  let top = Infinity
+  let bottom = -Infinity
+  for (const item of items) {
+    const r = item.getBoundingClientRect()
+    left = Math.min(left, r.left)
+    right = Math.max(right, r.right)
+    top = Math.min(top, r.top)
+    bottom = Math.max(bottom, r.bottom)
+  }
+  const frame = wrap.getBoundingClientRect()
+  wrap.scrollLeft += (left + right) / 2 - (frame.left + frame.width / 2)
+  wrap.scrollTop += (top + bottom) / 2 - (frame.top + frame.height / 2)
+}
+
 function BoardPanel() {
   const text = t()
   const v = view.value
   const run = planner.run.value
+  const wrapRef = useRef<HTMLDivElement>(null)
   const back = run && (
     <button
       onClick={() => {
         shareLinkError.value = null
         view.value = { kind: 'run' }
       }}
-      style="margin-left:8px"
     >
       {text.backToRun}
     </button>
@@ -898,13 +959,15 @@ function BoardPanel() {
     stats = <SavedStats r={saved} />
     layout = draft.value ?? saved.layout
     level = saved.baseLevel
+    // Lưu chỉ bật khi user đã dời, xoay hay lật bố cục gốc; dời đi rồi dời về đúng chỗ cũ thì không còn gì để lưu. Huỷ bật
+    // khi bàn cờ đang hiện thứ khác bố cục đã lưu, kể cả khi chỉ chuyển sang bố cục mẫu khác, và luôn quay về bố cục đã lưu.
     tools = (
       <TransformBar
         layout={layout}
         level={level}
         samples={samplesFor(saved)}
-        canSave={draft.value !== null}
-        canCancel={draft.value !== null}
+        canSave={draftChanged(viewingLayout(v))}
+        canCancel={draftChanged(saved.layout)}
         onSave={() => planner.saveLayout(saved.key, draft.value!)}
         onCancel={resetDraft}
       />
@@ -925,7 +988,7 @@ function BoardPanel() {
         canSave={sharedVerdict(previous, evaluateLayout(shown).energy, shown.centers.length) !== 'worse'}
         canCancel={true}
         onSave={() => planner.saveShared(v.input, shown)}
-        onCancel={() => (draft.value !== null ? resetDraft() : leaveShared())}
+        onCancel={() => (draftChanged(v.layout) ? resetDraft() : leaveShared())}
       />
     )
   } else if (v.kind !== 'run' || run === null) {
@@ -954,24 +1017,24 @@ function BoardPanel() {
   // mới thì thông báo cũ ẩn đi.
   const notice = shareNotice.value
   const showNotice = notice?.where === 'layout' && shareable !== null && notice.url === layoutUrl()
+  // Chỉ cuộn khi chuyển sang xem thứ khác: đổi view, chọn bố cục mẫu khác, hay lượt chạy vừa có bố cục đầu tiên. Dời,
+  // xoay, lật bản nháp hay lượt chạy ra bố cục tốt hơn thì giữ chỗ user đang cuộn tới.
+  useLayoutEffect(() => {
+    if (wrapRef.current !== null) centerOnLayout(wrapRef.current)
+  }, [v, sampleIndex.value, layout === null, level])
   return (
-    <section class="panel">
+    <section class="panel board-panel">
       {shareLinkError.value !== null && <p class="error">{errorText(shareLinkError.value)}</p>}
-      <h2>
-        {title}
+      <div class="panel-title">
+        <h2>{title}</h2>
         {v.kind !== 'run' && back}
         {shareable !== null && (
-          <button
-            class="with-icon"
-            title={text.shareLayoutTitle}
-            onClick={() => void shareUrl(layoutUrl(), 'layout')}
-            style="margin-left:8px"
-          >
+          <button class="with-icon" title={text.shareLayoutTitle} onClick={() => void shareUrl(layoutUrl(), 'layout')}>
             <ShareIcon />
             {text.shareLayout}
           </button>
         )}
-      </h2>
+      </div>
       {showNotice && (
         <div class="row" style="margin-bottom:6px">
           <ShareNotice where="layout" />
@@ -979,7 +1042,7 @@ function BoardPanel() {
       )}
       {stats}
       {tools}
-      <div class="board-wrap">
+      <div class="board-wrap" ref={wrapRef}>
         <Board layout={layout} level={level} />
       </div>
       <Legend />
@@ -1007,7 +1070,7 @@ function StoragePanel() {
     selected.value = []
   }
   return (
-    <section class="panel">
+    <section class="panel storage-panel">
       <h2>{text.storedData}</h2>
       {need !== null && <p class="error">{text.storageFull(formatBytes(STORAGE_LIMIT_BYTES), formatBytes(need))}</p>}
       <p class="muted">{text.storageHelp}</p>
@@ -1096,7 +1159,7 @@ function ResultsPanel() {
   const usage = storage.usage.value
   const notice = resultsNoticeText()
   return (
-    <section class="panel">
+    <section class="panel results-panel">
       <h2>{text.savedResults}</h2>
       <p class="muted">{text.savedResultsHelp}</p>
       <div class="row" style="margin-bottom:10px">
@@ -1165,12 +1228,15 @@ function ResultsPanel() {
 function App() {
   return (
     <>
-      <Header />
-      <p class="sub">{t().subtitle(WORKERS)}</p>
-      <ConfigPanel />
-      <BoardPanel />
-      <StoragePanel />
-      <ResultsPanel />
+      {/* Màn hẹp xếp theo thứ tự này; màn rộng chia hai cột theo grid-area trong index.html. */}
+      <div class="layout">
+        <Header />
+        <p class="sub">{t().subtitle(WORKERS)}</p>
+        <ConfigPanel />
+        <BoardPanel />
+        <StoragePanel />
+        <ResultsPanel />
+      </div>
     </>
   )
 }
