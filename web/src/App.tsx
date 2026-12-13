@@ -103,9 +103,12 @@ function fmtPercent(doneLog: number | undefined, totalLog: number): ComponentChi
 const shareNotice = signal<{ where: 'page' | 'layout'; copied: boolean; url: string } | null>(null)
 let shareNoticeTimer: ReturnType<typeof setTimeout> | null = null
 
-// Điện thoại thì mở bảng chia sẻ của máy; máy tính, hoặc trình duyệt không có Web Share API, thì copy link.
+// Trình duyệt có Web Share API thì mở hộp chia sẻ của hệ điều hành; không có, hoặc gọi lỗi, thì copy link.
+// Thông báo của lần bấm trước được xoá trước, để nó không nằm lại khi lần này chia sẻ được.
 async function shareUrl(url: string, where: 'page' | 'layout') {
-  if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+  if (shareNoticeTimer !== null) clearTimeout(shareNoticeTimer)
+  shareNotice.value = null
+  if (navigator.share) {
     try {
       await navigator.share({ title: document.title, url })
       return
@@ -113,7 +116,6 @@ async function shareUrl(url: string, where: 'page' | 'layout') {
       if (error instanceof DOMException && error.name === 'AbortError') return
     }
   }
-  if (shareNoticeTimer !== null) clearTimeout(shareNoticeTimer)
   try {
     await navigator.clipboard.writeText(url)
     shareNotice.value = { where, copied: true, url }
