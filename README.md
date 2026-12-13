@@ -30,7 +30,8 @@ worker, và phần nào cũng chạy lại từ đầu. Bấm "Dừng" thì lư�
 lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
 
 Trang có tiếng Việt và tiếng Anh. Lần đầu mở, trang chọn ngôn ngữ theo trình duyệt; chọn lại ở menu cờ góc trên bên
-phải thì trang nhớ lựa chọn đó. Cạnh menu đó có nút chia sẻ link trang chủ và nút mở repo GitHub. Trên điện thoại, các
+phải thì trang nhớ lựa chọn đó. Giao diện sáng hay tối thì mặc định theo hệ thống; chọn lại ở menu giao diện cạnh menu cờ thì
+trang cũng nhớ lựa chọn đó. Cạnh hai menu đó có nút chia sẻ link trang chủ và nút mở repo GitHub. Trên điện thoại, các
 nút chia sẻ mở bảng chia sẻ của máy; trên máy tính, chúng copy link.
 
 Nút "Chia sẻ bố cục" tạo link chứa cấp căn cứ và bố cục đang xem, trong phần `#layout=` của URL. Trang suy ra bộ công
@@ -70,7 +71,7 @@ nghiệm; test Kotlin (`src/test`) chạy trên cùng code đó. Phần Kotlin c
 Các file sau trong `web/src/` là bản port của file cùng tên trong `src/experiments/kotlin/ra3/`: `Model`,
 `JsonCodec`, `Anneal`, `ZoneBound`, `ZonePack`, `Search`, `Centers`, `CenterReduce`, `AmpConfigs`, `AmpFilter`,
 `FullZoneFilter`, `CenterSweep`. Các file chỉ có bản TS là `Solver.ts` (một lượt chạy), `Planner.ts` (quản lý lượt
-chạy và quy tắc ghi kết quả), `Storage.ts` (IndexedDB), `App.tsx` (giao diện), `I18n.ts` (chữ tiếng Việt và tiếng Anh), `Errors.ts` (mã lỗi người
+chạy và quy tắc ghi kết quả), `Storage.ts` (IndexedDB), `App.tsx` (giao diện), `I18n.ts` (chữ tiếng Việt và tiếng Anh), `Theme.ts` (giao diện sáng, tối hay theo hệ thống), `Errors.ts` (mã lỗi người
 dùng thấy), `ShareLink.ts` (link chia sẻ bố cục), `Transform.ts` (dời, xoay, lật bố cục trên trang), `Jobs.ts` và `worker.ts` (chia việc
 cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song, không có trong bản build).
 

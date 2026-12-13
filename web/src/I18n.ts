@@ -5,6 +5,7 @@ import { effect, signal } from '@preact/signals'
 import { UserError } from './Errors.ts'
 import { BUILDING_BY_ID, type InputError } from './Model.ts'
 import { STORAGE_LIMIT_BYTES, StorageFull } from './Storage.ts'
+import type { Theme } from './Theme.ts'
 
 export type Lang = 'vi' | 'en'
 
@@ -42,6 +43,8 @@ const name = (id: string) => BUILDING_BY_ID.get(id)?.name ?? id
 
 const vi = {
   langMenuTitle: 'Ngôn ngữ',
+  themeMenuTitle: 'Giao diện',
+  themeName: { system: 'Theo hệ thống', light: 'Sáng', dark: 'Tối' } satisfies Record<Theme, string>,
   sharePageTitle: 'Chia sẻ link trang chủ',
   shareLayout: 'Chia sẻ bố cục',
   shareLayoutTitle: 'Chia sẻ link mở ra bố cục đang xem, dưới dạng bản nháp chưa lưu',
@@ -235,6 +238,8 @@ type Strings = typeof vi
 
 const en: Strings = {
   langMenuTitle: 'Language',
+  themeMenuTitle: 'Theme',
+  themeName: { system: 'System', light: 'Light', dark: 'Dark' },
   sharePageTitle: 'Share a link to the home page',
   shareLayout: 'Share layout',
   shareLayoutTitle: 'Share a link that opens the layout you are viewing as an unsaved draft',

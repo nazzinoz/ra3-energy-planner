@@ -9,11 +9,14 @@ import {
   IconBrandGithubFilled,
   IconChevronLeft,
   IconChevronRight,
+  IconDeviceDesktop,
   IconFlipHorizontal,
   IconFlipVertical,
+  IconMoon,
   IconRotate,
   IconRotateClockwise,
   IconShare,
+  IconSun,
 } from '@tabler/icons-preact'
 import flagUS from 'flag-icons/flags/4x3/us.svg'
 import flagVN from 'flag-icons/flags/4x3/vn.svg'
@@ -49,6 +52,7 @@ import {
 import { hasOverlap, Planner, sampleLayouts, sharedVerdict, trusted, type RunState, type SavedResult } from './Planner.ts'
 import { parseShareHash, shareHash } from './ShareLink.ts'
 import { STORAGE_LIMIT_BYTES, Storage, browserStore } from './Storage.ts'
+import { setTheme, theme, type Theme } from './Theme.ts'
 import { flipHorizontal, flipVertical, inGrid, rotateLeft, rotateRight, translate } from './Transform.ts'
 import workerUrl from './worker.ts?worker&url'
 
@@ -159,9 +163,73 @@ function Header() {
         <a class="button icon-button" href={REPO_URL} target="_blank" rel="noopener" title={text.githubTitle} aria-label={text.githubTitle}>
           <GitHubIcon />
         </a>
+        <ThemeMenu />
         <LangMenu />
       </div>
     </header>
+  )
+}
+
+// Nút mở menu theme mang icon của chế độ đang dùng.
+const THEMES: { id: Theme; icon: typeof IconSun }[] = [
+  { id: 'system', icon: IconDeviceDesktop },
+  { id: 'light', icon: IconSun },
+  { id: 'dark', icon: IconMoon },
+]
+const themeMenuOpen = signal(false)
+let themeToggle: HTMLButtonElement | null = null
+
+// Đóng menu rồi trả focus về nút theme, như closeLangMenu.
+function closeThemeMenu() {
+  themeMenuOpen.value = false
+  themeToggle?.focus()
+}
+
+function ThemeMenu() {
+  const text = t()
+  const Current = THEMES.find((m) => m.id === theme.value)!.icon
+  return (
+    <div
+      class="menu-wrap theme-menu"
+      onFocusOut={(e) => {
+        // Cùng cách đóng với menu ngôn ngữ.
+        const next = e.relatedTarget
+        if (next instanceof Node && !e.currentTarget.contains(next)) themeMenuOpen.value = false
+      }}
+    >
+      <button
+        ref={(el) => {
+          themeToggle = el
+        }}
+        class="icon-button"
+        title={text.themeMenuTitle}
+        aria-label={text.themeMenuTitle}
+        aria-expanded={themeMenuOpen.value}
+        onClick={() => {
+          themeMenuOpen.value = !themeMenuOpen.value
+          if (themeMenuOpen.value && shareNotice.value?.where === 'page') shareNotice.value = null
+        }}
+      >
+        <Current class="icon" aria-hidden="true" />
+      </button>
+      {themeMenuOpen.value && (
+        <div class="menu">
+          {THEMES.map((m) => (
+            <button
+              aria-pressed={m.id === theme.value}
+              class={m.id === theme.value ? 'with-icon active' : 'with-icon'}
+              onClick={() => {
+                setTheme(m.id)
+                closeThemeMenu()
+              }}
+            >
+              <m.icon class="icon" aria-hidden="true" />
+              {text.themeName[m.id]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -231,15 +299,17 @@ function LangMenu() {
   )
 }
 
-// Bấm ra ngoài hoặc bấm Escape thì đóng menu ngôn ngữ và thông báo chia sẻ trang. Thông báo copy không được không tự
-// tắt theo giờ, mà nó lại nổi đè lên trang, nên phải đóng được theo cách này.
+// Bấm ra ngoài hoặc bấm Escape thì đóng menu theme, menu ngôn ngữ và thông báo chia sẻ trang. Thông báo copy không được
+// không tự tắt theo giờ, mà nó lại nổi đè lên trang, nên phải đóng được theo cách này.
 document.addEventListener('pointerdown', (e) => {
   const target = e.target instanceof Element ? e.target : null
+  if (themeMenuOpen.value && !target?.closest('.theme-menu')) themeMenuOpen.value = false
   if (langMenuOpen.value && !target?.closest('.lang-menu')) langMenuOpen.value = false
   if (shareNotice.value?.where === 'page' && !target?.closest('.header-notice')) shareNotice.value = null
 })
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return
+  if (themeMenuOpen.value) closeThemeMenu()
   if (langMenuOpen.value) closeLangMenu()
   if (shareNotice.value?.where === 'page') shareNotice.value = null
 })
