@@ -3,7 +3,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { localExec, poolExec } from '../src/Jobs.ts'
 import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, fits, isOpen, resultKey, type Layout } from '../src/Model.ts'
-import { mergeResult, newRunState, Planner, sampleLayout, sampleLayouts, type SavedResult } from '../src/Planner.ts'
+import { mergeResult, newRunState, Planner, sampleLayout, sampleLayouts, sharedVerdict, type SavedResult } from '../src/Planner.ts'
 import { pickEvictions, sizeOf, Storage, STORAGE_LIMIT_BYTES, StorageFull, type KeyValueStore } from '../src/Storage.ts'
 import { translate } from '../src/Transform.ts'
 import { defaultInput } from './helpers.ts'
@@ -44,6 +44,12 @@ function withExtraCenter(layout: Layout): Layout {
     }
   }
   throw new Error('Không còn ô trống')
+}
+
+// Bố cục level6Layout có công trình thứ hai dời lên ô của công trình đầu: cùng bộ công trình, vẫn nằm gọn trên bản đồ.
+const overlapping: Layout = {
+  ...level6Layout,
+  pieces: level6Layout.pieces.map((p, i) => (i === 1 ? { ...p, x: level6Layout.pieces[0].x, y: level6Layout.pieces[0].y } : p)),
 }
 
 function runWith(layout: Layout, proven = false) {
@@ -130,8 +136,25 @@ describe('Planner.importResults', () => {
     await planner.load()
     const missing = { ...exported, layout: { ...level6Layout, pieces: level6Layout.pieces.slice(1) } }
     const outside = { ...exported, layout: { ...level6Layout, pieces: level6Layout.pieces.map((p) => ({ ...p, x: p.x + 40 })) } }
-    expect(await planner.importResults(JSON.stringify([missing, outside]))).toEqual({ imported: 0, skipped: 2 })
+    const stacked = { ...exported, layout: overlapping }
+    expect(await planner.importResults(JSON.stringify([missing, outside, stacked]))).toEqual({ imported: 0, skipped: 3 })
     expect(planner.results.value).toHaveLength(0)
+  })
+
+  it('cùng năng lượng thì giữ cận trên thấp hơn của kết quả đã lưu', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await planner.importResults(JSON.stringify({ ...exported, upperBound: 1672, upperBoundSource: 'zone-capacity' }))
+    await planner.importResults(JSON.stringify({ ...exported, proven: false }))
+    expect(planner.results.value[0].upperBound).toBeCloseTo(1672, 6)
+    expect(planner.results.value[0].upperBoundSource).toBe('zone-capacity')
+  })
+
+  it('Planner.start từ chối bố cục mồi có hai thứ chung một ô', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await expect(planner.start(level6, 60_000, overlapping)).rejects.toThrow('layout-overlap')
+    expect(planner.run.value).toBeNull()
   })
 })
 
@@ -174,9 +197,73 @@ describe('Planner.saveLayout', () => {
     const planner = new Planner(new Storage(memoryStore()), localExec, 1)
     await planner.load()
     await planner.importResults(JSON.stringify(exported))
-    await expect(planner.saveLayout(exported.key, off)).rejects.toThrow('ngoài chỗ đặt được')
-    await expect(planner.saveLayout(exported.key, withExtraCenter(level6Layout))).rejects.toThrow('số center')
+    await expect(planner.saveLayout(exported.key, off)).rejects.toThrow('layout-outside-board')
+    await expect(planner.saveLayout(exported.key, withExtraCenter(level6Layout))).rejects.toThrow('layout-changed')
     expect(planner.results.value[0].layout).toEqual(level6Layout)
+  })
+})
+
+describe('Planner.saveShared', () => {
+  const exported = mergeResult(null, runWith(level6Layout, true))!
+  const moved = [-3, -2, -1, 1, 2, 3]
+    .flatMap((dx) => [-3, -2, -1, 0, 1, 2, 3].map((dy) => translate(level6Layout, dx, dy)))
+    .find((l) => l !== null && fits(l, boardFor(6)))!
+
+  async function plannerWith(result: SavedResult | null) {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    if (result !== null) await planner.importResults(JSON.stringify(result))
+    return planner
+  }
+
+  it('chưa có kết quả thì ghi thành kết quả mới, tính lại năng lượng và không mang cờ proven', async () => {
+    const planner = await plannerWith(null)
+    const saved = await planner.saveShared(level6, level6Layout)
+    expect(saved.energy).toBeCloseTo(1672, 6)
+    expect(saved.centers).toBe(14)
+    expect(saved.proven).toBe(false)
+    expect(planner.results.value).toHaveLength(1)
+  })
+
+  it('cùng năng lượng mà ít center hơn thì thay kết quả, giữ cờ proven và cận trên của kết quả đã lưu', async () => {
+    const planner = await plannerWith({ ...exported, layout: withExtraCenter(level6Layout), upperBound: 1672, upperBoundSource: 'zone-capacity' })
+    expect(planner.results.value[0].centers).toBe(15)
+    const saved = await planner.saveShared(level6, level6Layout)
+    expect(saved.layout).toEqual(level6Layout)
+    expect(saved.centers).toBe(14)
+    expect(saved.proven).toBe(true)
+    expect(saved.upperBound).toBeCloseTo(1672, 6)
+    expect(saved.upperBoundSource).toBe('zone-capacity')
+    expect(saved.gap).toBeCloseTo(0, 6)
+  })
+
+  it('từ chối bố cục có hai thứ chung một ô', async () => {
+    const planner = await plannerWith(null)
+    await expect(planner.saveShared(level6, overlapping)).rejects.toThrow('layout-overlap')
+    expect(planner.results.value).toHaveLength(0)
+  })
+
+  it('cùng năng lượng và cùng số center thì thay bố cục, giữ các trường khác', async () => {
+    const planner = await plannerWith(exported)
+    const saved = await planner.saveShared(level6, moved)
+    expect(saved.layout).toEqual(moved)
+    expect(saved.centers).toBe(14)
+    expect(saved.proven).toBe(true)
+  })
+
+  it('kết quả đã lưu tốt hơn thì từ chối, không ghi gì', async () => {
+    const planner = await plannerWith(exported)
+    await expect(planner.saveShared(level6, withExtraCenter(level6Layout))).rejects.toThrow('share-saved-better')
+    expect(planner.results.value[0].layout).toEqual(level6Layout)
+  })
+
+  it('sharedVerdict so năng lượng trước rồi tới số center', () => {
+    expect(sharedVerdict(null, 1, 1)).toBe('new')
+    expect(sharedVerdict(exported, 1673, 20)).toBe('better')
+    expect(sharedVerdict(exported, 1671, 1)).toBe('worse')
+    expect(sharedVerdict(exported, 1672, 13)).toBe('better')
+    expect(sharedVerdict(exported, 1672, 14)).toBe('same')
+    expect(sharedVerdict(exported, 1672, 15)).toBe('worse')
   })
 })
 
@@ -218,7 +305,10 @@ describe('Planner chạy trên nhóm worker', () => {
     await planner.flush()
     expect(planner.run.value?.status).toBe('paused')
     expect(planner.results.value).toHaveLength(1)
-    await expect(planner.start({ ...level6, stage: 0 }, 60_000)).rejects.toThrow('cần đã qua')
+    await expect(planner.start({ ...level6, stage: 0 }, 60_000)).rejects.toMatchObject({
+      code: 'input-invalid',
+      params: { errors: [{ code: 'stage-required', baseLevel: 6, requiredStage: 10 }] },
+    })
     expect(planner.run.value?.status).toBe('paused')
     await planner.stop()
     expect(planner.run.value?.status).toBe('stopped')

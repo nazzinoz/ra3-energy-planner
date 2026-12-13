@@ -156,27 +156,36 @@ export function normalizeInput(baseLevel: number | null, stage: number | null, r
   }
 }
 
-// Lỗi khiến cấu hình không đặt được trong game; quy tắc và câu báo lỗi giống validateInput trong Model.kt.
-export function validateInput(input: Input): string[] {
+// Lỗi khiến cấu hình không đặt được trong game; quy tắc và mã lỗi giống validateInput trong Model.kt. Công trình chưa
+// mở bán thì có requiredBaseLevel hoặc requiredStage, tuỳ nó mở theo cấp căn cứ hay theo màn RA.
+export type InputError =
+  | { code: 'stage-required'; baseLevel: number; requiredStage: number }
+  | { code: 'locked'; building: string; requiredBaseLevel?: number; requiredStage?: number }
+  | { code: 'over-limit'; building: string; total: number; limit: number; baseLevel: number }
+  | { code: 'over-max-level'; building: string; baseLevel: number; maxLevel: number }
+
+export function validateInput(input: Input): InputError[] {
   const requiredStage = defaultStage(input.baseLevel)
-  if (input.stage < requiredStage) return [`Căn cứ cấp ${input.baseLevel} cần đã qua RA-${requiredStage}`]
+  if (input.stage < requiredStage) return [{ code: 'stage-required', baseLevel: input.baseLevel, requiredStage }]
   return BUILDINGS.flatMap((b) => {
     const error = buildingError(input, b)
     return error === null ? [] : [error]
   })
 }
 
-function buildingError(input: Input, b: Building): string | null {
+function buildingError(input: Input, b: Building): InputError | null {
   const entries = input.buildings.filter((e) => e.id === b.id)
   if (entries.length === 0) return null
   const total = entries.reduce((sum, e) => sum + e.count, 0)
   const limit = deployLimit(b, input.baseLevel)
   const maxLevel = maxBuildingLevel(b, input.baseLevel)
   if (!isUnlocked(b, input.baseLevel, input.stage)) {
-    return `${b.name} chưa mở bán (cần ${b.buy.level !== undefined ? `căn cứ cấp ${b.buy.level}` : `qua RA-${b.buy.stage}`})`
+    return b.buy.level !== undefined
+      ? { code: 'locked', building: b.id, requiredBaseLevel: b.buy.level }
+      : { code: 'locked', building: b.id, requiredStage: b.buy.stage }
   }
-  if (total > limit) return `${b.name}: ${total} cái, vượt giới hạn ${limit} của căn cứ cấp ${input.baseLevel}`
-  if (entries.some((e) => e.level > maxLevel)) return `${b.name}: căn cứ cấp ${input.baseLevel} chỉ nâng được tới cấp ${maxLevel}`
+  if (total > limit) return { code: 'over-limit', building: b.id, total, limit, baseLevel: input.baseLevel }
+  if (entries.some((e) => e.level > maxLevel)) return { code: 'over-max-level', building: b.id, baseLevel: input.baseLevel, maxLevel }
   return null
 }
 

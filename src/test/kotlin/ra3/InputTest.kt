@@ -54,18 +54,15 @@ class InputTest {
         fun errors(base: Double, stage: Double?, vararg rows: RawBuilding) = validateInput(normalizeInput(base, stage, rows.toList()))
         // Tổng các cấp tính chung: 8 + 6 Wood Refiner vượt giới hạn 12.
         val overLimit = errors(10.0, 19.0, raw("wood", 8.0, 2.0), raw("wood", 6.0, 5.0), raw("stone", 12.0, 5.0))
-        assertEquals(1, overLimit.size)
-        assertEquals(true, overLimit[0].startsWith("Wood Refiner"))
+        assertEquals(listOf(InputError.OverLimit("wood", 14, 12, 10)), overLimit)
         // Efficient Energy Amp mở khi qua RA-15; căn cứ cấp 6 mặc định mới qua RA-10.
-        val locked = errors(6.0, null, raw("effAmp", 1.0, 1.0))
-        assertEquals(1, locked.size)
-        assertEquals(true, locked[0].startsWith("Efficient Energy Amp"))
+        assertEquals(listOf(InputError.Locked("effAmp", null, 15)), errors(6.0, null, raw("effAmp", 1.0, 1.0)))
         // Căn cứ cấp 8 chỉ nâng Wood Refiner tới cấp 4.
-        assertEquals(1, errors(8.0, null, raw("wood", 1.0, 5.0)).size)
+        assertEquals(listOf(InputError.OverMaxLevel("wood", 8, 4)), errors(8.0, null, raw("wood", 1.0, 5.0)))
         assertEquals(emptyList(), errors(8.0, null, raw("wood", 1.0, 4.0)))
         // Căn cứ cấp 10 cần đã qua RA-19. Màn thấp hơn chỉ báo đúng một lỗi, kể cả khi Wood Refiner
         // (mở khi qua RA-3) theo màn đó sẽ bị coi là chưa mở bán.
-        assertEquals(listOf("Căn cứ cấp 10 cần đã qua RA-19"), errors(10.0, 0.0, raw("wood", 1.0, 1.0)))
+        assertEquals(listOf(InputError.StageRequired(10, 19)), errors(10.0, 0.0, raw("wood", 1.0, 1.0)))
         assertEquals(1, errors(10.0, 18.0).size)
         assertEquals(emptyList(), errors(10.0, 19.0))
     }
