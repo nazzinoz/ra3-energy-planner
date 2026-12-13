@@ -24,7 +24,7 @@ export type SolverMessage =
   | { type: 'progress'; phase: string; data: Record<string, number | boolean> }
   | { type: 'best'; energy: number; layout: Layout; source: string }
   | { type: 'bound'; upperBound: number; source: string; timedOut: boolean }
-  | { type: 'done'; proven: boolean; provenBy: string; upperBound: number }
+  | { type: 'done'; proven: boolean; provenBy: string; upperBound: number; upperBoundSource: string }
   | { type: 'error'; message: string }
 
 export class Cancelled extends Error {
@@ -214,7 +214,7 @@ export async function runSolver(
   const finishIfReached = async () => {
     if (bestEnergy < upperBound - EPS) return false
     if (options.centerSweep) await sweepCentersPhase()
-    post({ type: 'done', proven: true, provenBy: upperBoundSource, upperBound })
+    post({ type: 'done', proven: true, provenBy: upperBoundSource, upperBound, upperBoundSource })
     return true
   }
 
@@ -286,7 +286,16 @@ export async function runSolver(
         throw new Error('Bộ duyệt báo chạm cận trên nhưng không có bố cục nào được nhận')
       }
       searchProgress(search.progress!, 0)
-      if (!(await finishIfReached())) post({ type: 'done', proven: true, provenBy: 'exhaustive', upperBound })
+      if (await finishIfReached()) return
+      // Duyệt hết cây mà không bố cục nào vượt bestEnergy, nên bestEnergy chính là cận trên. Chưa nhận bố cục nào, hay bộ
+      // duyệt đã gặp bố cục tốt hơn mà lượt không nhận, thì không ghi được cận đó.
+      if (bestLayout === null) throw new Error('Bộ duyệt đã duyệt hết nhưng lượt chưa nhận bố cục nào')
+      if (search.progress!.best > bestEnergy + EPS) {
+        throw new Error(`Bộ duyệt gặp bố cục ${search.progress!.best} nhưng lượt chỉ nhận tới ${bestEnergy}`)
+      }
+      upperBound = bestEnergy
+      upperBoundSource = 'exhaustive'
+      post({ type: 'done', proven: true, provenBy: upperBoundSource, upperBound, upperBoundSource })
       return
     }
   } catch (error) {

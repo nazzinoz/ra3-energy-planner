@@ -528,7 +528,13 @@ export class Planner {
         this.update(current, { upperBound: message.upperBound, upperBoundSource: message.source, boundTimedOut: message.timedOut })
         break
       case 'done':
-        this.update(current, { status: 'done', proven: message.proven, provenBy: message.provenBy, upperBound: message.upperBound })
+        this.update(current, {
+          status: 'done',
+          proven: message.proven,
+          provenBy: message.provenBy,
+          upperBound: message.upperBound,
+          upperBoundSource: message.upperBoundSource,
+        })
         this.saveSweep(current)
         this.saveResult(current)
         this.enqueue(() => this.dropFinishedSweep(current))

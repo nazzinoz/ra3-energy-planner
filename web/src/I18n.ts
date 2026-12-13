@@ -58,7 +58,12 @@ const vi = {
     'zone-split': 'chạm cận chia kho theo vùng',
     exhaustive: 'duyệt hết',
   } as Record<string, string>,
-  boundSource: { ceiling: 'mức trần', 'zone-capacity': 'sức chứa vùng', 'zone-split': 'chia kho theo vùng' } as Record<string, string>,
+  boundSource: {
+    ceiling: 'mức trần',
+    'zone-capacity': 'sức chứa vùng',
+    'zone-split': 'chia kho theo vùng',
+    exhaustive: 'duyệt hết',
+  } as Record<string, string>,
 
   config: 'Cấu hình',
   baseLevel: 'Cấp New R.I',
@@ -254,7 +259,7 @@ const en: Strings = {
     'zone-split': 'reached the zone split bound',
     exhaustive: 'exhaustive search',
   },
-  boundSource: { ceiling: 'ceiling', 'zone-capacity': 'zone capacity', 'zone-split': 'zone split' },
+  boundSource: { ceiling: 'ceiling', 'zone-capacity': 'zone capacity', 'zone-split': 'zone split', exhaustive: 'exhaustive search' },
 
   config: 'Configuration',
   baseLevel: 'New R.I level',
