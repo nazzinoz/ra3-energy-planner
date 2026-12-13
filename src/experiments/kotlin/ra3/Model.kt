@@ -171,8 +171,6 @@ fun normalizeInput(baseLevel: Double?, stage: Double?, raw: List<RawBuilding>): 
     )
 }
 
-class InvalidInputException(message: String) : Exception(message)
-
 // Lỗi của validateInput: mã lỗi kèm số liệu, trang dịch ra câu theo ngôn ngữ đang chọn.
 sealed interface InputError {
     // Cấp căn cứ cần đã qua màn requiredStage.
