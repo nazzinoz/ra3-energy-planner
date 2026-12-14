@@ -161,6 +161,6 @@ không liên quan tới hai công ty này.
 ## License
 
 Mã nguồn (`web/`, `src/`), ca test trong `fixtures/`, bố cục trong `layouts/`, tài liệu trong `docs/`, và config với
-tài liệu ở thư mục gốc đều phát hành theo [the Unlicense](LICENSE). License này không áp dụng cho `data/`, vì đó là số
+tài liệu ở thư mục gốc đều phát hành theo [MIT-0](LICENSE). License này không áp dụng cho `data/`, vì đó là số
 liệu và bản đồ lấy từ data game. License này cũng không áp dụng cho Gradle wrapper (`gradlew`, `gradlew.bat`,
 `gradle/wrapper/`), vì Gradle wrapper theo Apache License 2.0 của Gradle.
