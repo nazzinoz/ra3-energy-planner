@@ -1,6 +1,7 @@
 // Một lượt tìm kiếm cho một cấu hình, theo ba giai đoạn:
-// 1. seed: tính cận theo sức chứa vùng (dùng cận đã lưu nếu nó thấp hơn), lấy mốc ban đầu từ kết quả đã lưu, từ bố cục dựng theo vùng amp
-//    (ZonePack.ts) và từ simulated annealing; mỗi bố cục này được dời refiner để bớt center (CenterReduce.ts);
+// 1. seed: tính cận theo sức chứa vùng (dùng cận đã lưu nếu nó thấp hơn), lấy mốc ban đầu từ bố cục mồi, từ kết quả đã
+//    lưu, từ bố cục dựng theo vùng amp (ZonePack.ts) và từ simulated annealing; mỗi bố cục này được dời refiner để bớt
+//    center (CenterReduce.ts), trừ bố cục đã chạm cả cận trên năng lượng lẫn cận dưới số center;
 // 2. bound: tính cận chia kho theo vùng (chỉ khi mọi amp giống nhau), có giới hạn thời gian;
 // 3. search: duyệt theo phương pháp sinh.
 // Dừng sớm và đánh dấu đã chứng minh khi bố cục tốt nhất chạm cận trên. Kết quả gửi ra qua callback post.
@@ -17,6 +18,8 @@ import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, fitToBoard, to
 import type { SearchProgress } from './Search.ts'
 
 const EPS = 1e-9
+// Search cộng năng lượng theo thứ tự khác evaluateLayout, nên hai số của cùng một bố cục lệch nhau ở phần làm tròn.
+const SEARCH_ENERGY_EPS = 1e-6
 const BOUND_TIME_LIMIT_MS = 120_000
 const CENTER_SWEEP_TIME_LIMIT_MS = 20 * 60_000
 
@@ -187,10 +190,15 @@ export async function runSolver(
   }
 
   // Bố cục từ nguồn khác bộ duyệt được dời cả refiner để bớt center (CenterReduce.ts), việc này có thể làm năng lượng
-  // tăng thêm. Bố cục từ bộ duyệt đã được chọn lại center trong worker.
+  // tăng thêm. Bố cục đã chạm cả cận trên năng lượng lẫn cận dưới số center thì không còn gì để giảm, nên nhận luôn. Bố
+  // cục từ bộ duyệt đã được chọn lại center trong worker.
   const offerBest = async (layout: Layout, source: string) => {
     const evaluation = improves(layout)
     if (evaluation === null) return
+    if (evaluation.energy >= upperBound - EPS && layout.centers.length <= centerLowerBoundAt(input, evaluation.energy)) {
+      accept(layout, source)
+      return
+    }
     post({ type: 'progress', phase: 'reduce', data: { best: evaluation.energy, ceiling, baseEnergy } })
     accept(await reduceCenters(control, layout, board), source)
   }
@@ -213,23 +221,26 @@ export async function runSolver(
 
   const finishIfReached = async () => {
     if (bestEnergy < upperBound - EPS) return false
+    // Bố cục mồi đã tối ưu được nhận mà không qua việc nào của worker, nên phải tự chờ ở đây để lượt đang tạm dừng không
+    // báo done.
+    await control.ready()
     if (options.centerSweep) await sweepCentersPhase()
     post({ type: 'done', proven: true, provenBy: upperBoundSource, upperBound, upperBoundSource })
     return true
   }
 
   try {
-    // Giai đoạn 1: mốc ban đầu.
-    if (refreshBound()) post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
-    const seed = options.seedLayout ? fitToBoard(options.seedLayout, board) : null
-    if (seed !== null) await offerBest(seed, 'seed')
-    if (savedLayout !== null) await offerBest(savedLayout, 'saved')
+    // Giai đoạn 1: mốc ban đầu. Cận theo sức chứa vùng tính nhanh, và phải có trước khi xét bố cục mồi thì offerBest mới
+    // biết bố cục đó đã tối ưu hay chưa.
     const capacityBound = await control.run('zoneCapacityBound', [pieces])
     if (capacityBound !== null && capacityBound < computedBound - EPS) {
       computedBound = capacityBound
       computedSource = 'zone-capacity'
     }
     if (refreshBound()) post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
+    const seed = options.seedLayout ? fitToBoard(options.seedLayout, board) : null
+    if (seed !== null) await offerBest(seed, 'seed')
+    if (savedLayout !== null) await offerBest(savedLayout, 'saved')
     if (await finishIfReached()) return
     progress('pack')
     const packed = await control.run('packZones', [pieces, board])
@@ -290,12 +301,14 @@ export async function runSolver(
       // Duyệt hết cây mà không bố cục nào vượt bestEnergy, nên bestEnergy chính là cận trên. Chưa nhận bố cục nào, hay bộ
       // duyệt đã gặp bố cục tốt hơn mà lượt không nhận, thì không ghi được cận đó.
       if (bestLayout === null) throw new Error('Bộ duyệt đã duyệt hết nhưng lượt chưa nhận bố cục nào')
-      if (search.progress!.best > bestEnergy + EPS) {
+      if (search.progress!.best > bestEnergy + SEARCH_ENERGY_EPS) {
         throw new Error(`Bộ duyệt gặp bố cục ${search.progress!.best} nhưng lượt chỉ nhận tới ${bestEnergy}`)
       }
       upperBound = bestEnergy
       upperBoundSource = 'exhaustive'
-      post({ type: 'done', proven: true, provenBy: upperBoundSource, upperBound, upperBoundSource })
+      // Gửi cận trước bước thử cách đặt amp, để lượt bị dừng giữa bước đó vẫn ghi được là đã chứng minh.
+      post({ type: 'bound', upperBound, source: upperBoundSource, timedOut: false })
+      await finishIfReached()
       return
     }
   } catch (error) {

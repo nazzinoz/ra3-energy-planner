@@ -598,11 +598,6 @@ effect(() => {
   void draft.value
   if (shareNotice.peek()?.where === 'layout') shareNotice.value = null
 })
-// Chuyển sang xem thứ khác thì bỏ ô đang chọn.
-effect(() => {
-  void view.value
-  picked.value = null
-})
 
 function resetDraft() {
   draft.value = null
@@ -895,9 +890,10 @@ function RunStats({ run }: { run: RunState }) {
   const progressBest = num('best') ?? 0
   const bestEnergy = run.best?.energy ?? (progressBest > 0 ? progressBest : null)
   const proven = run.proven && run.status === 'done'
-  const nodes = num('nodes')
+  const searched = (key: string) => (typeof run.searchProgress?.[key] === 'number' ? (run.searchProgress[key] as number) : undefined)
+  const nodes = searched('nodes')
   const rate = num('rate')
-  const totalLog = num('totalLog')
+  const totalLog = searched('totalLog')
   return (
     <div class="stats">
       <div>
@@ -907,7 +903,7 @@ function RunStats({ run }: { run: RunState }) {
       </div>
       <div>
         <span>{text.phase}</span>
-        {phaseText(run, num)}
+        {run.progress === null ? '-' : phaseText(run, num)}
       </div>
       <div>
         <span>{text.bestEnergy}</span>
@@ -946,7 +942,7 @@ function RunStats({ run }: { run: RunState }) {
         <span>{text.layoutKofN}</span>
         {totalLog !== undefined ? (
           <>
-            {fmtLog(num('doneLog'))} / {fmtLog(totalLog)}
+            {fmtLog(searched('doneLog'))} / {fmtLog(totalLog)}
           </>
         ) : (
           '-'
@@ -954,7 +950,7 @@ function RunStats({ run }: { run: RunState }) {
       </div>
       <div>
         <span>{text.treeDone}</span>
-        {totalLog !== undefined ? fmtPercent(num('doneLog'), totalLog) : '-'}
+        {totalLog !== undefined ? fmtPercent(searched('doneLog'), totalLog) : '-'}
       </div>
     </div>
   )
@@ -1167,7 +1163,10 @@ function BoardPanel() {
   let tools: ComponentChildren = null
   let layout: Layout | null = null
   let level: number
-  // Đọc kết quả mới nhất theo khoá, nên lần ghi nào tới sau khi bấm vào dòng cũng hiện ra; kết quả đã bị xoá thì hiện bản đồ.
+  // Khoá của cấu hình trong bảng khi bàn cờ đang hiện bố cục mẫu của nó.
+  let sampleKey: string | null = null
+  // Đọc kết quả mới nhất theo khoá, nên lần ghi nào tới sau khi bấm vào dòng cũng hiện ra; kết quả đã bị xoá thì hiện bố
+  // cục mẫu của cấu hình trong bảng, không có bố cục mẫu thì hiện bản đồ trống.
   const saved = v.kind === 'saved' ? planner.results.value.find((r) => r.key === v.key) : undefined
   if (saved !== undefined) {
     title = text.savedTitle(saved.baseLevel)
@@ -1208,9 +1207,11 @@ function BoardPanel() {
     )
   } else if (v.kind !== 'run' || run === null) {
     level = baseLevel.value
-    // Cấu hình có bố cục mẫu thì hiện luôn bố cục đó, không thì hiện bản đồ trống.
-    const samples = samplesOf(resultKey(input.value))
-    if (samples.layouts.length > 0) {
+    // Cấu hình hợp lệ có bố cục mẫu thì hiện luôn bố cục đó, không thì hiện bản đồ trống.
+    const key = resultKey(input.value)
+    const samples = samplesOf(key)
+    if (inputErrors.value.length === 0 && samples.layouts.length > 0) {
+      sampleKey = key
       layout = samples.layouts[0]
       title = text.sampleTitle(level)
       const lowerBound = centerLowerBoundAt(input.value, samples.energy)
@@ -1245,11 +1246,7 @@ function BoardPanel() {
   } else {
     title = text.currentRun
     stats = <RunStats run={run} />
-    // Lượt lấy bố cục mẫu làm bố cục mồi thì giảm center cho nó xong mới báo bố cục đầu tiên, có khi mất gần một phút.
-    // Trong lúc đó hiện bố cục mẫu; năng lượng lượt báo khớp với mẫu thì mới chắc là lượt đang giảm center cho mẫu đó.
-    const samples = samplesOf(run.key)
-    const reducingSample = samples.layouts.length > 0 && run.progress?.best === samples.energy
-    layout = run.best?.layout ?? (reducingSample ? samples.layouts[0] : null)
+    layout = run.best?.layout ?? null
     level = run.input.baseLevel
   }
   const shareLevel = level
@@ -1259,11 +1256,16 @@ function BoardPanel() {
   // mới thì thông báo cũ ẩn đi.
   const notice = shareNotice.value
   const showNotice = notice?.where === 'layout' && shareable !== null && notice.url === layoutUrl()
-  // Chỉ cuộn khi chuyển sang xem thứ khác: đổi view, chọn bố cục mẫu khác, hay lượt chạy vừa có bố cục đầu tiên. Dời,
-  // xoay, lật bản nháp hay lượt chạy ra bố cục tốt hơn thì giữ chỗ user đang cuộn tới.
+  // Chỉ cuộn khi chuyển sang xem thứ khác: đổi view, chọn bố cục mẫu khác, đổi cấu hình khi đang hiện bố cục mẫu, hay
+  // lượt chạy vừa có bố cục đầu tiên. Dời, xoay, lật bản nháp hay lượt chạy ra bố cục tốt hơn thì giữ chỗ user đang cuộn
+  // tới.
   useLayoutEffect(() => {
     if (wrapRef.current !== null) centerOnLayout(wrapRef.current)
-  }, [v, sampleIndex.value, layout === null, level])
+  }, [v, sampleIndex.value, layout === null, level, sampleKey])
+  // Ô đang chọn chỉ ghi toạ độ, nên chuyển sang xem thứ khác hay bàn cờ hiện bố cục khác thì bỏ chọn.
+  useLayoutEffect(() => {
+    picked.value = null
+  }, [v, layout === null ? null : layoutId(layout)])
   useHiddenEdges(wrapRef)
   return (
     <section
@@ -1308,12 +1310,56 @@ const resultsNotice = signal<
   { kind: 'imported'; imported: number; skipped: number } | { kind: 'importFailed'; error: unknown } | { kind: 'loadFailed'; error: unknown } | null
 >(null)
 
+// Tách khỏi StoragePanel vì useHiddenEdges cần khung bảng có sẵn lúc component hiện ra, mà StoragePanel đóng thì không vẽ gì.
+function StorageTable() {
+  const text = t()
+  const tableRef = useRef<HTMLDivElement>(null)
+  useHiddenEdges(tableRef)
+  const items = [...storage.items.value].sort((a, b) => b.usedAt - a.usedAt)
+  const toggle = (id: string) => (selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id])
+  return (
+    <div class="table-wrap" ref={tableRef}>
+      <table>
+        <thead>
+          <tr>
+            <th />
+            <th>{text.type}</th>
+            <th>{text.size}</th>
+            <th>{text.lastWritten}</th>
+            <th>{text.key}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((i) => (
+            <tr>
+              <td>
+                <input type="checkbox" checked={selected.value.includes(i.id)} onChange={() => toggle(i.id)} />
+              </td>
+              <td>{i.kind === 'result' ? text.kindResult : text.kindSweep}</td>
+              <td>{formatBytes(i.bytes)}</td>
+              <td>{new Date(i.usedAt).toLocaleString(locale())}</td>
+              <td>
+                <code>{i.key}</code>
+              </td>
+            </tr>
+          ))}
+          {items.length === 0 && (
+            <tr>
+              <td colSpan={5} class="muted">
+                {text.nothingStored}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function StoragePanel() {
   const text = t()
   const need = planner.storageFull.value
   if (!manageOpen.value && need === null) return null
-  const items = [...storage.items.value].sort((a, b) => b.usedAt - a.usedAt)
-  const toggle = (id: string) => (selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id])
   const removeSelected = async () => {
     await planner.removeItems(selected.value)
     selected.value = []
@@ -1323,41 +1369,7 @@ function StoragePanel() {
       <h2>{text.storedData}</h2>
       {need !== null && <p class="error">{text.storageFull(formatBytes(STORAGE_LIMIT_BYTES), formatBytes(need))}</p>}
       <p class="muted">{text.storageHelp}</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th />
-              <th>{text.type}</th>
-              <th>{text.size}</th>
-              <th>{text.lastWritten}</th>
-              <th>{text.key}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((i) => (
-              <tr>
-                <td>
-                  <input type="checkbox" checked={selected.value.includes(i.id)} onChange={() => toggle(i.id)} />
-                </td>
-                <td>{i.kind === 'result' ? text.kindResult : text.kindSweep}</td>
-                <td>{formatBytes(i.bytes)}</td>
-                <td>{new Date(i.usedAt).toLocaleString(locale())}</td>
-                <td>
-                  <code>{i.key}</code>
-                </td>
-              </tr>
-            ))}
-            {items.length === 0 && (
-              <tr>
-                <td colSpan={5} class="muted">
-                  {text.nothingStored}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <StorageTable />
       <div class="row" style="margin-top:10px">
         <button disabled={selected.value.length === 0} onClick={removeSelected}>
           {text.deleteSelected}

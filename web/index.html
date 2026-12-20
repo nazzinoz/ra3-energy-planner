@@ -153,6 +153,8 @@ td.locked { color: var(--muted); }
 .lv-sample { margin-right: 6px; vertical-align: 1px; font-size: 10px; }
 .cell.picked { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cell.bad { outline: 2px solid #dc2626; outline-offset: -2px; }
+/* Ô vừa đè lên chỗ không đặt được vừa đang chọn: viền xanh ở ngoài, viền đỏ ngay bên trong. */
+.cell.bad.picked { outline: 2px solid var(--accent); outline-offset: -1px; box-shadow: inset 0 0 0 2px #dc2626; }
 .cell.outside { border-style: dashed; opacity: .4; }
 .board-panel > .picked-info { margin: 8px 0 0; text-align: center; }
 .footer { color: var(--muted); font-size: 12px; }

@@ -8,13 +8,14 @@ import { annealLayout } from '../src/Anneal.ts'
 import { centerLowerBound, centerLowerBoundAt, minimizeCenters } from '../src/Centers.ts'
 import { FullZoneFilter } from '../src/FullZoneFilter.ts'
 import { parseInput, parseLayout } from '../src/JsonCodec.ts'
-import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, toPieces, type Input, type Piece } from '../src/Model.ts'
+import { baseEnergyOf, boardFor, ceilingOf, evaluateLayout, fits, resultKey, toPieces, type Input, type Piece } from '../src/Model.ts'
+import { sampleLayout } from '../src/Planner.ts'
 import { Search } from '../src/Search.ts'
 import { Expired, poolExec, type Exec } from '../src/Jobs.ts'
-import { Cancelled, runSolver, SolverControl, type SolverMessage } from '../src/Solver.ts'
+import { Cancelled, runSolver, SolverControl, type SolverMessage, type SolverOptions } from '../src/Solver.ts'
 import { zoneSplitBound } from '../src/ZoneBound.ts'
 import { coveredAtBound, packZones, zoneCapacity, zoneCapacityBound } from '../src/ZonePack.ts'
-import { defaultInput } from './helpers.ts'
+import { defaultInput, partlyCovered, withExtraCenter } from './helpers.ts'
 import { controlFor, createPool, WORKERS } from './pool.ts'
 
 interface FixtureCase {
@@ -188,6 +189,35 @@ describe('runSolver', () => {
     expect(messages.some((m) => m.type === 'error')).toBe(false)
   })
 
+  it.each([
+    { level: 6, energy: 1672, centers: 14, provenBy: 'zone-capacity' },
+    { level: 8, energy: 4212, centers: 27, provenBy: 'zone-capacity' },
+    { level: 10, energy: 6690, centers: 24, provenBy: 'ceiling' },
+  ])('cấp $level: bố cục mồi đã chạm cả hai cận thì nhận luôn, không giảm center', { timeout: 60_000 }, async ({ level, energy, centers, provenBy }) => {
+    const input = defaultInput(level)
+    const messages: SolverMessage[] = []
+    await runSolver(input, null, controlFor(pool), { seedLayout: sampleLayout(resultKey(input)), centerSweep: true }, (m) => messages.push(m))
+    const bests = messages.filter((m) => m.type === 'best')
+    expect(bests).toHaveLength(1)
+    expect(bests[0].source).toBe('seed')
+    expect(bests[0].energy).toBeCloseTo(energy, 9)
+    expect(bests[0].layout.centers).toHaveLength(centers)
+    expect(messages.some((m) => m.type === 'progress')).toBe(false)
+    expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy })
+  })
+
+  it('bố cục mồi chạm cận năng lượng mà còn dư center thì vẫn giảm center', { timeout: 60_000 }, async () => {
+    const input = defaultInput(6)
+    const control = controlFor(pool)
+    const messages: SolverMessage[] = []
+    const running = runSolver(input, null, control, { seedLayout: withExtraCenter(sampleLayout(resultKey(input))!) }, (m) => {
+      messages.push(m)
+      if (m.type === 'progress' && m.phase === 'reduce') control.cancel()
+    })
+    await expect(running).rejects.toBeInstanceOf(Cancelled)
+    expect(messages.some((m) => m.type === 'best')).toBe(false)
+  })
+
   // Bỏ cận zone-capacity để cận lượt tự tính còn là mức trần; cận đã biết 1672 thấp hơn, và packZones chạm nó trước khi
   // tới bước tính cận chia kho theo vùng.
   it('cận đã biết thấp hơn cận tự tính thì dừng khi chạm nó', { timeout: 120_000 }, async () => {
@@ -221,13 +251,17 @@ describe('runSolver', () => {
   })
 
   // Bỏ cận zone-capacity, packZones và cận chia kho theo vùng, cho bộ duyệt báo duyệt hết với năng lượng tốt nhất
-  // searchBest; annealRun thay bằng hàm anneal. Lượt chạy ca nhỏ 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1.
-  const runExhausted = async (searchBest: number, anneal: (args: unknown[]) => Promise<unknown>) => {
+  // searchBest; annealRun thay bằng hàm anneal. Bước giảm center trả lại nguyên bố cục, và bước thử cách đặt amp không có
+  // cách nào để thử. Lượt chạy ca nhỏ 3 Wood Refiner cấp 1 và 1 Energy Amp cấp 1.
+  const runExhausted = async (searchBest: number, anneal: (args: unknown[]) => Promise<unknown>, options: SolverOptions = {}) => {
     const exec = poolExec(pool)
     const stubbed: Exec = (name, args, onEvent) => {
       if (name === 'zoneCapacityBound' || name === 'packZones') return { promise: Promise.resolve(null as never), cancel: () => {} }
       if (name === 'zoneSplitBound') return { promise: Promise.resolve({ result: null, timedOut: false } as never), cancel: () => {} }
       if (name === 'annealRun') return { promise: anneal(args) as Promise<never>, cancel: () => {} }
+      if (name === 'minimizeCenters') return { promise: Promise.resolve(args[0] as never), cancel: () => {} }
+      if (name === 'reduceCentersRun') return { promise: Promise.resolve(null as never), cancel: () => {} }
+      if (name === 'enumerateAmpJob') return { promise: Promise.resolve([] as never), cancel: () => {} }
       if (name === 'search') {
         const progress = { nodes: 0, doneLog: 0, totalLog: 0, best: searchBest, ceiling: 54, completed: true }
         return { promise: Promise.resolve({ progress, reached: false } as never), cancel: () => {} }
@@ -236,10 +270,29 @@ describe('runSolver', () => {
     }
     const messages: SolverMessage[] = []
     const input = { baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }
-    await runSolver(input, null, new SolverControl(stubbed, WORKERS), {}, (m) => messages.push(m))
+    await runSolver(input, null, new SolverControl(stubbed, WORKERS), options, (m) => messages.push(m))
     return messages
   }
   const annealZero = (args: unknown[]) => poolExec(pool)('annealRun', [args[0], args[1], args[2], 0] as never).promise
+  const partlyCoveredEnergy = evaluateLayout(partlyCovered).energy
+  const annealPartlyCovered = async () => ({ layout: partlyCovered, score: 0 })
+
+  it('duyệt hết mà năng lượng của bộ duyệt chỉ lệch ở phần làm tròn thì vẫn báo done', { timeout: 120_000 }, async () => {
+    const messages = await runExhausted(partlyCoveredEnergy + 1e-7, annealPartlyCovered)
+    expect(partlyCoveredEnergy).toBeLessThan(54)
+    expect(messages.some((m) => m.type === 'error')).toBe(false)
+    expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'exhaustive', upperBound: partlyCoveredEnergy })
+  })
+
+  it('duyệt hết mà số center còn trên cận dưới thì chạy bước thử cách đặt amp rồi mới báo done', { timeout: 120_000 }, async () => {
+    const messages = await runExhausted(partlyCoveredEnergy, annealPartlyCovered, { centerSweep: true })
+    const bound = messages.findIndex((m) => m.type === 'bound' && m.source === 'exhaustive')
+    const sweep = messages.findIndex((m) => m.type === 'progress' && m.phase === 'centers')
+    expect(bound).toBeGreaterThanOrEqual(0)
+    expect(sweep).toBeGreaterThan(bound)
+    expect(messages.filter((m) => m.type === 'done')).toHaveLength(1)
+    expect(messages.at(-1)).toMatchObject({ type: 'done', proven: true, provenBy: 'exhaustive', upperBound: partlyCoveredEnergy })
+  })
 
   it('duyệt hết mà bộ duyệt gặp bố cục tốt hơn bố cục lượt đã nhận thì báo lỗi', { timeout: 120_000 }, async () => {
     const messages = await runExhausted(54, annealZero)

@@ -2,11 +2,11 @@
 // lượt chạy thật trên nhóm worker. IndexedDB thay bằng một kho trong bộ nhớ cùng interface.
 import { afterAll, describe, expect, it } from 'vitest'
 import { localExec, poolExec, type Exec } from '../src/Jobs.ts'
-import { GRID_HEIGHT, GRID_WIDTH, boardFor, evaluateLayout, fits, isOpen, resultKey, type Layout } from '../src/Model.ts'
+import { boardFor, evaluateLayout, fits, resultKey, type Layout } from '../src/Model.ts'
 import { mergeResult, newRunState, Planner, sampleLayout, sampleLayouts, sharedVerdict, trusted, type SavedResult } from '../src/Planner.ts'
 import { pickEvictions, sizeOf, Storage, STORAGE_LIMIT_BYTES, StorageFull, type KeyValueStore } from '../src/Storage.ts'
 import { translate } from '../src/Transform.ts'
-import { defaultInput } from './helpers.ts'
+import { defaultInput, partlyCovered, withExtraCenter } from './helpers.ts'
 import { createPool, WORKERS } from './pool.ts'
 
 // Kho trong bộ nhớ; usage là offset cộng dung lượng ước tính của mọi giá trị, null nếu offset là null.
@@ -33,18 +33,6 @@ function counter() {
 
 const level6 = defaultInput(6)
 const level6Layout = sampleLayout(resultKey(level6))!
-
-// Bố cục level6Layout thêm một center ở ô trống đầu tiên: cùng năng lượng, nhiều center hơn.
-function withExtraCenter(layout: Layout): Layout {
-  const board = boardFor(6)
-  const used = new Set([...layout.pieces, ...layout.centers].map((c) => `${c.x},${c.y}`))
-  for (let y = 0; y < GRID_HEIGHT; y++) {
-    for (let x = 0; x < GRID_WIDTH; x++) {
-      if (isOpen(board, x, y) && !used.has(`${x},${y}`)) return { ...layout, centers: [...layout.centers, { x, y, type: 0 }] }
-    }
-  }
-  throw new Error('Không còn ô trống')
-}
 
 // Bố cục level6Layout có công trình thứ hai dời lên ô của công trình đầu: cùng bộ công trình, vẫn nằm gọn trên bản đồ.
 const overlapping: Layout = {
@@ -435,6 +423,42 @@ describe('Planner chạy trên nhóm worker', () => {
     expect(r.upperBound).toBeCloseTo(r.energy, 6)
     expect(planner.run.value?.upperBoundSource).toBe('exhaustive')
   }, 180_000)
+
+  // Bộ duyệt báo duyệt hết với bố cục partlyCovered, rồi việc liệt kê cách đặt amp treo tới khi bị huỷ, nên lượt không
+  // bao giờ báo done.
+  it('duyệt hết thì ghi là đã chứng minh, kèm số node, ngay khi bước thử cách đặt amp còn đang chạy', async () => {
+    const energy = evaluateLayout(partlyCovered).energy
+    const stubbed: Exec = (name, args) => {
+      const resolved = (value: unknown) => ({ promise: Promise.resolve(value as never), cancel: () => {} })
+      switch (name) {
+        case 'annealRun':
+          return resolved({ layout: partlyCovered, score: 0 })
+        case 'minimizeCenters':
+          return resolved(args[0])
+        case 'zoneSplitBound':
+          return resolved({ result: null, timedOut: false })
+        case 'search':
+          return resolved({ progress: { nodes: 123, doneLog: 2, totalLog: 2, best: energy, ceiling: 54, completed: true }, reached: false })
+        case 'enumerateAmpJob': {
+          let fail = (_: Error) => {}
+          const promise = new Promise<never>((_, reject) => (fail = reject))
+          return { promise, cancel: () => fail(new Error('cancelled')) }
+        }
+        default:
+          return resolved(null)
+      }
+    }
+    const planner = new Planner(new Storage(memoryStore()), stubbed, 1)
+    await planner.load()
+    await planner.start({ baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }, 60_000)
+    await waitFor(() => planner.run.value?.phase === 'centers', 10_000)
+    await planner.flush()
+    expect(planner.run.value?.status).toBe('running')
+    const proof = { proven: true, provenBy: 'exhaustive', upperBoundSource: 'exhaustive', gap: 0, search: { nodes: 123, doneLog10: 2, totalLog10: 2 } }
+    expect(planner.results.value[0]).toMatchObject(proof)
+    await planner.stop()
+    expect(planner.results.value[0]).toMatchObject(proof)
+  })
 
   it('tạm dừng thì ghi bố cục tốt nhất, dừng xong ngay cả khi đang tạm dừng, lượt khác cấu hình sai thì không chạy', async () => {
     const planner = new Planner(new Storage(memoryStore()), poolExec(pool), WORKERS)

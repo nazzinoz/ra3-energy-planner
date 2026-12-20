@@ -52,6 +52,8 @@ export interface RunState {
   status: RunStatus
   phase: string
   progress: Record<string, number | boolean> | null
+  // Tiến độ gần nhất của bộ duyệt. Bước thử cách đặt amp chạy sau đó ghi đè progress, nên phải giữ riêng.
+  searchProgress: Record<string, number | boolean> | null
   best: BestLayout | null
   ceiling: number
   baseEnergy: number
@@ -162,6 +164,7 @@ export function newRunState(input: Input, saved: SavedResult | null): RunState {
     status: 'running',
     phase: 'seed',
     progress: null,
+    searchProgress: null,
     best: null,
     ceiling,
     baseEnergy: baseEnergyOf(pieces),
@@ -192,7 +195,7 @@ export function mergeResult(previous: SavedResult | null, run: RunState, now: Da
   const proven = run.proven || reachedBound || (previous?.proven === true && sameEnergy)
   const provenBy = proven ? (run.provenBy ?? (reachedBound ? upperBoundSource : previous?.provenBy) ?? null) : null
   const centersLowerBound = centerLowerBoundAt(run.input, best.energy)
-  const progress = run.progress ?? {}
+  const progress = run.searchProgress ?? {}
   return {
     key: run.key,
     buildings: run.input.buildings.map((b) => ({ ...b, name: BUILDING_BY_ID.get(b.id)!.name })),
@@ -516,7 +519,7 @@ export class Planner {
     if (this.current !== current || current.detached) return
     switch (message.type) {
       case 'progress':
-        this.update(current, { phase: message.phase, progress: message.data })
+        this.update(current, { phase: message.phase, progress: message.data, ...(message.phase === 'search' ? { searchProgress: message.data } : {}) })
         break
       case 'best':
         this.update(current, {
@@ -526,6 +529,9 @@ export class Planner {
         break
       case 'bound':
         this.update(current, { upperBound: message.upperBound, upperBoundSource: message.source, boundTimedOut: message.timedOut })
+        // Bố cục chạm cận là đã chứng minh xong, nên ghi ngay: bước thử cách đặt amp sau đó có thể chạy lâu, và đóng trang
+        // giữa chừng thì không có message done.
+        if (current.state.best !== null && current.state.best.energy >= message.upperBound - EPS) this.saveResult(current)
         break
       case 'done':
         this.update(current, {

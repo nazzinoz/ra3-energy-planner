@@ -59,7 +59,8 @@ duyệt chạy tuần tự trong một worker.
 
 ## Giảm số center
 
-Mỗi khi tìm ra bố cục tốt nhất mới, trước khi hiện lên trang và lưu lại, lượt chạy giảm số center của nó. Bước cơ bản
+Mỗi khi tìm ra bố cục tốt nhất mới, trước khi hiện lên trang và lưu lại, lượt chạy giảm số center của nó. Bố cục nào có
+năng lượng đã chạm cận trên và số center đã chạm cận dưới thì lượt chạy giữ nguyên, vì không còn gì để giảm. Bước cơ bản
 giữ nguyên chỗ của refiner và amp, rồi chọn lại center sao cho dùng ít center nhất mà refiner nào cũng vẫn đủ loại
 center nó cần. Năng lượng vì thế không đổi. Bước này chia refiner thành từng cụm sao cho hai cụm khác nhau không chung ô
 trống kề nào, rồi giải mỗi cụm bằng nhánh cận với giới hạn số nút. Chạm giới hạn thì nó giữ cách tốt nhất đã tìm được, và

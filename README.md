@@ -22,14 +22,17 @@ npm --prefix web run dev
 Rồi mở địa chỉ Vite in ra. `npm --prefix web run build` build ra thư mục tĩnh `web/dist/`. Thư mục này đặt trên
 host nào cũng chạy được, ở gốc domain hay ở một đường dẫn con đều được. Chạy test bằng `npm --prefix web test`.
 
-Nếu cấu hình đang chọn có bố cục mẫu trong `layouts/` thì trang hiện sẵn bố cục đó, chưa cần bấm "Chạy". Bấm vào một
+Nếu cấu hình đang chọn có bố cục mẫu trong `layouts/` thì trang hiện sẵn bố cục đó, chưa cần bấm "Chạy". Khi bạn đang
+xem một lượt chạy, một kết quả đã lưu hay một bố cục được chia sẻ thì phải đổi cấp căn cứ, trang mới chuyển sang bố cục
+mẫu. Còn đổi màn RA hay số lượng công trình thì trang vẫn giữ bố cục đang xem. Bấm vào một
 refiner trên bản đồ để xem năng lượng của nó, bấm vào amp để xem vùng mà amp đó tác dụng.
 
 Trên trang, chọn cấp căn cứ và màn RA cao nhất đã qua; bảng công trình tự điền số lượng tối đa và cấp
 cao nhất mà căn cứ cho phép. Sửa số lượng và cấp công trình cho khớp với căn cứ của bạn rồi bấm "Chạy". Cấu hình nào không
 thể có trong game thì trang báo lỗi ngay lúc nhập và khoá nút "Chạy". Các trường hợp đó là: màn RA thấp hơn màn mà
 cấp căn cứ đó yêu cầu, công trình chưa mở bán, tổng số lượng một loại công trình (tính chung mọi cấp công trình) vượt giới hạn, hoặc cấp
-công trình cao hơn cấp mà căn cứ cho phép. Đổi cấp căn cứ thì trang hiện bản đồ của cấp đó, ô không đặt được tô xám.
+công trình cao hơn cấp mà căn cứ cho phép. Đổi cấp căn cứ thì trang chuyển sang bản
+đồ của cấp đó và hiện bố cục mẫu trên đó. Ô nào không đặt được công trình thì tô xám.
 Bấm "Tạm dừng" thì trang huỷ mọi phần việc worker đang chạy; bấm "Tiếp tục" thì trang giao lại các phần việc đó cho
 worker, và phần nào cũng chạy lại từ đầu. Bấm "Dừng" thì lượt chạy kết thúc luôn. Bấm "Chạy" lần nữa thì lượt cũ dừng
 lại, kết quả của nó được lưu trước khi lượt mới bắt đầu.
@@ -57,7 +60,8 @@ của nó vào ô "Bố cục mồi" rồi chạy cấu hình ứng với bố c
 chung một ô. Trang thử dời, xoay và lật bố cục để nằm gọn trên các ô đặt được của bản đồ (`fitToBoard`). Thử mọi cách mà bố cục
 vẫn không vừa thì trang bỏ bố cục đó. Khi bắt đầu chạy, trang dùng cả bố cục mồi lẫn kết quả đã lưu làm điểm xuất phát, và xét bố cục mồi
 trước. Trang cũng tìm cách giảm số center trong bố cục mồi như với các bố cục khác, rồi lưu bố cục theo quy tắc ở mục
-Kết quả đã lưu. Trong `layouts/` có sẵn bố cục mẫu cho cấu hình mặc định của mỗi cấp căn cứ, và
+Kết quả đã lưu. Nếu năng lượng của bố cục mồi đã chạm cận trên và số center đã chạm cận dưới thì trang lưu luôn, không
+tìm thêm. Trong `layouts/` có sẵn bố cục mẫu cho cấu hình mặc định của mỗi cấp căn cứ, và
 cho cấu hình khi đã qua RA-8 (căn cứ cấp 2 tới 5) hoặc RA-15 (căn cứ cấp 6, 7). Khi chạy một cấu hình có bố cục mẫu mà không có bố cục
 mồi, trang lấy bố cục mẫu đầu tiên của cấu hình đó làm bố cục mồi. Nhờ vậy, dù chưa chạy lần nào trên trình duyệt đó, trang vẫn ra ngay
 bố cục tốt nhất đã biết.
@@ -87,6 +91,7 @@ phải sửa cả các thẻ đó.
 
 `fixtures/` chứa các ca test dùng chung cho cả bản Kotlin lẫn bản TS. `layouts/` chứa bố cục mẫu đã chứng minh là tối
 ưu cho cấu hình mặc định của cấp 2 tới 12, và cho cấu hình khi đã qua RA-8 (cấp 2 tới 5) hoặc RA-15 (cấp 6, 7). Trang đóng gói các bố cục này để dùng làm bố cục mồi.
+Trang cũng lấy bố cục đầu tiên trong mỗi file làm bố cục mẫu hiện sẵn cho cấu hình của file đó.
 
 ## Cách hoạt động
 
