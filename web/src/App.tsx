@@ -1307,7 +1307,10 @@ const selected = signal<string[]>([])
 const persisted = signal<boolean | null>(null)
 // Thông báo của bảng kết quả; giữ số liệu và object lỗi để câu đổi theo ngôn ngữ.
 const resultsNotice = signal<
-  { kind: 'imported'; imported: number; skipped: number } | { kind: 'importFailed'; error: unknown } | { kind: 'loadFailed'; error: unknown } | null
+  | { kind: 'imported'; imported: number; skipped: number; badFiles: number }
+  | { kind: 'importFailed'; error: unknown }
+  | { kind: 'loadFailed'; error: unknown }
+  | null
 >(null)
 
 // Tách khỏi StoragePanel vì useHiddenEdges cần khung bảng có sẵn lúc component hiện ra, mà StoragePanel đóng thì không vẽ gì.
@@ -1392,15 +1395,8 @@ function exportResults() {
 }
 
 async function importFiles(files: FileList | null) {
-  let imported = 0
-  let skipped = 0
   try {
-    for (const file of files ?? []) {
-      const counts = await planner.importResults(await file.text())
-      imported += counts.imported
-      skipped += counts.skipped
-    }
-    resultsNotice.value = { kind: 'imported', imported, skipped }
+    resultsNotice.value = { kind: 'imported', ...(await planner.importFiles([...(files ?? [])])) }
   } catch (error) {
     resultsNotice.value = { kind: 'importFailed', error }
   }
@@ -1410,7 +1406,7 @@ function resultsNoticeText(): string | null {
   const text = t()
   const notice = resultsNotice.value
   if (notice === null) return null
-  if (notice.kind === 'imported') return text.imported(notice.imported, notice.skipped)
+  if (notice.kind === 'imported') return text.imported(notice.imported, notice.skipped, notice.badFiles)
   return notice.kind === 'importFailed' ? text.importFailed(errorText(notice.error)) : text.loadFailed(errorText(notice.error))
 }
 
@@ -1437,7 +1433,9 @@ function ResultsPanel() {
           multiple
           hidden
           onChange={(e) => {
-            void importFiles(e.currentTarget.files).then(() => (e.currentTarget.value = ''))
+            // Xử lý xong sự kiện thì currentTarget thành null, nên giữ lại ô chọn file để xoá sau khi nhập.
+            const picker = e.currentTarget
+            void importFiles(picker.files).then(() => (picker.value = ''))
           }}
         />
         <button onClick={() => (manageOpen.value = true)}>{text.manageData}</button>

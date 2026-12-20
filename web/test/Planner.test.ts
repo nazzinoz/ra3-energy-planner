@@ -78,6 +78,14 @@ describe('mergeResult', () => {
     expect(wrong.upperBoundSource).toBe('ceiling')
   })
 
+  it('bố cục mới vượt kết quả đã ghi proven thì không giữ cờ proven của kết quả đó', () => {
+    const wrong: SavedResult = { ...saved, energy: 1600, upperBound: 1600, upperBoundSource: 'zone-split', provenBy: 'zone-split' }
+    const best = runWith(level6Layout).best
+    const merged = mergeResult(wrong, { ...newRunState(level6, wrong), best })!
+    expect(merged).toMatchObject({ proven: false, provenBy: null, upperBoundSource: 'ceiling' })
+    expect(merged.upperBound).toBeCloseTo(saved.ceiling, 6)
+  })
+
   it('lượt chưa proven mà chạm cận trên đã lưu thì ghi proven, provenBy là nguồn của cận', () => {
     const unproven = { ...saved, proven: false, provenBy: null, upperBound: 1672, upperBoundSource: 'zone-capacity' }
     const merged = mergeResult(unproven, runWith(level6Layout))!
@@ -200,6 +208,46 @@ describe('Planner.importResults', () => {
     const planner = new Planner(new Storage(memoryStore()), localExec, 1)
     await planner.load()
     await expect(planner.importResults('{ hỏng')).rejects.toMatchObject({ code: 'import-not-json' })
+  })
+
+  it('importFiles: nhiều file thì bỏ qua file hỏng và nhập tiếp, một file hỏng thì ném import-not-json', async () => {
+    const file = (content: string) => ({ text: async () => content })
+    const unreadable = { text: () => Promise.reject(new Error('không đọc được')) }
+    const good = file(JSON.stringify(exported))
+    const empty = async () => {
+      const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+      await planner.load()
+      return planner
+    }
+    const planner = await empty()
+    expect(await planner.importFiles([file('{ hỏng'), unreadable, good])).toEqual({ imported: 1, skipped: 0, badFiles: 2 })
+    expect(planner.results.value).toHaveLength(1)
+    const single = await empty()
+    await expect(single.importFiles([file('{ hỏng')])).rejects.toMatchObject({ code: 'import-not-json' })
+    expect(await single.importFiles([good])).toEqual({ imported: 1, skipped: 0, badFiles: 0 })
+  })
+
+  it('bố cục có mã công trình lạ thì chỉ bỏ qua kết quả đó, vẫn nhập các kết quả và các file sau', async () => {
+    const unknown = { ...exported, layout: { ...level6Layout, pieces: level6Layout.pieces.map((p, i) => (i === 0 ? { ...p, id: 'foo' } : p)) } }
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    expect(await planner.importResults(JSON.stringify([unknown, exported]))).toEqual({ imported: 1, skipped: 1 })
+    const file = (content: unknown) => ({ text: async () => JSON.stringify(content) })
+    expect(await planner.importFiles([file(unknown), file(exported)])).toEqual({ imported: 1, skipped: 1, badFiles: 0 })
+  })
+
+  it('cận trên trong file thấp hơn năng lượng tính lại do làm tròn thì vẫn giữ proven, gap bằng 0', async () => {
+    const planner = new Planner(new Storage(memoryStore()), localExec, 1)
+    await planner.load()
+    await planner.importResults(JSON.stringify({ ...exported, upperBound: 1672 - 5e-7, upperBoundSource: 'zone-capacity' }))
+    expect(planner.results.value[0]).toMatchObject({ proven: true, provenBy: 'zone-capacity', upperBound: 1672, upperBoundSource: 'zone-capacity', gap: 0 })
+  })
+
+  it('importFiles: lỗi khi ghi kết quả thì vẫn ném ra, không tính là file hỏng', async () => {
+    const planner = new Planner(new Storage(memoryStore(STORAGE_LIMIT_BYTES)), localExec, 1)
+    await planner.load()
+    const good = { text: async () => JSON.stringify(exported) }
+    await expect(planner.importFiles([good, good])).rejects.toBeInstanceOf(StorageFull)
   })
 
   it('nhập được kết quả cấp 6 đã qua RA-15, dù file không ghi màn RA', async () => {
@@ -458,6 +506,53 @@ describe('Planner chạy trên nhóm worker', () => {
     expect(planner.results.value[0]).toMatchObject(proof)
     await planner.stop()
     expect(planner.results.value[0]).toMatchObject(proof)
+  })
+
+  // Kết quả đã lưu ghi proven ở 45 với cận 45, thấp hơn đáp án. Bố cục mồi partlyCovered ra 48, còn dưới mức trần 54, rồi
+  // bộ duyệt treo tới khi bị huỷ, nên lượt không chứng minh được gì.
+  it('lượt vượt cận sai của kết quả đã lưu thì kết quả ghi ra không còn proven', async () => {
+    const small = { baseLevel: 6, stage: 10, buildings: [{ id: 'wood', count: 3, level: 1 }, { id: 'amp', count: 1, level: 1 }] }
+    const uncovered: Layout = { ...partlyCovered, pieces: partlyCovered.pieces.map((p) => (p.id === 'amp' ? { ...p, y: 5 } : p)) }
+    const evaluation = evaluateLayout(uncovered)
+    expect(evaluation.energy).toBeCloseTo(45, 6)
+    const saved = mergeResult(null, {
+      ...newRunState(small, null),
+      proven: true,
+      provenBy: 'exhaustive',
+      upperBound: 45,
+      upperBoundSource: 'exhaustive',
+      best: { energy: evaluation.energy, layout: uncovered, source: 'test', evaluation },
+    })!
+    expect(saved.proven).toBe(true)
+    const storage = new Storage(memoryStore())
+    await storage.write('result', saved.key, saved)
+
+    const stubbed: Exec = (name, args) => {
+      const resolved = (value: unknown) => ({ promise: Promise.resolve(value as never), cancel: () => {} })
+      switch (name) {
+        case 'annealRun':
+          return resolved({ layout: partlyCovered, score: 0 })
+        case 'minimizeCenters':
+          return resolved(args[0])
+        case 'zoneSplitBound':
+          return resolved({ result: null, timedOut: false })
+        case 'search': {
+          let fail = (_: Error) => {}
+          const promise = new Promise<never>((_, reject) => (fail = reject))
+          return { promise, cancel: () => fail(new Error('cancelled')) }
+        }
+        default:
+          return resolved(null)
+      }
+    }
+    const planner = new Planner(storage, stubbed, 1)
+    await planner.load()
+    await planner.start(small, 60_000, partlyCovered)
+    await waitFor(() => planner.run.value?.phase === 'bound', 10_000)
+    await planner.stop()
+    const [r] = planner.results.value
+    expect(r.energy).toBeCloseTo(48, 6)
+    expect(r).toMatchObject({ proven: false, provenBy: null, upperBound: 54, upperBoundSource: 'ceiling' })
   })
 
   it('tạm dừng thì ghi bố cục tốt nhất, dừng xong ngay cả khi đang tạm dừng, lượt khác cấu hình sai thì không chạy', async () => {

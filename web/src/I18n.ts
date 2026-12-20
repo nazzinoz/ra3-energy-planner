@@ -192,8 +192,8 @@ const vi = {
   deleteSelected: 'Xoá mục đã chọn',
   close: 'Đóng',
 
-  imported: (imported: number, skipped: number) =>
-    `Đã nhập ${imported} kết quả${skipped > 0 ? `, bỏ qua ${skipped} kết quả không hợp lệ` : ''}.`,
+  imported: (imported: number, skipped: number, badFiles: number) =>
+    `Đã nhập ${imported} kết quả${skipped > 0 ? `, bỏ qua ${skipped} kết quả không hợp lệ` : ''}${badFiles > 0 ? `, bỏ qua ${badFiles} file không đọc được` : ''}.`,
   importFailed: (error: string) => `Nhập lỗi: ${error}`,
   savedResults: 'Kết quả đã lưu',
   savedResultsHelp:
@@ -210,7 +210,7 @@ const vi = {
   noResults: 'Chưa có kết quả nào.',
   loadFailed: (error: string) => `Không đọc được dữ liệu đã lưu: ${error}`,
 
-  footer: 'Công cụ do fan làm, không liên quan tới Hypergryph hay Yostar. Số liệu lấy từ bản CN của game.',
+  footer: 'Công cụ do fan làm, không liên quan tới Hypergryph hay Yostar. Số liệu khớp với bản EN của game.',
 
   inputError: (e: InputError): string => {
     switch (e.code) {
@@ -388,7 +388,8 @@ const en: Strings = {
   deleteSelected: 'Delete selected',
   close: 'Close',
 
-  imported: (imported, skipped) => `Imported ${imported} results${skipped > 0 ? `, skipped ${skipped} invalid results` : ''}.`,
+  imported: (imported, skipped, badFiles) =>
+    `Imported ${imported} results${skipped > 0 ? `, skipped ${skipped} invalid results` : ''}${badFiles > 0 ? `, skipped ${badFiles} unreadable files` : ''}.`,
   importFailed: (error) => `Import failed: ${error}`,
   savedResults: 'Saved results',
   savedResultsHelp:
@@ -405,7 +406,7 @@ const en: Strings = {
   noResults: 'No results yet.',
   loadFailed: (error) => `Could not read saved data: ${error}`,
 
-  footer: 'Fan-made tool, not affiliated with Hypergryph or Yostar. Data comes from the CN version of the game.',
+  footer: 'Fan-made tool, not affiliated with Hypergryph or Yostar. Data matches the EN version of the game.',
 
   inputError: (e) => {
     switch (e.code) {

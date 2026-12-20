@@ -152,11 +152,11 @@ function parseLayoutOrNull(element: unknown): Layout | null {
 }
 
 // Cận trên chỉ phụ thuộc cấu hình, nên lượt mới bắt đầu từ cận của kết quả đã lưu, kể cả khi kết quả đó chưa proven,
-// miễn là cận nằm giữa năng lượng đã lưu và mức trần.
+// miễn là cận nằm giữa năng lượng đã lưu và mức trần. Cờ proven thì gắn với năng lượng đã lưu, mà lượt có thể tìm ra
+// năng lượng cao hơn, nên lượt mới bắt đầu với proven là false; cùng năng lượng thì mergeResult giữ cờ đã lưu.
 export function newRunState(input: Input, saved: SavedResult | null): RunState {
   const pieces = toPieces(input)
   const ceiling = ceilingOf(pieces)
-  const savedProven = saved?.proven === true
   const savedBound = saved !== null && saved.upperBound <= ceiling + EPS && saved.upperBound >= saved.energy - EPS
   return {
     key: resultKey(input),
@@ -168,8 +168,8 @@ export function newRunState(input: Input, saved: SavedResult | null): RunState {
     best: null,
     ceiling,
     baseEnergy: baseEnergyOf(pieces),
-    proven: savedProven,
-    provenBy: savedProven ? saved.provenBy : null,
+    proven: false,
+    provenBy: null,
     upperBound: savedBound ? saved.upperBound : ceiling,
     upperBoundSource: savedBound ? saved.upperBoundSource : 'ceiling',
   }
@@ -237,11 +237,13 @@ export function sharedVerdict(previous: SavedResult | null, energy: number, cent
 }
 
 // Cận trên chỉ phụ thuộc cấu hình, không phụ thuộc bố cục, nên cận của kết quả đã lưu thấp hơn cận của lượt thì dùng cận
-// đã lưu, trừ khi bố cục tốt nhất của lượt vượt cận đó (cận đã lưu sai).
+// đã lưu, trừ khi bố cục tốt nhất của lượt vượt cận đó (cận đã lưu sai). Cận của lượt cũng có thể là cận sai lấy từ kết
+// quả đã lưu, khi lượt chưa kịp gửi cận mới; bố cục vượt nó thì lấy mức trần.
 function boundOf(previous: SavedResult | null, run: RunState): { upperBound: number; upperBoundSource: string } {
   if (previous !== null && run.best !== null && previous.upperBound < run.upperBound - EPS && previous.upperBound >= run.best.energy - EPS) {
     return { upperBound: previous.upperBound, upperBoundSource: previous.upperBoundSource }
   }
+  if (run.best !== null && run.best.energy > run.upperBound + EPS) return { upperBound: run.ceiling, upperBoundSource: 'ceiling' }
   return { upperBound: run.upperBound, upperBoundSource: run.upperBoundSource }
 }
 
@@ -399,16 +401,19 @@ export class Planner {
       const parsed = parseInput({ baseLevel: item.baseLevel, buildings: item.buildings })
       const input = { ...parsed, stage: requiredStage(parsed.baseLevel, parsed.buildings.map((b) => b.id)) }
       const layout = parseLayoutOrNull(item.layout)
-      const evaluation = layout === null ? null : evaluateLayout(layout)
       if (
         layout === null ||
-        evaluation === null ||
         validateInput(input).length > 0 ||
         !samePieces(layout, input) ||
         !fits(layout, boardFor(input.baseLevel)) ||
-        hasOverlap(layout) ||
-        evaluation.inactive > 0
+        hasOverlap(layout)
       ) {
+        skipped++
+        continue
+      }
+      // evaluateLayout ném lỗi khi gặp mã công trình lạ, nên chỉ gọi sau khi samePieces đã loại bố cục như vậy.
+      const evaluation = evaluateLayout(layout)
+      if (evaluation.inactive > 0) {
         skipped++
         continue
       }
@@ -431,7 +436,8 @@ export class Planner {
       if (claimed) {
         state.proven = true
         state.provenBy = item.provenBy as string
-        state.upperBound = bound as number
+        // Cận trong file có thể thấp hơn năng lượng tính lại một chút do làm tròn; boundOf coi cận như vậy là cận sai.
+        state.upperBound = Math.max(bound as number, evaluation.energy)
         state.upperBoundSource = item.upperBoundSource as string
       }
       const previous = trusted(await this.storage.read<SavedResult>('result', state.key))
@@ -441,6 +447,30 @@ export class Planner {
       imported++
     }
     return { imported, skipped }
+  }
+
+  // Nhập các file user chọn. Chỉ có một file thì lỗi của file đó ném ra như importResults, để trang nói rõ lý do. Nhiều
+  // file thì bỏ qua file không đọc được hay không phải JSON, đếm vào badFiles, rồi nhập tiếp. Lỗi khi ghi kết quả thì
+  // luôn ném ra.
+  async importFiles(files: Pick<File, 'text'>[]): Promise<{ imported: number; skipped: number; badFiles: number }> {
+    if (files.length === 1) return { ...(await this.importResults(await files[0].text())), badFiles: 0 }
+    const total = { imported: 0, skipped: 0, badFiles: 0 }
+    for (const file of files) {
+      const text = await file.text().catch(() => null)
+      if (text === null) {
+        total.badFiles++
+        continue
+      }
+      try {
+        const counts = await this.importResults(text)
+        total.imported += counts.imported
+        total.skipped += counts.skipped
+      } catch (error) {
+        if (!(error instanceof UserError) || error.code !== 'import-not-json') throw error
+        total.badFiles++
+      }
+    }
+    return total
   }
 
   // Thay bố cục của kết quả đã lưu bằng bố cục user dời, xoay hay lật trên trang. Chỉ nhận bố cục đúng bộ công trình,

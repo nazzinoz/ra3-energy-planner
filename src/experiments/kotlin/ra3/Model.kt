@@ -4,7 +4,7 @@
 // Số liệu công trình và bản đồ nằm ở data/buildings.json và data/boards.json, dùng chung với web/src/Model.ts;
 // Gradle đưa data/ vào classpath. Số liệu lấy từ data bản CN của Arknights, chủ đề sandbox_2 (Relaunch Anchor):
 // sandbox_perm_table.json (giá, giới hạn đặt, điều kiện nâng cấp), skill_table.json (năng lượng, hệ số amp),
-// range_table.json (phạm vi). Tên công trình theo bản Global.
+// range_table.json (phạm vi). Tên công trình theo bản EN.
 //
 // web/src/Model.ts là bản TS của file này, cùng thứ tự hàm; fixtures/model.json kiểm tra hai bản cho cùng kết quả.
 package ra3

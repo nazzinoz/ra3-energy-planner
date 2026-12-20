@@ -101,7 +101,7 @@ Mỗi lần tìm ra bố cục tốt hơn, trang tìm cách giảm số center c
 
 - [`docs/model.md`](docs/model.md): bản đồ căn cứ, khi nào refiner hoạt động, center và amp tác dụng ra sao.
 - [`docs/search.md`](docs/search.md): các giai đoạn của một lượt chạy, bước dựng theo vùng amp, bộ duyệt, bước giảm center và bước thử cách đặt amp.
-- [`docs/bounds.md`](docs/bounds.md): mức trần, cận theo sức chứa vùng, cận chia kho theo vùng, và các mức năng lượng tối ưu đã chứng minh.
+- [`docs/bounds.md`](docs/bounds.md): mức trần, cận theo sức chứa vùng, cận chia kho theo vùng, cận có được nhờ duyệt hết cây, và các mức năng lượng tối ưu đã chứng minh.
 - [`docs/min-centers.md`](docs/min-centers.md): chứng minh số center ít nhất bằng CP-SAT (lệnh `offsets`, `sweep`) và các số đã biết.
 - [`docs/failed-approaches.md`](docs/failed-approaches.md): những hướng đã thử mà không giúp được gì.
 - [`docs/testing.md`](docs/testing.md): các ca test, cách kiểm tra trên trang và cách chụp giao diện.
@@ -161,9 +161,10 @@ chỉ cho upload `./web/dist`, nên chỉ những gì Vite đưa vào bản buil
 
 Số liệu và bản đồ lấy từ repo
 [ArknightsAssets/ArknightsGamedata](https://github.com/ArknightsAssets/ArknightsGamedata). Số liệu lấy
-theo bản CN (thư mục `cn/`, phần `sandbox_2`), vì bản Global chưa có bảng cấu hình của RA3. Còn tên công
-trình thì lấy theo bản Global (thư mục `en/`). Giá, số lượng tối đa có thể đặt và điều kiện nâng cấp nằm trong
-`sandbox_perm_table.json`. Số liệu năng lượng và hệ số amp nằm trong `skill_table.json`, còn phạm vi của amp nằm trong
+theo bản CN (thư mục `cn/`, phần `sandbox_2`), vì thư mục `en/` của repo này chưa có bảng cấu hình của RA3. Còn tên công
+trình thì lấy theo bản EN (thư mục `en/`). Lần đối chiếu ngày 20/12/2026 với data của bản EN cho thấy
+số liệu và bản đồ của trang khớp hoàn toàn. Giá, số lượng tối đa
+có thể đặt và điều kiện nâng cấp nằm trong `sandbox_perm_table.json`. Số liệu năng lượng và hệ số amp nằm trong `skill_table.json`, còn phạm vi của amp nằm trong
 `range_table.json`. Toàn bộ số liệu vừa kể được gom vào `data/buildings.json`. Bản đồ căn cứ nằm trong
 `data/boards.json`, lấy từ `levels/obt/sandbox/sandbox_2/level_sandbox2_0N.json` của bản CN.
 

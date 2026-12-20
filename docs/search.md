@@ -47,10 +47,11 @@ Giai đoạn cuối duyệt theo phương pháp sinh, tức là sinh lần lư�
 ô đặt được, hết hàng này sang hàng kia, trong mỗi hàng thì đi từ cột đầu tới cột cuối. Ở mỗi ô, nó thử đặt từng loại
 refiner hay amp còn lại, hoặc để ô đó trống; ô trống là chỗ đặt được center. Tới cuối mỗi nhánh
 mới chọn loại cho từng center. Bản đồ không đối xứng: dời, xoay hay lật là ra một bản đồ khác, nên bộ duyệt không bỏ
-qua bố cục nào với lý do trùng đối xứng. Nó bỏ qua hai loại nhánh:
+qua bố cục nào với lý do trùng đối xứng. Nó bỏ qua ba loại nhánh:
 
 - Nhánh chắc chắn không vượt được mốc: lấy mức trần trừ đi phần năng lượng chắc chắn đã mất; nếu ra không cao hơn mốc thì bỏ nhánh đó. Phần chắc chắn mất là năng lượng của những refiner mà bộ duyệt đã quyết định xong mọi ô xung quanh, nhưng không có amp nào thuộc loại mạnh nhất phủ tới.
 - Nhánh có refiner không còn đủ ô kề trống cho các loại center nó cần.
+- Những nhánh chưa duyệt tới khi mốc chạm cận trên đang dùng trong lượt chạy. Lúc đó không thể tìm ra bố cục nào tốt hơn nữa.
 
 Trang hiển thị bố cục thứ k trên tổng số N, kèm phần trăm cây đã duyệt xong. N là số cách đặt toàn bộ
 refiner và amp vào các ô đặt được, chưa bỏ nhánh nào. Mỗi nhánh bị bỏ qua được tính là đã xong, nên k

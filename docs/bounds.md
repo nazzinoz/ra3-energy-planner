@@ -7,7 +7,7 @@ bố cục chạm đúng cận đó. Hiện có bốn nguồn cận, ghi trong `
 - `ceiling`: năng lượng chạm mức trần, như ở cấp 10.
 - `zone-capacity`: năng lượng chạm cận theo sức chứa vùng, như ở cấp 6 và cấp 8. Dùng được với mọi tổ hợp amp; code ở `ZonePack.kt`.
 - `zone-split`: năng lượng chạm cận chia kho theo vùng. Chỉ dùng được khi mọi amp cùng loại và cùng cấp; code ở `ZoneBound.kt`.
-- `exhaustive`: bộ duyệt theo phương pháp sinh đã duyệt hết cây.
+- `exhaustive`: bộ duyệt đã duyệt hết cây tìm kiếm, nên cận trên bằng năng lượng cao nhất tìm được; code ở `Search.kt`.
 
 Cấu hình nào chưa chứng minh được thì trang web ghi rõ năng lượng hiện tại còn cách cận trên bao nhiêu.
 
@@ -74,6 +74,26 @@ không còn cách chia nào vượt thì ngưỡng đó cho ra cận trên. Các
 này chỉ áp dụng được khi mọi vùng giống hệt nhau, tức là khi mọi amp cùng loại và cùng cấp. Vùng của Efficient
 Energy Amp (24 ô) lớn hơn nhiều so với vùng Energy Amp (12 ô), nên với Efficient Energy Amp, bộ tính cận có thể chạy
 hết 2 phút mà vẫn chưa xong.
+
+## Cận có được nhờ duyệt hết cây
+
+Trang chỉ nhận những bố cục mà refiner nào cũng hoạt động, nên đáp án ở đây là năng lượng cao nhất trong số đó. Bộ
+duyệt (cách duyệt ghi ở [Cách tìm](search.md)) xét mọi cách đặt đủ bộ refiner và amp lên những ô đặt được trên bản đồ.
+Trong lúc duyệt, nó giữ một mốc là năng lượng của bố cục tốt nhất tìm được tới lúc đó. Với mỗi cách đặt có năng lượng cao
+hơn mốc, nó thử lần lượt mọi cách chọn loại center, tới khi refiner nào cũng đủ center thì thôi. Chỉ khi gặp một trong ba
+trường hợp sau, nó mới bỏ qua nhánh đang xét:
+
+- Lấy mức trần trừ đi phần năng lượng chắc chắn đã mất thì ra một số không cao hơn mốc. Phần đã mất chỉ tính trên những refiner mà bộ duyệt đã quyết định xong mọi ô đặt được amp phủ tới chúng, nên hệ số của chúng không đổi được nữa. Các refiner còn lại thì coi như được nhân hệ số lớn nhất. Vì vậy mọi bố cục trong nhánh đều có năng lượng không quá số vừa tính, tức là không cao hơn mốc.
+- Có refiner không còn đủ ô trống kề bên để đặt các loại center nó cần. Đi sâu thêm thì số ô trống chỉ giảm, nên refiner đó không thể hoạt động.
+- Mốc đã chạm cận trên mà lượt chạy đang dùng. Khi đó lượt chạy dừng được là nhờ đã có cận ấy, và `provenBy` ghi nguồn của cận. Nguồn này có thể là `exhaustive`, nếu một lượt chạy trước đó đã duyệt hết cây rồi lưu cận lại, và lượt này dùng đúng cận ấy.
+
+Hai trường hợp đầu không làm mất bố cục nào tốt hơn mốc. Vậy khi bộ duyệt đã duyệt hết cây thì không bố cục nào có năng
+lượng cao hơn mốc cuối cùng. Mà mốc đó là năng lượng của một bố cục có thật, nên nó chính là đáp án, và lấy nó làm cận trên
+thì không sợ cận thấp hơn đáp án. Có hai trường hợp lượt chạy báo lỗi chứ không ghi cận: bộ duyệt báo đã gặp một bố cục có
+năng lượng cao hơn mọi bố cục mà lượt chạy đã nhận, hoặc lượt chạy chưa nhận bố cục nào.
+
+Cận này chỉ phụ thuộc vào bộ công trình và bản đồ. Kết quả được lưu theo khoá gồm đúng hai thứ đó, nên lần sau chạy lại
+cùng cấu hình thì dùng lại được cận đã lưu.
 
 ## Kết quả đã biết
 
