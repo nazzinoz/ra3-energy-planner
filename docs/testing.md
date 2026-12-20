@@ -90,13 +90,17 @@ link chia sẻ bố cục cấp 10 rồi bấm "Lưu".
   hỏi trước khi bỏ bản nháp.
 - Dời bản nháp ra ngoài lưới thì ô giữ nguyên cỡ, bàn cờ nở thêm hàng thêm cột, và khung bàn cờ cuộn được.
 
-Sửa cách vẽ công trình trên bàn cờ (hình, màu, viền, nhãn cấp) hay cỡ ô thì chụp thêm các ca sau ở cả theme sáng lẫn
-tối, rồi cắt một vùng của bàn cờ ra phóng to để xem.
+Sửa cách vẽ công trình trên bàn cờ (hình, màu, viền, nhãn cấp), đường gạch chéo ở những ô không đặt được công trình, hay
+cỡ ô thì chụp thêm các ca sau ở cả theme sáng lẫn tối, rồi cắt một vùng của bàn cờ ra phóng to để xem.
 
 - Center tròn, refiner vuông, amp hình mũi tên. Hình nào cũng có viền 1px, cùng màu với đường chia dải trên refiner nhiều
   màu. Mép hình và đường chia dải không nhòe, không răng cưa, và chữ nằm giữa nhãn cấp.
-- Ở một cỡ cửa sổ bất kỳ, ví dụ 1800 x 900, các đường gạch chéo trên vùng ô không đặt được công trình vẫn nối liền từ
-  ô này sang ô kia.
+- Chọn một cỡ cửa sổ bất kỳ, ví dụ 1800 x 900, rồi zoom lần lượt 90%, 110%, 125%, 175%. Ở những ô không đặt được công
+  trình, đường gạch chéo vẫn nối liền từ ô này sang ô kia, còn khe giữa các ô đặt được thì không lộ đường gạch chéo nào.
+  Chụp ca này thì phải bật GPU (không truyền `--disable-gpu`), vì khi Chrome vẽ bằng CPU thì đường gạch chéo có bị gãy
+  cũng không thấy trong ảnh.
+- Chạy Chrome bốn lần, đặt `--force-device-scale-factor` lần lượt là 0.9, 1.1, 1.25, 1.75. Lần nào cũng chụp ở ba cỡ cửa
+  sổ 1385 x 760, 1385 x 900 và 1385 x 950. Trong mọi ảnh, khung bàn cờ đều không được có thanh cuộn dọc.
 - Rê chuột lên Energy Amp thì vùng của nó tô màu tím, rê lên Efficient Energy Amp thì tô màu cam đỏ, tức là theo màu
   của amp đó. Trang thử giả lập việc rê chuột bằng cách phát sự kiện `mouseenter` trên ô amp.
 - Bấm hay chạm vào một refiner, amp hoặc center thì ô vừa bấm có viền xanh, còn dòng dưới bàn cờ ghi thông tin của

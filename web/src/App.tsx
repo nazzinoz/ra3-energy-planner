@@ -737,6 +737,9 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
       ? { x: pickedPiece.x, y: pickedPiece.y, radius: pickedBuilding.radius, color: fill(pickedBuilding) }
       : null)
   const cells = []
+  // Đỉnh của đa giác cắt lớp gạch chéo, tính theo % của lưới. Mỗi ô blocked là một hình vuông, nối với góc 0 0 bằng một
+  // đoạn đi rồi về trùng nhau nên đoạn nối không có diện tích.
+  const hatchClip: string[] = []
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
       const index = at(x, y)
@@ -779,21 +782,24 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
       } else if (!inGrid(x, y)) {
         cells.push(<div class={classes.join(' ')} title={text.outsideMap} />)
       } else {
-        cells.push(
-          <div class={classes.join(' ')} style={open ? undefined : { '--x': x, '--y': y }} title={open ? undefined : text.blockedCell} />,
-        )
+        if (!open) {
+          const corner = (dx: number, dy: number) => `${((x + dx) * 100) / GRID_WIDTH}% ${((y + dy) * 100) / GRID_HEIGHT}%`
+          hatchClip.push('0 0', corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1), corner(0, 0), '0 0')
+        }
+        cells.push(<div class={classes.join(' ')} title={open ? undefined : text.blockedCell} />)
       }
     }
   }
   return (
     <div
       class="board"
-      style={{ '--cols': maxX - minX + 1, '--zone': h?.color }}
+      style={{ '--cols': maxX - minX + 1, '--rows': maxY - minY + 1, '--left': -minX, '--top': -minY, '--zone': h?.color }}
       onClick={(e) => {
         // Bấm vào ô trống thì bỏ chọn.
         if (e.target instanceof Element && e.target.closest('.piece, .center') === null) picked.value = null
       }}
     >
+      <div class="hatch" style={{ clipPath: `polygon(${hatchClip.join(', ')})` }} />
       {cells}
     </div>
   )

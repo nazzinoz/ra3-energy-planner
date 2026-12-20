@@ -122,15 +122,16 @@ td.locked { color: var(--muted); }
 .config-panel [data-more-left] :is(thead tr:first-child th:first-child, tbody td:first-child) {
   box-shadow: inset 0 -1px var(--line), inset -1px 0 var(--line); }
 .board { --cell: clamp(30px, min(100cqw / 31, (100svh - 240px) / 19) - 1px, 44px);
-  --step: calc(var(--cell) + 1px);
-  display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); gap: 1px; width: max-content; padding: 0 1px 1px 0; margin: 0 auto; }
+  position: relative; display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); gap: 1px; width: max-content; padding: 0 1px 1px 0; margin: 0 auto; }
 .cell { width: var(--cell); height: var(--cell); border-radius: 3px; border: 1px solid var(--line); }
-.blocked { background: repeating-linear-gradient(45deg, var(--muted) 0 1.5px, transparent 1.5px 6px); opacity: .45; }
-/* Ô blocked phủ cả khe 1px của lưới và dùng chung một pattern cỡ cả bản đồ, dịch theo toạ độ ô (bước 31px),
-   nên các đường gạch nối liền từ ô này sang ô kia. */
-.cell.blocked { border: none; border-radius: 0; width: var(--step); height: var(--step); margin: 0 -1px -1px 0;
-  background-size: calc(var(--step) * 31) calc(var(--step) * 19);
-  background-position: calc(var(--x) * -1 * var(--step)) calc(var(--y) * -1 * var(--step)); }
+/* Gạch chéo là một lớp duy nhất phủ cả bản đồ 31 x 19 ô, nên đường gạch liền nhau ở mọi mức zoom. Board trong App.tsx cắt
+   lớp này bằng clip-path, chỉ chừa phần nằm trên các ô blocked. --left và --top là số cột, số hàng mà bảng nở thêm về
+   bên trái và lên trên. Vị trí và kích thước tính theo % của .board chứ không theo --cell: Chrome làm tròn cỡ từng cột,
+   từng hàng, nên tính theo --cell thì lớp này có thể to hơn bảng và làm khung bàn cờ hiện thanh cuộn thừa. */
+.hatch, .swatch.blocked { background: repeating-linear-gradient(45deg, var(--muted) 0 1.5px, transparent 1.5px 6px); opacity: .45; }
+.hatch { position: absolute; pointer-events: none; left: calc(var(--left) / var(--cols) * 100%); top: calc(var(--top) / var(--rows) * 100%);
+  width: calc(31 / var(--cols) * 100%); height: calc(19 / var(--rows) * 100%); }
+.cell.blocked { border: none; }
 .cell.hl { box-shadow: inset 0 0 0 2px var(--warn); background: var(--hl); }
 /* Vùng của amp đang rê chuột hay đang chọn tô theo màu amp đó (--zone, đặt trên .board). */
 @supports (color: color-mix(in srgb, red, red)) {
@@ -187,8 +188,8 @@ tr.clickable:hover td { background: var(--cover); }
 .muted { color: var(--muted); }
 .error { color: var(--warn); margin: 8px 0 0; white-space: pre-line; }
 pre { font-size: 12px; overflow-x: auto; }
-/* Cỡ ô làm tròn xuống số nguyên pixel: cỡ lẻ thì mép hình rơi giữa hai pixel nên nhòe, và gạch chéo của các ô kề nhau lệch
-   nhau. Trình duyệt chưa có round() (Chrome trước 125, Safari trước 15.4) thì giữ cỡ chưa làm tròn ở trên. */
+/* Cỡ ô làm tròn xuống số nguyên pixel: cỡ lẻ thì mép hình rơi giữa hai pixel nên nhòe. Trình duyệt chưa có round()
+   (Chrome trước 125, Safari trước 15.4) thì giữ cỡ chưa làm tròn ở trên. */
 @supports (width: round(down, 1.5px, 1px)) {
   .board { --cell: round(down, clamp(30px, min(100cqw / 31, (100svh - 240px) / 19) - 1px, 44px), 1px); }
   @media (min-width: 1700px) {
