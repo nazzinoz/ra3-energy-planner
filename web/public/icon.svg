@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Ô vuông ba dải màu của Efficient Refiner (xem fill trong App.tsx) và tia sét. -->
+  <clipPath id="square"><rect width="64" height="64" rx="12"/></clipPath>
+  <g clip-path="url(#square)">
+    <rect width="64" height="64" fill="#4f7fa8"/>
+    <polygon points="0,0 32.7,0 62.6,64 0,64" fill="#84878d"/>
+    <polygon points="0,0 1.4,0 31.3,64 0,64" fill="#b7793f"/>
+  </g>
+  <polygon points="38,5 13,36 29,36 25,59 51,26 34,26" fill="#ffe066" stroke="#16161a" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/>
+</svg>

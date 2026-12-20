@@ -102,7 +102,7 @@ const vi = {
   efficientShort: 'Efficient',
   legendAmp: (name: string, radius: number) => `${name} (bán kính ${radius})`,
   legendLevel: 'cấp công trình',
-  legendHover: 'Rê chuột vào công trình để xem năng lượng, vào amp để xem vùng.',
+  pickHint: 'Bấm vào refiner để xem năng lượng, vào amp để xem vùng.',
   legendBlocked: 'không đặt được công trình',
   minimum: 'Ít nhất',
   lowerBound: (n: number) => `(cận dưới ${n})`,
@@ -161,6 +161,9 @@ const vi = {
 
   backToRun: 'Về lượt đang chạy',
   savedTitle: (level: number) => `Kết quả đã lưu: cấp ${level}`,
+  sampleTitle: (level: number) => `Bố cục mẫu: cấp ${level}`,
+  sampleNote:
+    'Bố cục có sẵn cho cấu hình này, đã chứng minh là cho nhiều năng lượng nhất. Căn cứ của bạn khác thì sửa cấu hình rồi bấm "Chạy".',
   mapTitle: (level: number) => `Bản đồ căn cứ cấp ${level}`,
   openCells: 'Ô đặt được công trình',
   noRuns: 'Chưa có lượt nào. Chọn cấu hình rồi bấm "Chạy".',
@@ -206,6 +209,8 @@ const vi = {
   optimal: 'Tối ưu',
   noResults: 'Chưa có kết quả nào.',
   loadFailed: (error: string) => `Không đọc được dữ liệu đã lưu: ${error}`,
+
+  footer: 'Công cụ do fan làm, không liên quan tới Hypergryph hay Yostar. Số liệu lấy từ bản CN của game.',
 
   inputError: (e: InputError): string => {
     switch (e.code) {
@@ -296,7 +301,7 @@ const en: Strings = {
   efficientShort: 'Efficient',
   legendAmp: (name, radius) => `${name} (radius ${radius})`,
   legendLevel: 'building level',
-  legendHover: 'Hover over a building to see its energy, over an amp to see its range.',
+  pickHint: 'Click a refiner to see its energy, or an amp to see its range.',
   legendBlocked: 'buildings cannot be placed',
   minimum: 'Minimum',
   lowerBound: (n) => `(lower bound ${n})`,
@@ -354,6 +359,9 @@ const en: Strings = {
 
   backToRun: 'Back to current run',
   savedTitle: (level) => `Saved result: level ${level}`,
+  sampleTitle: (level) => `Sample layout: level ${level}`,
+  sampleNote:
+    'A ready-made layout for this configuration, proven to produce the most energy. If your base is different, edit the configuration, then click "Run".',
   mapTitle: (level) => `Base map, level ${level}`,
   openCells: 'Buildable cells',
   noRuns: 'No runs yet. Pick a configuration, then click "Run".',
@@ -396,6 +404,8 @@ const en: Strings = {
   optimal: 'Optimal',
   noResults: 'No results yet.',
   loadFailed: (error) => `Could not read saved data: ${error}`,
+
+  footer: 'Fan-made tool, not affiliated with Hypergryph or Yostar. Data comes from the CN version of the game.',
 
   inputError: (e) => {
     switch (e.code) {

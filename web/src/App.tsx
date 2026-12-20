@@ -20,7 +20,7 @@ import {
 } from '@tabler/icons-preact'
 import flagUS from 'flag-icons/flags/4x3/us.svg'
 import flagVN from 'flag-icons/flags/4x3/vn.svg'
-import { render, type ComponentChildren } from 'preact'
+import { render, type ComponentChildren, type RefObject } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import workerpool from 'workerpool'
 import { centerLowerBoundAt } from './Centers.ts'
@@ -47,6 +47,7 @@ import {
   type Building,
   type Input,
   type Layout,
+  type RefinerDetail,
 } from './Model.ts'
 import { hasOverlap, Planner, sampleLayouts, sharedVerdict, trusted, type RunState, type SavedResult } from './Planner.ts'
 import { parseShareHash, shareHash } from './ShareLink.ts'
@@ -346,6 +347,29 @@ document.addEventListener('keydown', (e) => {
   if (shareNotice.value?.where === 'page') shareNotice.value = null
 })
 
+// ---------- Khung cuộn ngang ----------
+// Đánh dấu mép trái, mép phải của khung còn phần bị khuất hay không, để CSS làm mờ mép đó. Trình duyệt điện thoại ẩn
+// thanh cuộn, nên đây là dấu hiệu cho biết còn cuộn ngang được. Đổi cỡ cửa sổ hay nội dung nở ra thì phần bị khuất cũng
+// đổi dù không ai cuộn, nên phải theo dõi cả cỡ của khung lẫn của nội dung.
+function useHiddenEdges(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const wrap = ref.current!
+    // Chừa 1px vì scrollLeft có thể là số lẻ.
+    const mark = () => {
+      wrap.toggleAttribute('data-more-left', wrap.scrollLeft > 1)
+      wrap.toggleAttribute('data-more-right', wrap.scrollLeft < wrap.scrollWidth - wrap.clientWidth - 1)
+    }
+    const observer = new ResizeObserver(mark)
+    observer.observe(wrap)
+    observer.observe(wrap.firstElementChild!)
+    wrap.addEventListener('scroll', mark, { passive: true })
+    return () => {
+      observer.disconnect()
+      wrap.removeEventListener('scroll', mark)
+    }
+  }, [])
+}
+
 // ---------- Cấu hình ----------
 // Số lượng mặc định: công trình đã mở bán dồn hết vào cấp tối đa của căn cứ.
 function defaultCounts(base: number, stage: number): Record<string, number[]> {
@@ -420,6 +444,15 @@ function parseSeed(text: string): Layout {
   return parseLayout(layout)
 }
 
+let boardPanel: HTMLElement | null = null
+
+// Trang xếp dọc thì bàn cờ nằm dưới bảng cấu hình, nên bấm "Chạy" xong phải cuộn tới nó. Bàn cờ đã nằm trọn trong màn
+// hình, như khi trang chia hai cột, thì nearest không cuộn gì.
+function scrollToBoard() {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  boardPanel?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+}
+
 async function start() {
   try {
     const seed = seedText.value.trim() === '' ? null : parseSeed(seedText.value)
@@ -427,6 +460,8 @@ async function start() {
     configError.value = null
     shareLinkError.value = null
     view.value = { kind: 'run' }
+    // Chờ trang vẽ xong số liệu của lượt mới, vì khung bàn cờ cao thêm.
+    requestAnimationFrame(scrollToBoard)
   } catch (error) {
     configError.value = error
   }
@@ -438,6 +473,8 @@ function statText(b: Building, level: number) {
 
 function ConfigPanel() {
   const text = t()
+  const tableRef = useRef<HTMLDivElement>(null)
+  useHiddenEdges(tableRef)
   const status = planner.run.value?.status
   const key = resultKey(input.value)
   const hasSweep = storage.items.value.some((i) => i.kind === 'sweep' && i.key === key)
@@ -482,7 +519,7 @@ function ConfigPanel() {
         </button>
       </div>
       {errors.length > 0 && <p class="error">{errors.join('\n')}</p>}
-      <div class="table-wrap" style="margin-top:10px">
+      <div class="table-wrap" style="margin-top:10px" ref={tableRef}>
         <table>
           <thead>
             <tr>
@@ -544,6 +581,9 @@ type View = { kind: 'run' } | { kind: 'preview' } | { kind: 'saved'; key: string
 const view = signal<View>({ kind: 'run' })
 // Amp đang rê chuột vào: tô vùng của nó.
 const hover = signal<{ x: number; y: number; radius: number; color: string } | null>(null)
+// Ô có công trình hay center mà user bấm vào: dòng dưới bàn cờ ghi thông tin của nó, và nếu là amp thì tô vùng. Màn cảm
+// ứng không rê chuột được nên xem bằng cách này.
+const picked = signal<{ x: number; y: number } | null>(null)
 // Bố cục user đang dời, xoay hay lật từ kết quả hay bố cục chia sẻ đang xem, chưa lưu; null khi chưa biến hình gì.
 const draft = signal<Layout | null>(null)
 // Kết quả lần bấm "Lưu" gần nhất: đã lưu, hoặc object lỗi để câu báo lỗi đổi theo ngôn ngữ.
@@ -557,6 +597,11 @@ effect(() => {
   void view.value
   void draft.value
   if (shareNotice.peek()?.where === 'layout') shareNotice.value = null
+})
+// Chuyển sang xem thứ khác thì bỏ ô đang chọn.
+effect(() => {
+  void view.value
+  picked.value = null
 })
 
 function resetDraft() {
@@ -613,19 +658,30 @@ function leaveShared() {
 }
 
 // Bố cục mẫu trong layouts/ theo khoá kết quả, kèm năng lượng và số center chung của chúng; đọc một lần mỗi khoá.
-const samplesByKey = new Map<string, { layouts: Layout[]; ids: string[]; energy: number; centers: number }>()
+interface Samples {
+  layouts: Layout[]
+  ids: string[]
+  energy: number
+  centers: number
+}
+const samplesByKey = new Map<string, Samples>()
 const layoutId = (l: Layout) =>
   JSON.stringify([l.pieces.map((p) => `${p.x}:${p.y}:${p.id}:${p.level}`).sort(), l.centers.map((c) => `${c.x}:${c.y}:${c.type}`).sort()])
 
-// Bố cục mẫu mà kết quả nhận được làm bố cục của nó: cùng năng lượng và cùng số center, như saveLayout đòi hỏi.
-function samplesFor(result: SavedResult): { layouts: Layout[]; ids: string[] } | null {
-  let samples = samplesByKey.get(result.key)
+function samplesOf(key: string): Samples {
+  let samples = samplesByKey.get(key)
   if (samples === undefined) {
-    const layouts = sampleLayouts(result.key)
+    const layouts = sampleLayouts(key)
     const energy = layouts.length > 0 ? evaluateLayout(layouts[0]).energy : 0
     samples = { layouts, ids: layouts.map(layoutId), energy, centers: layouts[0]?.centers.length ?? 0 }
-    samplesByKey.set(result.key, samples)
+    samplesByKey.set(key, samples)
   }
+  return samples
+}
+
+// Bố cục mẫu mà kết quả nhận được làm bố cục của nó: cùng năng lượng và cùng số center, như saveLayout đòi hỏi.
+function samplesFor(result: SavedResult): Samples | null {
+  const samples = samplesOf(result.key)
   if (samples.layouts.length === 0 || Math.abs(samples.energy - result.energy) > 1e-6 || samples.centers !== result.centers) return null
   return samples
 }
@@ -644,6 +700,25 @@ function viewingLayout(v: View): Layout | null {
 
 const draftChanged = (viewing: Layout | null) => draft.value !== null && viewing !== null && layoutId(draft.value) !== layoutId(viewing)
 
+// Thông tin của một công trình, dùng cho tooltip và dòng dưới bàn cờ; detail là phần evaluateLayout tính cho refiner.
+function pieceText(piece: Layout['pieces'][number], detail: RefinerDetail | undefined): string {
+  const b = BUILDING_BY_ID.get(piece.id)!
+  const value = b.values[piece.level - 1]
+  if (detail === undefined) return t().ampTitle(b.name, piece.level, value, b.radius)
+  return t().refinerTitle(b.name, piece.level, value, detail.factor, fmt(detail.energy), detail.active)
+}
+
+// Dòng dưới bàn cờ: thông tin của ô đang chọn, chưa chọn ô nào thì ghi cách xem.
+function PickedInfo({ layout }: { layout: Layout }) {
+  const cell = picked.value
+  const here = (c: { x: number; y: number }) => cell !== null && c.x === cell.x && c.y === cell.y
+  const center = layout.centers.find(here)
+  const piece = layout.pieces.find(here)
+  if (center !== undefined) return <p class="picked-info">{CENTER_NAMES[center.type]}</p>
+  if (piece !== undefined) return <p class="picked-info">{pieceText(piece, evaluateLayout(layout).details.find(here))}</p>
+  return <p class="picked-info muted">{t().pickHint}</p>
+}
+
 // Bảng vẽ đúng lưới GRID_WIDTH x GRID_HEIGHT; bản nháp đang dời có ô ra ngoài lưới thì bảng nở thêm hàng, cột tới đó.
 function Board({ layout, level }: { layout: Layout | null; level: number }) {
   const text = t()
@@ -657,7 +732,15 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
   const maxX = Math.max(GRID_WIDTH - 1, ...all.map((c) => c.x))
   const minY = Math.min(0, ...all.map((c) => c.y))
   const maxY = Math.max(GRID_HEIGHT - 1, ...all.map((c) => c.y))
-  const h = hover.value
+  const pickedAt = picked.value === null ? null : at(picked.value.x, picked.value.y)
+  const pickedPiece = pickedAt === null ? undefined : pieces.get(pickedAt)
+  const pickedBuilding = pickedPiece && BUILDING_BY_ID.get(pickedPiece.id)!
+  // Amp đang rê chuột vào được ưu tiên hơn amp đã bấm chọn.
+  const h =
+    hover.value ??
+    (pickedPiece && pickedBuilding?.kind === 'amp'
+      ? { x: pickedPiece.x, y: pickedPiece.y, radius: pickedBuilding.radius, color: fill(pickedBuilding) }
+      : null)
   const cells = []
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
@@ -668,21 +751,23 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
       const piece = pieces.get(index)
       // Công trình đè lên ô không đặt được hay nằm ngoài lưới chỉ có ở bản nháp đang dời: viền đỏ thay cho gạch chéo.
       const empty = inGrid(x, y) ? 'blocked' : 'outside'
-      const classes = ['cell', open ? '' : center || piece ? 'bad' : empty, lit ? 'hl' : '']
+      const classes = ['cell', open ? '' : center || piece ? 'bad' : empty, lit ? 'hl' : '', index === pickedAt && (center || piece) ? 'picked' : '']
+      const pick = () => (picked.value = { x, y })
       if (center) {
         cells.push(
-          <div class={[...classes, 'center'].join(' ')} title={CENTER_NAMES[center.type]}>
+          <div class={[...classes, 'center'].join(' ')} title={CENTER_NAMES[center.type]} onClick={pick}>
             <CenterShape type={center.type} />
           </div>,
         )
       } else if (piece) {
         const b = BUILDING_BY_ID.get(piece.id)!
-        const value = b.values[piece.level - 1]
+        const title = pieceText(piece, details.get(index))
         if (b.kind === 'amp') {
           cells.push(
             <div
               class={[...classes, 'piece', 'amp'].join(' ')}
-              title={text.ampTitle(b.name, piece.level, value, b.radius)}
+              title={title}
+              onClick={pick}
               onMouseEnter={() => (hover.value = { x, y, radius: b.radius, color: fill(b) })}
               onMouseLeave={() => (hover.value = null)}
             >
@@ -690,12 +775,8 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
             </div>,
           )
         } else {
-          const d = details.get(index)!
           cells.push(
-            <div
-              class={[...classes, 'piece'].join(' ')}
-              title={text.refinerTitle(b.name, piece.level, value, d.factor, fmt(d.energy), d.active)}
-            >
+            <div class={[...classes, 'piece'].join(' ')} title={title} onClick={pick}>
               <Shape b={b} level={piece.level} />
             </div>,
           )
@@ -710,7 +791,14 @@ function Board({ layout, level }: { layout: Layout | null; level: number }) {
     }
   }
   return (
-    <div class="board" style={{ '--cols': maxX - minX + 1, '--zone': h?.color }}>
+    <div
+      class="board"
+      style={{ '--cols': maxX - minX + 1, '--zone': h?.color }}
+      onClick={(e) => {
+        // Bấm vào ô trống thì bỏ chọn.
+        if (e.target instanceof Element && e.target.closest('.piece, .center') === null) picked.value = null
+      }}
+    >
       {cells}
     </div>
   )
@@ -763,7 +851,6 @@ function Legend() {
           <span class="swatch blocked" />
           {text.legendBlocked}
         </span>
-        <span>{text.legendHover}</span>
       </div>
     </div>
   )
@@ -1121,21 +1208,48 @@ function BoardPanel() {
     )
   } else if (v.kind !== 'run' || run === null) {
     level = baseLevel.value
-    const open = boardFor(level).open.reduce((sum, x) => sum + x, 0)
-    title = text.mapTitle(level)
-    stats = (
-      <div class="stats">
-        <div>
-          <span>{text.openCells}</span>
-          {open} / {GRID_WIDTH * GRID_HEIGHT}
+    // Cấu hình có bố cục mẫu thì hiện luôn bố cục đó, không thì hiện bản đồ trống.
+    const samples = samplesOf(resultKey(input.value))
+    if (samples.layouts.length > 0) {
+      layout = samples.layouts[0]
+      title = text.sampleTitle(level)
+      const lowerBound = centerLowerBoundAt(input.value, samples.energy)
+      stats = (
+        <>
+          <p class="muted">{text.sampleNote}</p>
+          <div class="stats">
+            <div>
+              <span>{text.energy}</span>
+              {fmt(samples.energy)}
+            </div>
+            <div>
+              <span>{text.processCenters}</span>
+              {centersText(samples.centers, lowerBound, samples.centers === lowerBound)}
+            </div>
+          </div>
+        </>
+      )
+    } else {
+      const open = boardFor(level).open.reduce((sum, x) => sum + x, 0)
+      title = text.mapTitle(level)
+      stats = (
+        <div class="stats">
+          <div>
+            <span>{text.openCells}</span>
+            {open} / {GRID_WIDTH * GRID_HEIGHT}
+          </div>
+          {run === null && <div class="muted">{text.noRuns}</div>}
         </div>
-        {run === null && <div class="muted">{text.noRuns}</div>}
-      </div>
-    )
+      )
+    }
   } else {
     title = text.currentRun
     stats = <RunStats run={run} />
-    layout = run.best?.layout ?? null
+    // Lượt lấy bố cục mẫu làm bố cục mồi thì giảm center cho nó xong mới báo bố cục đầu tiên, có khi mất gần một phút.
+    // Trong lúc đó hiện bố cục mẫu; năng lượng lượt báo khớp với mẫu thì mới chắc là lượt đang giảm center cho mẫu đó.
+    const samples = samplesOf(run.key)
+    const reducingSample = samples.layouts.length > 0 && run.progress?.best === samples.energy
+    layout = run.best?.layout ?? (reducingSample ? samples.layouts[0] : null)
     level = run.input.baseLevel
   }
   const shareLevel = level
@@ -1150,8 +1264,14 @@ function BoardPanel() {
   useLayoutEffect(() => {
     if (wrapRef.current !== null) centerOnLayout(wrapRef.current)
   }, [v, sampleIndex.value, layout === null, level])
+  useHiddenEdges(wrapRef)
   return (
-    <section class="panel board-panel">
+    <section
+      class="panel board-panel"
+      ref={(el) => {
+        boardPanel = el
+      }}
+    >
       {shareLinkError.value !== null && <p class="error">{errorText(shareLinkError.value)}</p>}
       <div class="panel-title">
         <h2>{title}</h2>
@@ -1173,6 +1293,7 @@ function BoardPanel() {
       <div class="board-wrap" ref={wrapRef}>
         <Board layout={layout} level={level} />
       </div>
+      {layout !== null && <PickedInfo layout={layout} />}
       <Legend />
     </section>
   )
@@ -1286,6 +1407,8 @@ function ResultsPanel() {
   const results = planner.results.value
   const usage = storage.usage.value
   const notice = resultsNoticeText()
+  const tableRef = useRef<HTMLDivElement>(null)
+  useHiddenEdges(tableRef)
   return (
     <section class="panel results-panel">
       <h2>{text.savedResults}</h2>
@@ -1312,7 +1435,7 @@ function ResultsPanel() {
         </span>
       </div>
       {notice !== null && <p class="muted">{notice}</p>}
-      <div class="table-wrap">
+      <div class="table-wrap" ref={tableRef}>
         <table>
           <thead>
             <tr>
@@ -1364,6 +1487,7 @@ function App() {
         <BoardPanel />
         <StoragePanel />
         <ResultsPanel />
+        <footer class="footer">{t().footer}</footer>
       </div>
     </>
   )

@@ -233,6 +233,16 @@ describe('Planner.importResults', () => {
   })
 })
 
+describe('sampleLayouts', () => {
+  it('cấu hình mặc định của mọi cấp căn cứ đều có bố cục mẫu để trang hiện lúc mới mở', () => {
+    for (let level = 2; level <= 12; level++) {
+      const samples = sampleLayouts(resultKey(defaultInput(level)))
+      expect(samples.length, `cấp ${level}`).toBeGreaterThan(0)
+      expect(fits(samples[0], boardFor(level)), `cấp ${level}`).toBe(true)
+    }
+  })
+})
+
 describe('Planner.saveLayout', () => {
   const exported = mergeResult(null, runWith(level6Layout, true))!
   const board = boardFor(6)

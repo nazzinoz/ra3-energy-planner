@@ -1,5 +1,7 @@
 # RA3 Energy Planner
 
+![RA3 Energy Planner](web/public/og-image.png)
+
 Trang web tìm cách sắp xếp process center, refiner và amp trong căn cứ New R.I của chế độ Reclamation Algorithm 3
 (Relaunch Anchor) trong game Arknights để tạo ra nhiều năng lượng nhất. Bố cục nằm trên bản đồ của cấp căn cứ đang chọn. Bản
 đồ lấy từ data game: lưới 31 x 19, trong đó chỉ một số ô đặt được công trình, và mỗi công trình chiếm 1 ô. Mọi
@@ -19,6 +21,9 @@ npm --prefix web run dev
 
 Rồi mở địa chỉ Vite in ra. `npm --prefix web run build` build ra thư mục tĩnh `web/dist/`. Thư mục này đặt trên
 host nào cũng chạy được, ở gốc domain hay ở một đường dẫn con đều được. Chạy test bằng `npm --prefix web test`.
+
+Nếu cấu hình đang chọn có bố cục mẫu trong `layouts/` thì trang hiện sẵn bố cục đó, chưa cần bấm "Chạy". Bấm vào một
+refiner trên bản đồ để xem năng lượng của nó, bấm vào amp để xem vùng mà amp đó tác dụng.
 
 Trên trang, chọn cấp căn cứ và màn RA cao nhất đã qua; bảng công trình tự điền số lượng tối đa và cấp
 cao nhất mà căn cứ cho phép. Sửa số lượng và cấp công trình cho khớp với căn cứ của bạn rồi bấm "Chạy". Cấu hình nào không
@@ -75,6 +80,10 @@ Các file sau trong `web/src/` là bản port của file cùng tên trong `src/e
 chạy và quy tắc ghi kết quả), `Storage.ts` (IndexedDB), `App.tsx` (giao diện), `I18n.ts` (chữ tiếng Việt và tiếng Anh), `Theme.ts` (giao diện sáng, tối hay theo hệ thống), `Errors.ts` (mã lỗi người
 dùng thấy), `ShareLink.ts` (link chia sẻ bố cục), `Transform.ts` (dời, xoay, lật bố cục trên trang), `Jobs.ts` và `worker.ts` (chia việc
 cho nhóm worker), và `bench.ts` (trang `bench.html` đo tốc độ song song, không có trong bản build).
+
+`web/public/` chứa icon của trang và `og-image.png`. File `og-image.png` là ảnh mà mạng xã hội hiển thị kèm theo khi có
+người chia sẻ link. Các thẻ `og:` trong `web/index.html` ghi địa chỉ đầy đủ của trang, có cả domain, nên đổi domain thì
+phải sửa cả các thẻ đó.
 
 `fixtures/` chứa các ca test dùng chung cho cả bản Kotlin lẫn bản TS. `layouts/` chứa bố cục mẫu đã chứng minh là tối
 ưu cho cấu hình mặc định của cấp 2 tới 12, và cho cấu hình khi đã qua RA-8 (cấp 2 tới 5) hoặc RA-15 (cấp 6, 7). Trang đóng gói các bố cục này để dùng làm bố cục mồi.

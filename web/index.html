@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RA3 Energy Planner</title>
+<meta name="description" content="Tìm cách xếp process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I, chế độ Reclamation Algorithm 3 của Arknights. Chạy ngay trên trình duyệt.">
+<!-- Thẻ cho bản xem trước khi link được chia sẻ. Bot đọc file HTML chứ không chạy JS, và cần URL tuyệt đối, nên đổi domain thì sửa ở đây. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RA3 Energy Planner">
+<meta property="og:title" content="RA3 Energy Planner: xếp căn cứ cho nhiều năng lượng nhất">
+<meta property="og:description" content="Tìm cách xếp process center, refiner và amp cho nhiều năng lượng nhất trong căn cứ New R.I, chế độ Reclamation Algorithm 3 của Arknights. Chạy ngay trên trình duyệt.">
+<meta property="og:url" content="https://ra3-energy-planner.nazzinoz.workers.dev/">
+<meta property="og:image" content="https://ra3-energy-planner.nazzinoz.workers.dev/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Bố cục căn cứ cấp 10 tạo ra 6690 năng lượng">
+<meta property="og:locale" content="vi_VN">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <!-- Gắn theme user đã chọn (khoá ra3-theme, xem Theme.ts) trước khi vẽ trang, để trang không chớp sai màu. -->
 <script>try { const t = localStorage.getItem('ra3-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch {}</script>
 <style>
@@ -91,6 +107,20 @@ td.locked { color: var(--muted); }
    tính theo bản đồ chứ không theo --cols (số cột thật, nở ra khi bản nháp tràn khỏi lưới), để dời bản nháp ra ngoài thì
    ô không co lại mà khung cuộn. */
 .board-wrap { container-type: inline-size; overflow-x: auto; }
+/* Khung cuộn ngang: mép nào còn phần bị khuất thì mờ dần (useHiddenEdges trong App.tsx gắn hai thuộc tính này). Bản có
+   -webkit- dành cho Chrome trước 120 và Safari trước 15.4. */
+:is([data-more-left], [data-more-right]) { --fade-left: 0px; --fade-right: 0px;
+  --fade: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+  -webkit-mask-image: var(--fade); mask-image: var(--fade); }
+[data-more-left] { --fade-left: 36px; }
+[data-more-right] { --fade-right: 36px; }
+/* Bảng công trình ghim cột tên ở bên trái, để cuộn tới cột cấp cao nhất vẫn biết đang sửa dòng nào. Cột ghim nằm ngay mép
+   nên mép trái không làm mờ, thay bằng đường kẻ cạnh cột. Viền của bảng collapse không đi theo ô ghim nên vẽ bằng box-shadow. */
+.config-panel :is(thead tr:first-child th:first-child, tbody td:first-child) { position: sticky; left: 0; z-index: 1;
+  background: var(--panel); box-shadow: inset 0 -1px var(--line); }
+.config-panel [data-more-left] { --fade-left: 0px; }
+.config-panel [data-more-left] :is(thead tr:first-child th:first-child, tbody td:first-child) {
+  box-shadow: inset 0 -1px var(--line), inset -1px 0 var(--line); }
 .board { --cell: clamp(30px, min(100cqw / 31, (100svh - 240px) / 19) - 1px, 44px);
   --step: calc(var(--cell) + 1px);
   display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); gap: 1px; width: max-content; padding: 0 1px 1px 0; margin: 0 auto; }
@@ -102,12 +132,12 @@ td.locked { color: var(--muted); }
   background-size: calc(var(--step) * 31) calc(var(--step) * 19);
   background-position: calc(var(--x) * -1 * var(--step)) calc(var(--y) * -1 * var(--step)); }
 .cell.hl { box-shadow: inset 0 0 0 2px var(--warn); background: var(--hl); }
-/* Vùng của amp đang rê chuột tô theo màu amp đó (--zone, đặt trên .board). */
+/* Vùng của amp đang rê chuột hay đang chọn tô theo màu amp đó (--zone, đặt trên .board). */
 @supports (color: color-mix(in srgb, red, red)) {
   .cell.hl { box-shadow: inset 0 0 0 2px var(--zone); background: color-mix(in srgb, var(--zone) 35%, transparent); }
 }
 /* Hình nằm cách mép ô một khoảng: center tròn, refiner vuông, amp mũi tên. Màu cho biết loại; nhãn cấp nằm ở góc trên phải. */
-.cell.piece, .cell.center { position: relative; }
+.cell.piece, .cell.center { position: relative; cursor: pointer; }
 .shape { position: absolute; inset: 2px; }
 /* Viền mảnh 1px màu --edge, theo theme. Mũi tên amp là SVG nên viền là nét của đa giác. */
 .shape.center, .shape.refiner { box-shadow: inset 0 0 0 1px var(--edge); }
@@ -121,9 +151,11 @@ td.locked { color: var(--muted); }
   text-box: trim-both cap alphabetic; }
 .lv { position: absolute; top: 1px; right: 1px; font-size: calc(var(--cell) * .27); }
 .lv-sample { margin-right: 6px; vertical-align: 1px; font-size: 10px; }
-.cell.amp { cursor: help; }
+.cell.picked { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cell.bad { outline: 2px solid #dc2626; outline-offset: -2px; }
 .cell.outside { border-style: dashed; opacity: .4; }
+.board-panel > .picked-info { margin: 8px 0 0; text-align: center; }
+.footer { color: var(--muted); font-size: 12px; }
 /* Chú thích: mỗi nhóm một dòng, nhãn nhóm thẳng cột bên trái; dòng cuối không có nhãn là ghi chú. */
 .legend { display: grid; grid-template-columns: auto auto; gap: 4px 12px; width: fit-content; margin: 10px auto 0; color: var(--muted); font-size: 12px; }
 .legend-label { font-weight: 600; }
@@ -134,13 +166,14 @@ td.locked { color: var(--muted); }
    thanh cuộn của trang và của khung bàn cờ. */
 @media (min-width: 1700px) {
   main { max-width: 2200px; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(620px, 36vw, 680px); grid-template-rows: auto auto auto auto 1fr;
-    grid-template-areas: "board header" "board sub" "board config" "board storage" "board results"; column-gap: 16px; align-items: start; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(620px, 36vw, 680px); grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-areas: "board header" "board sub" "board config" "board storage" "board results" "board footer"; column-gap: 16px; align-items: start; }
   .header { grid-area: header; }
   .sub { grid-area: sub; }
   .config-panel { grid-area: config; }
   .storage-panel { grid-area: storage; }
   .results-panel { grid-area: results; }
+  .footer { grid-area: footer; }
   .board-panel { grid-area: board; position: sticky; top: var(--page-pad); height: calc(100svh - 2 * var(--page-pad));
     display: flex; flex-direction: column; overflow: auto; }
   /* Màn thấp mà panel có nhiều dòng báo lỗi thì khung bàn cờ vẫn cao ít nhất 5 ô; phần thừa thì panel cuộn. */
